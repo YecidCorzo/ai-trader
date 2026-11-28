@@ -79,6 +79,19 @@ Hold-out (evaluated **once**, only after this code is merged to `main`):
   decision. Run it after Binance publishes them, normally in the first days
   of December 2026.
 - Publish the result as-is, GO or NO_GO, under `docs/research/`.
+- **Single-evaluation guard:** the workflow refuses a dispatch run when any of
+  these is true:
+  - it is not on `main`;
+  - the confirmation text is wrong;
+  - it is a re-run (`run_attempt > 1`);
+  - an earlier dispatch run of this workflow already succeeded.
+
+  A successful dispatch run means a completed evaluation. A BLOCKED run (for
+  example, data not yet published) exits 1, so it does not use up the single
+  evaluation.
+
+  This is a process control, not a cryptographic one: a repository admin
+  could delete workflow runs. Treat any second hold-out result as invalid.
 
 Locally:
 

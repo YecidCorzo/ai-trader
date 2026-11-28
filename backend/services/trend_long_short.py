@@ -218,20 +218,50 @@ def simulate_sleeve(candles: list, funding: list, start: date, end: date,
 def reconcile_sleeve_ledger(ledger: dict, candles: list, funding: list) -> dict:
     """Replay a sleeve ledger against the raw inputs. Raises on any mismatch."""
     by_day = {str(_day(candle.open_time)): candle for candle in candles}
-    funding_index = {(event.time, str(event.rate)) for event in funding}
+    if not ledger["daily"]:
+        raise TrendSimulationError("Ledger sin días")
+    period_days = [row["day"] for row in ledger["daily"]]
+    if any(day not in by_day for day in period_days):
+        raise TrendSimulationError("Ledger con días fuera de los datos")
+    first_ms = by_day[period_days[0]].open_time
+    end_ms = by_day[period_days[-1]].open_time + DAY_MS
+    # Every input funding event in the period must be applied exactly once,
+    # including events while flat or after a liquidation (amount zero).
+    expected_funding = sorted((e.time, str(e.rate)) for e in funding if first_ms <= e.time < end_ms)
+    recorded_funding = sorted((e["time"], e["rate"]) for e in ledger["events"] if e["type"] == "funding")
+    if expected_funding != recorded_funding:
+        raise TrendSimulationError("Los eventos de funding del ledger no coinciden uno a uno con los datos")
     events_by_day: dict = {}
     for event in ledger["events"]:
         events_by_day.setdefault(event["day"], []).append(event)
+    if set(events_by_day) - set(period_days):
+        raise TrendSimulationError("Ledger con eventos fuera del periodo")
     cash, quantity = Decimal(ledger["initial_capital"]), Decimal("0")
+    liquidated = False
     with localcontext(_CONTEXT):
         for position, row in enumerate(ledger["daily"]):
             candle = by_day.get(row["day"])
-            if candle is None or Decimal(row["close"]) != candle.close:
+            if Decimal(row["close"]) != candle.close:
                 raise TrendSimulationError(f"{row['day']}: cierre no coincide con los datos")
+            # Intra-day order: 00:00 funding, open fill, later funding, liquidation.
+            stage = 0
             for event in events_by_day.get(row["day"], []):
                 if event["type"] == "funding":
-                    if (event["time"], event["rate"]) not in funding_index:
-                        raise TrendSimulationError(f"{row['day']}: funding no presente en los datos")
+                    event_stage = 0 if event["time"] == candle.open_time else 2
+                    if not candle.open_time <= event["time"] < candle.open_time + DAY_MS:
+                        raise TrendSimulationError(f"{row['day']}: funding asignado a otro día")
+                elif event["type"] == "fill":
+                    event_stage = 1
+                    if liquidated:
+                        raise TrendSimulationError(f"{row['day']}: operación tras una liquidación")
+                elif event["type"] == "liquidation":
+                    event_stage = 3
+                else:
+                    event_stage = -1
+                if event_stage < stage:
+                    raise TrendSimulationError(f"{row['day']}: orden de eventos inválido")
+                stage = max(stage, event_stage)
+                if event["type"] == "funding":
                     if Decimal(event["quantity"]) != quantity or Decimal(event["mark"]) != candle.open:
                         raise TrendSimulationError(f"{row['day']}: base del funding incorrecta")
                     amount = quantity * candle.open * Decimal(event["rate"])
@@ -254,7 +284,7 @@ def reconcile_sleeve_ledger(ledger: dict, candles: list, funding: list) -> dict:
                         cash + quantity * worst <= MAINTENANCE_MARGIN * abs(quantity) * worst
                     ):
                         raise TrendSimulationError(f"{row['day']}: liquidación no justificada")
-                    cash, quantity = Decimal("0"), Decimal("0")
+                    cash, quantity, liquidated = Decimal("0"), Decimal("0"), True
                 else:
                     raise TrendSimulationError(f"{row['day']}: evento desconocido")
             if Decimal(row["cash"]) != cash or Decimal(row["quantity"]) != quantity:

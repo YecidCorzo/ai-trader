@@ -162,6 +162,14 @@ class SleeveTests(unittest.TestCase):
         self.assertEqual(Decimal(ledger["daily"][-1]["equity"]), 0)
         self.assertEqual(Decimal(ledger["daily"][-1]["quantity"]), 0)
         self.assertEqual(tls.reconcile_sleeve_ledger(ledger, candles, funding)["status"], "RECONCILED")
+        tampered = copy.deepcopy(ledger)
+        last_day = tampered["daily"][-1]["day"]
+        open_price = candles[-1].open * Decimal("1.0005")
+        tampered["events"].append({"day": last_day, "type": "fill", "quantity_delta": "0",
+                                   "price": str(open_price), "fee": "0",
+                                   "from_quantity": "0", "to_quantity": "0"})
+        with self.assertRaisesRegex(tls.TrendSimulationError, "liquidación"):
+            tls.reconcile_sleeve_ledger(tampered, candles, funding)
 
     def test_final_day_is_valued_at_net_liquidation(self):
         ledger = self.run_sleeve(tls.trend_decider(True))
@@ -193,6 +201,29 @@ class SleeveTests(unittest.TestCase):
             mutate(tampered)
             with self.subTest(mutation=mutate.__name__), self.assertRaises(tls.TrendSimulationError):
                 tls.reconcile_sleeve_ledger(tampered, self.candles, self.funding)
+
+    def test_reconciliation_requires_every_funding_event_exactly_once(self):
+        ledger = self.run_sleeve(tls.trend_decider(True))
+        zero = [i for i, e in enumerate(ledger["events"])
+                if e["type"] == "funding" and Decimal(e["amount"]) == 0]
+        self.assertTrue(zero, "expected a zero-amount funding event while flat")
+        omitted = copy.deepcopy(ledger)
+        del omitted["events"][zero[0]]
+        duplicated = copy.deepcopy(ledger)
+        duplicated["events"].insert(zero[0], copy.deepcopy(ledger["events"][zero[0]]))
+        for tampered in (omitted, duplicated):
+            with self.assertRaisesRegex(tls.TrendSimulationError, "uno a uno"):
+                tls.reconcile_sleeve_ledger(tampered, self.candles, self.funding)
+
+    def test_reconciliation_rejects_reordered_events(self):
+        ledger = self.run_sleeve(tls.trend_decider(True))
+        day = ledger["events"][[e["type"] for e in ledger["events"]].index("fill")]["day"]
+        tampered = copy.deepcopy(ledger)
+        same_day = [e for e in tampered["events"] if e["day"] == day]
+        others = [e for e in tampered["events"] if e["day"] != day]
+        tampered["events"] = others + list(reversed(same_day))
+        with self.assertRaises(tls.TrendSimulationError):
+            tls.reconcile_sleeve_ledger(tampered, self.candles, self.funding)
 
     def test_missing_warmup_fails_closed(self):
         with self.assertRaisesRegex(tls.TrendSimulationError, "calentamiento"):

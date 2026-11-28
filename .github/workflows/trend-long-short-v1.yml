@@ -14,6 +14,12 @@ on:
 
 permissions:
   contents: read
+  actions: read  # to check for an earlier completed hold-out evaluation
+
+# Serialize hold-out dispatches so two cannot pass the single-evaluation guard at once.
+concurrency:
+  group: trend-long-short-v1-${{ github.event_name }}
+  cancel-in-progress: false
 
 jobs:
   trend-long-short-v1:
@@ -33,11 +39,32 @@ jobs:
         run: |
           python scripts/run_trend_long_short_v1.py --segment development \
             --output artifacts/trend_long_short_v1_development.json
+      - name: Refuse invalid or repeated hold-out dispatch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIRMATION: ${{ github.event.inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Hold-out may only be evaluated from main." >&2; exit 1
+          fi
+          if [ "$CONFIRMATION" != "EVALUATE_HOLDOUT_ONCE" ]; then
+            echo "Confirmation text does not match." >&2; exit 1
+          fi
+          if [ "$GITHUB_RUN_ATTEMPT" != "1" ]; then
+            echo "Re-running a hold-out evaluation is not allowed." >&2; exit 1
+          fi
+          # A successful dispatch run of this workflow means a completed hold-out
+          # evaluation (invalid dispatches fail above; BLOCKED runs exit 1).
+          previous=$(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/trend-long-short-v1.yml/runs?event=workflow_dispatch&status=success&per_page=100" \
+            --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)] | length")
+          if [ "$previous" != "0" ]; then
+            echo "A hold-out evaluation already completed; v1 is evaluated once." >&2; exit 1
+          fi
       - name: Run single hold-out evaluation
-        if: >-
-          github.event_name == 'workflow_dispatch'
-          && github.ref == 'refs/heads/main'
-          && github.event.inputs.confirmation == 'EVALUATE_HOLDOUT_ONCE'
+        if: github.event_name == 'workflow_dispatch'
         env:
           PYTHONPATH: backend
           AI_TRADER_HOLDOUT_CONFIRMED: "YES"
