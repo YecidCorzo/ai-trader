@@ -14,7 +14,7 @@ def fake_fetch(last_year=2023, last_month=12, drop=None):
     files = {}
     for symbol in ("BTCUSDT", "ETHUSDT"):
         months = []
-        year, month = 2019, 12
+        year, month = 2020, 1
         while (year, month) <= (last_year, last_month):
             if (symbol, year, month) != drop:
                 months.append((year, month, calendar.monthrange(year, month)[1]))
@@ -48,7 +48,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(report["status"], "COMPLETED")
         self.assertTrue(report["decision"]["decision"].startswith("INFORMATIONAL_"))
         self.assertFalse(any("2024-" in url for url in fetch.requested))
-        self.assertEqual(len(report["provenance"]["BTCUSDT"]), 49 * 2)
+        self.assertEqual(len(report["provenance"]["BTCUSDT"]), 48 * 2)
         self.assertFalse(report["safety"]["live_trading_authorized"])
 
     def test_missing_month_blocks_run_and_still_writes_report(self):

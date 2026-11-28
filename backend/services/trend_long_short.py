@@ -41,11 +41,16 @@ CAPITAL = Decimal("10000")
 DAYS_PER_YEAR = 365
 DAY_MS = 86_400_000
 
+# data.binance.vision monthly USDT-M files start in 2020-01 (verified
+# 2026-11-28). The pre-registered development start (2020-07-01) leaves only
+# 182 warm-up days, fewer than the 200 that SMA-200 needs, so the
+# informational development segment starts at the first day that has a full
+# warm-up. The hold-out is unchanged. See docs/TREND_LONG_SHORT_V1.md.
 SEGMENTS = {
-    "development": (date(2020, 7, 1), date(2023, 12, 31)),
+    "development": (date(2020, 7, 19), date(2023, 12, 31)),
     "holdout": (date(2024, 1, 1), date(2026, 11, 27)),
 }
-DATA_START = date(2019, 12, 1)  # first full month listed for both perpetuals
+DATA_START = date(2020, 1, 1)  # first monthly file published for both perpetuals
 
 GATES = {
     "minimum_sharpe": Decimal("0.50"),

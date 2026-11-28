@@ -22,9 +22,10 @@ DEMO/TESTNET/LIVE orders.
 The pre-registration leaves these open. They are fixed here and covered by
 tests:
 
-- **Data start:** 2019-12-01, the first full month listed for both perpetuals.
-  The warm-up runs up to each segment start. At least 200 daily closes are
-  required before the first decision.
+- **Data start:** 2020-01-01, the first monthly file published on
+  `data.binance.vision` for both perpetuals (verified 2026-11-28). The warm-up
+  runs up to each segment start. At least 200 daily closes are required
+  before the first decision.
 - **Funding timing:** an event at exactly 00:00:00 UTC applies to the position
   held before that day's open fill. Later events that day apply to the
   position after the fill. The notional of every event uses that day's open.
@@ -32,6 +33,8 @@ tests:
   price (low for LONG, high for SHORT) is at or below a 0.5% maintenance
   margin. The forced close is set where equity is zero, so the whole sleeve is
   lost, and the sleeve then stays flat.
+- **Funding coverage:** every input funding event in the period must appear
+  in the ledger exactly once, in intra-day order.
 - **End of period:** the last day is valued at net liquidation, closing at the
   close with adverse slippage and the exit fee.
 - **Volatility:** sample standard deviation (n-1) of 30 daily log returns × √365.
@@ -44,6 +47,23 @@ tests:
   measured from the previous year-end equity (or initial capital). A year
   passes if its return is above 0; at least 2 of 3 must pass.
 - **Arithmetic:** `Decimal` with 34 significant digits, round half even.
+
+## Deviations from the pre-registration (recorded, not hidden)
+
+1. **Development segment start: 2020-07-19 instead of 2020-07-01.** Monthly
+   USDT-M files on `data.binance.vision` start in 2020-01. The first CI run
+   (Actions run `46198177538`) failed closed with a 404 for 2019-12.
+   2020-01-01 to 2020-06-30 is 182 days, fewer than the 200 that SMA-200
+   needs, and mixing in spot data is excluded by the pre-registration. The
+   development segment is informational only. **The hold-out period, rules,
+   costs and gates are unchanged.**
+2. **Hold-out exposure during a data-format check.** To confirm file
+   availability and format, a temporary read-only diagnostic workflow (Actions
+   run `46198423289`) listed the published files and printed the first two
+   rows of the 2026-10 BTCUSDT daily klines. Those rows are raw prices inside
+   the hold-out window. No strategy, signal or performance figure was
+   computed on hold-out data. It is disclosed here because the hold-out is
+   meant to be unseen.
 
 ## Reconciliation (gate 7)
 
