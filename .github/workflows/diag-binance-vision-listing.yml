@@ -1,0 +1,26 @@
+name: Diagnostic - list data.binance.vision files (read-only, temporary)
+on:
+  push:
+    branches: ["diag/binance-vision-listing-*"]
+permissions:
+  contents: read
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: List first and last monthly files
+        run: |
+          for prefix in klines/BTCUSDT/1d klines/ETHUSDT/1d fundingRate/BTCUSDT fundingRate/ETHUSDT; do
+            echo "== $prefix"
+            curl -s "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?prefix=data/futures/um/monthly/$prefix/&max-keys=1000" \
+              | grep -o '<Key>[^<]*</Key>' | sed 's/<[^>]*>//g' | grep -v CHECKSUM | sort | sed -n '1,3p;$p'
+            echo "count: $(curl -s "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?prefix=data/futures/um/monthly/$prefix/&max-keys=1000" | grep -o '<Key>[^<]*\.zip</Key>' | wc -l)"
+          done
+          echo "== sample funding CSV header and first rows (BTCUSDT 2020-01)"
+          curl -s -o f.zip https://data.binance.vision/data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2020-01.zip && unzip -p f.zip | head -4
+          echo "== sample kline CSV first rows (BTCUSDT 1d 2020-01)"
+          curl -s -o k.zip https://data.binance.vision/data/futures/um/monthly/klines/BTCUSDT/1d/BTCUSDT-1d-2020-01.zip && unzip -p k.zip | head -3
+          echo "== latest kline CSV first rows (BTCUSDT 1d 2026-10)"
+          curl -s -o k2.zip https://data.binance.vision/data/futures/um/monthly/klines/BTCUSDT/1d/BTCUSDT-1d-2026-10.zip && unzip -p k2.zip | head -3
+          curl -s https://data.binance.vision/data/futures/um/monthly/klines/BTCUSDT/1d/BTCUSDT-1d-2026-10.zip.CHECKSUM
