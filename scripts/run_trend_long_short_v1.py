@@ -40,7 +40,8 @@ def summarize(report: dict) -> dict:
             "liquidations": result["liquidations"],
             "fees": {s: v["fees"] for s, v in result["sleeves"].items()},
             "funding_paid": {s: v["funding_paid"] for s, v in result["sleeves"].items()},
-            "reconciliation": {s: v["status"] for s, v in result["reconciliation"].items()},
+            "reconciliation": {s: v["status"] if v["status"] == "RECONCILED" else v
+                               for s, v in result["reconciliation"].items()},
         }
     if "decision" in report:
         summary["criteria"] = report["decision"]["criteria"]
