@@ -170,7 +170,10 @@ def simulate_sleeve(candles: list, funding: list, start: date, end: date,
                     price = candle.open * (1 + SLIPPAGE_RATE if delta > 0 else 1 - SLIPPAGE_RATE)
                     fee = abs(delta) * price * FEE_RATE
                     cash -= delta * price + fee
-                    previous, quantity = quantity, pending
+                    # Apply the delta (not the target) so the ledger replays
+                    # exactly: previous + (target - previous) can differ from
+                    # target in the last digit at fixed precision.
+                    previous, quantity = quantity, quantity + delta
                     events.append({"day": str(days[index]), "type": "fill", "quantity_delta": str(delta),
                                    "price": str(price), "fee": str(fee),
                                    "from_quantity": str(previous), "to_quantity": str(quantity)})
@@ -281,8 +284,12 @@ def reconcile_sleeve_ledger(ledger: dict, candles: list, funding: list) -> dict:
                     fee = abs(delta) * expected_price * FEE_RATE
                     if Decimal(event["fee"]) != fee:
                         raise TrendSimulationError(f"{row['day']}: comisión fuera del modelo")
+                    if Decimal(event["from_quantity"]) != quantity:
+                        raise TrendSimulationError(f"{row['day']}: posición previa del fill incorrecta")
                     cash -= delta * expected_price + fee
                     quantity += delta
+                    if Decimal(event["to_quantity"]) != quantity:
+                        raise TrendSimulationError(f"{row['day']}: posición resultante del fill incorrecta")
                 elif event["type"] == "liquidation":
                     worst = candle.low if quantity > 0 else candle.high
                     if quantity == 0 or not (

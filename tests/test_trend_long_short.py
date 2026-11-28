@@ -225,6 +225,23 @@ class SleeveTests(unittest.TestCase):
         with self.assertRaises(tls.TrendSimulationError):
             tls.reconcile_sleeve_ledger(tampered, self.candles, self.funding)
 
+    def test_flips_with_inexact_quantities_still_reconcile(self):
+        # Regression for real-data run 46198900018: previous + (target - previous)
+        # differed from target in the last digit, breaking the funding replay.
+        with localcontext(tls._CONTEXT):  # 34-digit targets, like the real signal
+            targets = [Decimal(1) / Decimal(3), -Decimal(20) / Decimal(7),
+                       Decimal("0.000123") / Decimal(11), -Decimal(10) / Decimal(13)]
+        calls = {"n": 0}
+
+        def decide(closes, index, equity, quantity):
+            calls["n"] += 1
+            return targets[calls["n"] % len(targets)], None
+
+        ledger = self.run_sleeve(decide, funding=make_funding(self.candles, "0.00012359"))
+        self.assertGreater(len([e for e in ledger["events"] if e["type"] == "fill"]), 50)
+        self.assertEqual(tls.reconcile_sleeve_ledger(
+            ledger, self.candles, make_funding(self.candles, "0.00012359"))["status"], "RECONCILED")
+
     def test_missing_warmup_fails_closed(self):
         with self.assertRaisesRegex(tls.TrendSimulationError, "calentamiento"):
             tls.simulate_sleeve(self.candles, self.funding, day_of(self.candles, 100), self.end,
