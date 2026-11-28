@@ -70,6 +70,7 @@ La aceptación del release solo es PASS cuando se completan y revisan todos los 
 - El dashboard no implementa todavía login OIDC ni administración autenticada de cuentas PAPER.
 - El monitoreo de stops es por polling y no garantiza ejecución durante gaps o caídas del proveedor, worker o base de datos.
 - Un backtest o una señal no demuestra rentabilidad futura. Consulta los artefactos de aceptación histórica y conserva visibles los resultados negativos.
+- La estrategia actual (AdvancedStrategy) **no tiene ventaja demostrada**: NO_GO en SOLUSDT 1h ([run #788](docs/research/advanced-strategy-acceptance-SOLUSDT-1h-run-788.md)) y NO_GO en 9 símbolos con 399 operaciones fuera de muestra ([multi-símbolo v2, run #14](docs/research/advanced-strategy-acceptance-multi-symbol-v2-run-14.md)). Sus señales son informativas, no recomendaciones.
 
 ## Política de cambios
 
