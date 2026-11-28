@@ -176,5 +176,73 @@ class AcceptanceScriptReconciliationTests(unittest.TestCase):
         self.assertIn("net_pnl agregado", report["ledger_reconciliation"]["error"])
 
 
+class MultiSymbolScriptReconciliationTests(unittest.TestCase):
+    def _run_script(self, tamper_symbol=None):
+        import sys
+        import tempfile
+        from unittest.mock import patch
+
+        from scripts import run_multi_symbol_advanced_strategy_acceptance as script
+
+        candles = [[index * 3600000, "1", "1", "1", "1", "1"] for index in range(10000)]
+
+        class FakeMarket:
+            def __init__(self, symbol):
+                pass
+
+            def get_candles(self, **kwargs):
+                return candles
+
+        def fake_walk_forward(raw, **kwargs):
+            return synthetic_walk_forward()
+
+        def fake_runs_hook(runs, candles_by_symbol):
+            return {
+                "total_trades": 0, "expectancy_per_trade": None, "profit_factor": None,
+                "max_fold_drawdown_percent": None, "fold_count": 0, "folds": [], "trades": [],
+            }
+
+        original = script.reconcile_walk_forward_ledger
+        calls = []
+
+        def reconcile(walk_forward):
+            calls.append(1)
+            if tamper_symbol is not None and len(calls) == tamper_symbol:
+                walk_forward = copy.deepcopy(walk_forward)
+                walk_forward["net_pnl"] += 3.0
+            return original(walk_forward)
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "report.json"
+            with patch.object(script, "MarketService", FakeMarket), patch.object(
+                script, "run_advanced_strategy_walk_forward_backtests", fake_walk_forward
+            ), patch.object(script, "aggregate_symbol_results", fake_runs_hook), patch.object(
+                script, "reconcile_walk_forward_ledger", reconcile
+            ), patch.object(sys, "argv", ["acceptance", "--output", str(output)]), patch(
+                "builtins.print"
+            ):
+                exit_code = script.main()
+            return exit_code, json.loads(output.read_text(encoding="utf-8")), script.CONFIG
+
+    def test_every_symbol_ledger_is_reconciled_before_scoring(self):
+        exit_code, report, config = self._run_script()
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(report["ledger_reconciliation"]["status"], "RECONCILED")
+        self.assertEqual(
+            set(report["ledger_reconciliation"]["symbols"]), set(config["symbols"])
+        )
+        self.assertNotIn("data_integrity_blocked", report["decision"])
+
+    def test_one_unreconciled_symbol_blocks_scoring_and_fails_job(self):
+        exit_code, report, config = self._run_script(tamper_symbol=3)
+        self.assertEqual(exit_code, 1)
+        self.assertEqual(report["ledger_reconciliation"]["status"], "FAILED")
+        failed = config["symbols"][2]
+        self.assertEqual(report["ledger_reconciliation"]["symbols"][failed]["status"], "FAILED")
+        self.assertEqual(report["decision"]["decision"], "NO_GO")
+        self.assertTrue(report["decision"]["data_integrity_blocked"])
+        self.assertEqual(report["walk_forward"]["total_trades"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

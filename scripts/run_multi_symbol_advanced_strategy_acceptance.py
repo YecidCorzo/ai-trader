@@ -10,6 +10,10 @@ from pathlib import Path
 
 from services.market_services import MarketService
 from services.backtest_research import run_advanced_strategy_walk_forward_backtests
+from services.backtest_reconciliation import (
+    BacktestReconciliationError,
+    reconcile_walk_forward_ledger,
+)
 from services.strategy_acceptance import evaluate_advanced_strategy_go_no_go
 from strategies.advanced_strategy import AdvancedStrategy
 
@@ -226,6 +230,7 @@ def main():
         "acceptance_config": CONFIG, "history_complete": False,
         "timestamp_alignment_passed": False, "symbol_history": {},
         "data_errors": [], "decision": None, "walk_forward": None,
+        "ledger_reconciliation": {"status": "NOT_RUN", "symbols": {}},
         "safety": {"exchange_credentials_used": False, "exchange_orders_submitted": False,
                    "live_trading_authorized": False, "data_source": "Binance public market data only"},
     }
@@ -272,6 +277,18 @@ def main():
                     step_size=CONFIG["step_size"], backtest_kwargs=kwargs,
                 ) for symbol in CONFIG["symbols"]
             }
+            for symbol in CONFIG["symbols"]:
+                try:
+                    report["ledger_reconciliation"]["symbols"][symbol] = (
+                        reconcile_walk_forward_ledger(runs[symbol])
+                    )
+                except BacktestReconciliationError as error:
+                    report["ledger_reconciliation"]["status"] = "FAILED"
+                    report["ledger_reconciliation"]["symbols"][symbol] = {
+                        "status": "FAILED", "error": str(error),
+                    }
+                    raise
+            report["ledger_reconciliation"]["status"] = "RECONCILED"
             walk = aggregate_symbol_results(runs, candles_by_symbol)
             report["walk_forward"] = walk
             report["decision"] = evaluate_advanced_strategy_go_no_go(walk)
@@ -298,6 +315,10 @@ def main():
     serialized = json.dumps(report, indent=2, sort_keys=True, default=str)
     output.write_text(serialized + "\n", encoding="utf-8")
     print(serialized)
+    if report["ledger_reconciliation"]["status"] == "FAILED":
+        # Report is published for audit, but an unreconciled per-symbol ledger
+        # cannot support any decision, so the job fails.
+        return 1
     return 0
 
 

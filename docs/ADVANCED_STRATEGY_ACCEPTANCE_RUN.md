@@ -40,6 +40,14 @@ the workflow fails: an unreconciled ledger cannot support GO or NO_GO.
 Reconciliation proves internal consistency of the report only. It does not
 validate market data, fill realism or future profitability.
 
+The multi-symbol v2 runner
+(`scripts/run_multi_symbol_advanced_strategy_acceptance.py`) reconciles each
+symbol's walk-forward ledger before pooling. Results are recorded under
+`ledger_reconciliation.symbols`. If any symbol fails, pooled scoring is skipped,
+the decision is `NO_GO` with `data_integrity_blocked: true`, the report is still
+written, and the runner exits with code 1. The pre-registered strategy
+parameters, universe and thresholds are unchanged.
+
 The published run #788 artifact reconciles: 40 trades, recomputed net P&L
 `-292.05318018` USDT and fees `313.29244217` USDT (regression test in
 `tests/test_backtest_reconciliation.py`). Its NO_GO decision is unchanged.
