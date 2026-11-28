@@ -39,6 +39,13 @@ Gate check, informational only: all 7 pass (`INFORMATIONAL_GO`).
    under the stated model, but it makes gates 3 and 4 (Sharpe and drawdown
    against buy & hold) easy to pass here. Treat them as uninformative for
    this segment. They will be applied unchanged to the hold-out.
+
+   *Independent check (TradingCalc `liquidation_safety`, isolated, mmr
+   0.5%):* a 1.0× short entered at 100 liquidates at 199.005, the same
+   threshold as the simulator (`200 / 1.005`). A 1.0× long cannot be
+   liquidated without funding (liquidation price 0). So the benchmark's
+   liquidation comes only from cumulative funding, which TradingCalc does not
+   model.
 2. **In this segment the short side reduced results.** Long/flat beat
    long/short on return, Sharpe and drawdown. It is reported only and cannot
    replace the pre-registered strategy after seeing results. A long/flat
