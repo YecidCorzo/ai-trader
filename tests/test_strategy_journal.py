@@ -36,6 +36,35 @@ class TradeJournalTests(unittest.TestCase):
         self.assertEqual(journal[-1]["exit_reason"], "end_of_period")
         self.assertTrue(all(s["exit_reason"] == "flip" for s in journal[:-1]))
 
+    def test_end_of_period_exit_costs_are_attributed(self):
+        # Review finding on #150: net-liquidation exit costs were hidden in gross P&L.
+        ledger = run(self.candles, self.funding, tls.trend_decider(True))
+        journal = build_trade_journal(ledger, self.candles, "BTCUSDT")
+        last_row, last = ledger["daily"][-1], journal[-1]
+        quantity, close = Decimal(last_row["quantity"]), Decimal(last_row["close"])
+        self.assertNotEqual(quantity, 0)
+        with localcontext(tls._CONTEXT):
+            mark_equity = Decimal(last_row["cash"]) + quantity * close
+            exit_cost = mark_equity - Decimal(last_row["equity"])
+            exit_price = close * (1 - tls.SLIPPAGE_RATE if quantity > 0 else 1 + tls.SLIPPAGE_RATE)
+            fee = abs(quantity) * exit_price * tls.FEE_RATE
+            slippage = abs(quantity) * abs(exit_price - close)
+            self.assertLess(abs(exit_cost - (fee + slippage)), Decimal("1e-20"))
+            self.assertEqual(last["terminal_exit_fee"], fee)
+            fill_fees = sum(Decimal(e["fee"]) for e in ledger["events"] if e["type"] == "fill")
+            fill_slippage = sum(abs(Decimal(e["quantity_delta"])) * abs(Decimal(e["price"]) - (
+                Decimal(e["price"]) / (1 + tls.SLIPPAGE_RATE) if Decimal(e["quantity_delta"]) > 0
+                else Decimal(e["price"]) / (1 - tls.SLIPPAGE_RATE)))
+                for e in ledger["events"] if e["type"] == "fill")
+            self.assertLess(abs(sum(t["fees"] for t in journal) - (fill_fees + fee)), Decimal("1e-20"))
+            self.assertLess(abs(sum(t["slippage"] for t in journal) - (fill_slippage + slippage)),
+                            Decimal("1e-18"))
+            total_gross = sum(t["gross_pnl"] for t in journal)
+            # Gross = sleeve mark-to-market change before any cost.
+            self.assertLess(abs(total_gross - (mark_equity - Decimal("5000") + fill_fees + fill_slippage
+                                               + sum(t["funding"] for t in journal))), Decimal("1e-18"))
+            self.assertGreaterEqual(last["fees"], fee)
+
     def test_flip_fill_cost_is_split_between_old_and_new_trade(self):
         ledger = run(self.candles, self.funding, tls.trend_decider(True))
         journal = build_trade_journal(ledger, self.candles, "BTCUSDT")

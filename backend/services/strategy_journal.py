@@ -20,7 +20,7 @@ from decimal import Decimal, localcontext
 
 # Relative import keeps one module identity in both import modes
 # (``backend.services`` from the repo root, ``services`` from backend/).
-from .trend_long_short import FEE_RATE, _CONTEXT, TrendSimulationError, trend_signal
+from .trend_long_short import FEE_RATE, SLIPPAGE_RATE, _CONTEXT, TrendSimulationError, trend_signal
 
 DEGRADATION_RULES = {
     "minimum_days_for_z_score": 30,
@@ -136,6 +136,12 @@ def build_trade_journal(ledger: dict, candles: list, symbol: str) -> list:
                         close_segment(current, row["day"], index, Decimal("0"), "liquidation")
                         current = None
             if position == len(ledger["daily"]) - 1 and current is not None:
+                # The simulator values the last day at net liquidation without a
+                # fill event: attribute that terminal exit fee and slippage here.
+                exit_price = candle.close * (1 - SLIPPAGE_RATE if quantity > 0 else 1 + SLIPPAGE_RATE)
+                current["fees"] += abs(quantity) * exit_price * FEE_RATE
+                current["slippage"] += abs(quantity) * abs(exit_price - candle.close)
+                current["terminal_exit_fee"] = abs(quantity) * exit_price * FEE_RATE
                 close_segment(current, row["day"], index, Decimal(row["equity"]), "end_of_period")
                 current = None
     _check_journal(segments, ledger)
@@ -148,6 +154,7 @@ def _check_journal(segments: list, ledger: dict) -> None:
         fees = sum((s["fees"] for s in segments), Decimal("0"))
         funding_in_segments = sum((s["funding"] for s in segments), Decimal("0"))
         ledger_fees = sum((Decimal(e["fee"]) for e in ledger["events"] if e["type"] == "fill"), Decimal("0"))
+        ledger_fees += sum((s.get("terminal_exit_fee", Decimal("0")) for s in segments), Decimal("0"))
         tolerance = Decimal("1e-20")
         if abs(fees - ledger_fees) > tolerance:
             raise TrendSimulationError("El diario no reparte todas las comisiones del ledger")
