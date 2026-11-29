@@ -110,7 +110,7 @@
     .trend-long { color: #22c55e; } .trend-short { color: #ef4444; }
     .trend-legend { font-size: 14px; color: #96a4bc; margin-top: 8px; }
     .today-capital { display: block; margin: 12px 0; font-size: 16px; color: #c9d3e6; }
-    .today-capital input { margin-left: 8px; font-size: 18px; width: 140px; }
+    .today-capital input { margin-left: 8px; font-size: 18px; width: 140px; background: #0b1020; color: #e8edf8; border: 1px solid #2a3a58; border-radius: 8px; padding: 8px 10px; }
     .today-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
     .today-step { position: relative; background: #0d1526; border: 1px solid #293953; border-radius: 12px; padding: 14px 14px 10px 46px; min-width: 0; }
     .today-step .value { font-size: 24px; font-weight: 800; }
@@ -121,6 +121,33 @@
     #bitunix-steps li { margin-bottom: 4px; font-size: 16px; }
     @media (max-width: 900px) { .today-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 560px) { .today-grid { grid-template-columns: 1fr; } }
+    .countdown { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #c9d3e6;
+      background: #111a2c; border: 1px solid #263047; border-radius: 999px; padding: 7px 14px; }
+    .countdown strong { font-variant-numeric: tabular-nums; color: #fff; }
+    .pulse { width: 8px; height: 8px; border-radius: 50%; background: #65e6a5; box-shadow: 0 0 0 0 rgba(101,230,165,.6);
+      animation: pulse 2s infinite; }
+    @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(101,230,165,0); } 100% { box-shadow: 0 0 0 0 rgba(101,230,165,0); } }
+    @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+    .top-grid { grid-template-columns: 2fr 1fr; }
+    .market-pills { display: flex; gap: 8px; margin: 10px 0 6px; }
+    .pill { flex: 0 0 auto; padding: 9px 18px; border-radius: 999px; background: #0b1020; border: 1px solid #2a3a58;
+      color: #c9d3e6; font-weight: 700; font-size: 15px; }
+    .pill.active { background: #2f4a7a; border-color: #5b80c4; color: #fff; }
+    .account-line { font-size: 18px; font-weight: 700; margin-top: 6px; }
+    .small { font-size: 12px; }
+    .hero { border-left: 4px solid #2f4a7a; transition: border-color .3s ease, box-shadow .3s ease; }
+    .hero[data-direction="LONG"] { border-left-color: #22c55e; box-shadow: inset 6px 0 24px -18px #22c55e; }
+    .hero[data-direction="SHORT"] { border-left-color: #ef4444; box-shadow: inset 6px 0 24px -18px #ef4444; }
+    .value, .today-step .value { font-variant-numeric: tabular-nums; }
+    .card { transition: border-color .2s ease; }
+    .card:hover { border-color: #33476b; }
+    .advanced { margin-top: 18px; }
+    .advanced > summary { cursor: pointer; list-style: none; padding: 16px 20px; border: 1px dashed #33476b;
+      border-radius: 14px; color: #e8edf8; font-weight: 700; }
+    .advanced > summary::before { content: "▸ "; color: #7da7ff; }
+    .advanced[open] > summary::before { content: "▾ "; }
+    .advanced[open] > summary { margin-bottom: 16px; }
+    @media (max-width: 800px) { .top-grid { grid-template-columns: 1fr; } header { flex-wrap: wrap; } }
     .manual-box { background: #0d1526; border: 1px solid #293953; border-radius: 10px; padding: 14px 16px; margin-top: 16px; }
     .manual-box ol { padding-left: 20px; line-height: 1.6; }
     .manual-box input { background: #0b1020; color: #e8edf8; border: 1px solid #263047; border-radius: 8px; padding: 10px; width: 160px; }
@@ -152,16 +179,25 @@
 <body>
   <header>
     <h1>◈ AI TRADER</h1>
+    <div class="countdown" title="Cierre diario de Binance (00:00 UTC)">
+      <span class="pulse" aria-hidden="true"></span>
+      Próxima decisión en <strong id="next-decision-countdown">…</strong>
+    </div>
     <span class="demo">● PAPER · SOLO ANÁLISIS</span>
   </header>
 
   <main>
     <p class="muted">Panel de control / Mercado cripto</p>
 
-    <section class="grid">
+    <section class="grid top-grid">
       <div class="card">
-        <label class="muted" for="market-symbol">Mercado</label>
-        <select id="market-symbol" class="market-select" aria-label="Elegir mercado">
+        <div class="muted">Mercado</div>
+        <div class="market-pills" role="group" aria-label="Elegir mercado">
+          <button type="button" class="pill" data-symbol="BTCUSDT">BTC</button>
+          <button type="button" class="pill" data-symbol="ETHUSDT">ETH</button>
+          <button type="button" class="pill" data-symbol="SOLUSDT">SOL</button>
+        </div>
+        <select id="market-symbol" class="market-select" aria-label="Elegir mercado" hidden>
           <option value="SOLUSDT">SOL / USDT</option>
           <option value="BTCUSDT">BTC / USDT</option>
           <option value="ETHUSDT">ETH / USDT</option>
@@ -169,20 +205,15 @@
         <div id="live-price">Cargando precio ...</div>
         <p class="market-note">Precio público · Binance · solo lectura</p>            
       </div>
-      <div class="card">
-        <div class="muted">Capital de cuenta PAPER</div>
-        <div class="value" id="paper-balance">No configurado</div>
+      <div class="card account-card">
+        <div class="muted">Cuenta PAPER del sistema</div>
+        <div class="account-line"><span id="paper-balance">No configurado</span> · <span id="paper-bot-status">Pendiente</span></div>
         <p class="muted" id="paper-account-status">Sin capital simulado asignado; no se inventa ningún saldo.</p>
-      </div>
-
-      <div class="card">
-        <div class="muted">Estado de cuenta</div>
-        <div class="value" id="paper-bot-status">Pendiente</div>
-        <p class="muted">Sin ejecución automática ni órdenes reales.</p>
+        <p class="muted small">Para practicar usa tu cuenta demo de Bitunix con el panel de abajo. Aquí no se envían órdenes.</p>
       </div>
     </section>
 
-    <section class="card" aria-labelledby="trend-heading">
+    <section class="card hero" id="trend-section" aria-labelledby="trend-heading">
       <h2 id="trend-heading">Qué hacer hoy <span class="muted">· <span id="trend-symbol-label">BTC / USDT</span> · estrategia de tendencia (1 decisión al día)</span></h2>
       <div class="analysis-warning" role="note">Estrategia en evaluación. Practica solo en tu cuenta demo, nunca con dinero real.</div>
       <p class="muted" id="trend-symbol-note"></p>
@@ -244,6 +275,11 @@
       <p class="muted" id="comparison-note">Describe el pasado. No dice qué mercado será más rentable: eso solo se sabe con una estrategia probada en datos no vistos.</p>
     </section>
 
+    <details class="advanced" id="advanced-tools">
+      <summary>
+        <span>Herramientas avanzadas</span>
+        <span class="muted">· gráfico 5 min, otras estrategias (no validadas), backtests</span>
+      </summary>
     <section class="card">
       <h2><span class="symbol-label">SOL / USDT</span> <span class="muted">· Gráfico</span></h2>
      <div id="candles-chart" style="width:100%; height: 420px; padding-bottom: 20px; box-sizing: border-box;"></div>        
@@ -255,7 +291,7 @@
       <div id="status" class="status">Modo PAPER · análisis de solo lectura; no se ejecutan operaciones.</div>
     </section>
 
-    <section class="card" aria-labelledby="multi-timeframe-heading">
+      <section class="card" aria-labelledby="multi-timeframe-heading">
       <h2 id="multi-timeframe-heading">Confirmación multi-timeframe <span class="muted">· 1h / 4h</span></h2>
       <p class="muted">Analiza velas cerradas de ambos intervalos. Solo muestra LONG o SHORT como consenso cuando los dos timeframes coinciden; cualquier discrepancia o dato incompleto produce NEUTRAL.</p>
       <button class="backtest-run" id="refresh-multi-timeframe" type="button">Actualizar análisis 1h / 4h</button>
@@ -266,7 +302,7 @@
       </div>
     </section>
 
-    <section class="card">
+      <section class="card">
       <h2>Investigación de estrategia <span class="muted">· Backtest PAPER</span></h2>
       <p class="muted"><span class="symbol-label">SOL / USDT</span> · Sin órdenes reales. El histórico ampliado permite evaluar más condiciones de mercado.</p>
       <div class="backtest-controls">
@@ -306,7 +342,7 @@
       <div id="walk-forward-result" class="status" aria-live="polite">Validación todavía no ejecutada.</div>
     </section>
 
-    <section class="card">
+      <section class="card">
       <h2>Posiciones</h2>
       <table>
         <thead>
@@ -317,13 +353,14 @@
         </tbody>
       </table>
     </section>
+    </details>
   </main>
 
   <script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
   <script src="/dashboard/multi_timeframe.js"></script>
   <script>
 const SYMBOL_LABELS = { SOLUSDT: "SOL / USDT", BTCUSDT: "BTC / USDT", ETHUSDT: "ETH / USDT" };
-let currentSymbol = "SOLUSDT";
+let currentSymbol = "BTCUSDT";
 try {
   const saved = window.localStorage.getItem("aiTraderSymbol");
   if (saved && SYMBOL_LABELS[saved]) currentSymbol = saved;
@@ -335,7 +372,21 @@ function withSymbol(path) {
 
 function symbolLabel() { return SYMBOL_LABELS[currentSymbol]; }
 
+function updateCountdown() {
+  const node = document.getElementById("next-decision-countdown");
+  if (!node) return;
+  const now = new Date();
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  const minutes = Math.max(0, Math.floor((next - now.getTime()) / 60000));
+  node.textContent = Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0") + " min";
+}
+
 function updateSymbolLabels() {
+  document.querySelectorAll(".pill").forEach(pill => {
+    const active = pill.dataset.symbol === currentSymbol;
+    pill.classList.toggle("active", active);
+    pill.setAttribute("aria-pressed", active ? "true" : "false");
+  });
   document.querySelectorAll(".symbol-label").forEach(node => { node.textContent = symbolLabel(); });
   const select = document.getElementById("market-symbol");
   if (select) select.value = currentSymbol;
@@ -981,6 +1032,7 @@ async function loadTrend() {
     badge.textContent = data.current.direction;
     badge.className = "trend-badge " + (data.current.direction === "LONG" ? "trend-long" : "trend-short");
     badge.textContent = data.current.direction === "LONG" ? "LONG ▲" : "SHORT ▼";
+    document.getElementById("trend-section").dataset.direction = data.current.direction;
     document.getElementById("trend-since").textContent = data.current.since_execute_on;
     document.getElementById("trend-entry").textContent = data.current.entry_price == null
       ? "Oculto hasta el examen" : Number(data.current.entry_price).toFixed(2) + " USDT";
@@ -1081,6 +1133,16 @@ function changeSymbol(symbol) {
 }
 
 document.getElementById("market-symbol").addEventListener("change", event => changeSymbol(event.target.value));
+document.querySelectorAll(".pill").forEach(pill =>
+  pill.addEventListener("click", () => changeSymbol(pill.dataset.symbol)));
+document.getElementById("advanced-tools").addEventListener("toggle", event => {
+  if (!event.target.open || !candleChart) return;
+  const container = document.getElementById("candles-chart");
+  candleChart.applyOptions({ width: container.clientWidth });
+  candleChart.timeScale().fitContent();
+});
+updateCountdown();
+setInterval(updateCountdown, 30000);
 document.getElementById("refresh-comparison").addEventListener("click", loadComparison);
 updateSymbolLabels();
 try {
