@@ -50,6 +50,8 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(any("2024-" in url for url in fetch.requested))
         self.assertEqual(len(report["provenance"]["BTCUSDT"]), 48 * 2)
         self.assertFalse(report["safety"]["live_trading_authorized"])
+        self.assertIn("costs", report["learning"])
+        self.assertIn("## By direction", report["learning"]["journal_markdown"])
 
     def test_missing_month_blocks_run_and_still_writes_report(self):
         code, report = self.run_main(["--segment", "development"],
