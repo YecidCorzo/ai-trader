@@ -124,3 +124,17 @@ class DashboardMarketSelectorTests(unittest.TestCase):
     def test_volatility_panel_states_it_is_not_a_profit_signal(self):
         self.assertIn("No significa más ganancia", self.markup)
         self.assertIn("No dice qué mercado será más rentable", self.markup)
+
+
+class DashboardTrendPanelTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.markup = FRONTEND_PATH.read_text(encoding="utf-8")
+
+    def test_panel_shows_entries_exits_and_warnings(self):
+        self.assertIn('id="trend-chart"', self.markup)
+        self.assertIn('id="trend-events"', self.markup)
+        self.assertIn("/api/trend-signals?symbol=", self.markup)
+        self.assertIn("No la uses con dinero real", self.markup)
+        self.assertIn("nunca más de 1× tu capital", self.markup)
+        self.assertNotIn("/api/paper/", self.markup.split('id="trend-heading"')[1].split("</section>")[0])

@@ -162,3 +162,13 @@ The runner adds a `learning` section to every completed report and writes
 
 Lessons from the journal are **not** applied to v1. A candidate change becomes
 a new pre-registered version that is evaluated only on data it has not seen.
+
+## Dashboard panel (entries and exits) and the hold-out
+
+`GET /api/trend-signals` and the dashboard panel show the v1 direction changes
+for BTC and ETH so a person can follow them manually in a demo or PAPER
+account. Until the single hold-out evaluation is recorded
+(`HOLDOUT_EVALUATED = False` in `backend/services/trend_signal_history.py`),
+entries and exits executed on or before 2026-11-27 are hidden. Only the
+current position and changes from 2026-11-28 onward are shown. The PR that
+publishes the hold-out result sets the flag to `True`.
