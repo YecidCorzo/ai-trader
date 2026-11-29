@@ -1,0 +1,129 @@
+# Trend long/short v1: implementation and run procedure
+
+Implements the pre-registered protocol in
+[`docs/research/trend-long-short-daily-v1-preregistration.md`](research/trend-long-short-daily-v1-preregistration.md)
+(`TREND-LS-BTCETH-PERP-1D-SMA50-100-200-VT20-v1`). The pre-registration is
+authoritative. This file only records how it is implemented.
+
+PAPER research only. No credentials, no account or order endpoints, no
+DEMO/TESTNET/LIVE orders.
+
+## Components
+
+| File | Role |
+|---|---|
+| `backend/services/binance_vision_data.py` | Downloads monthly `data.binance.vision` USDT-M perpetual files (1d klines, fundingRate), verifies each `.CHECKSUM` (SHA-256), parses to `Decimal` and fails closed on gaps, duplicates, missing funding days or invalid values |
+| `backend/services/trend_long_short.py` | Signal (SMA 50/100/200 votes, 30-day volatility), sleeve simulator, independent ledger replay, portfolio metrics and the 7 gates |
+| `scripts/run_trend_long_short_v1.py` | Runner: writes the full JSON report and prints a summary |
+| `.github/workflows/trend-long-short-v1.yml` | CI execution (development by branch push; hold-out by manual dispatch on `main`) |
+
+## Implementation details fixed before any data retrieval
+
+The pre-registration leaves these open. They are fixed here and covered by
+tests:
+
+- **Data start:** 2020-01-01, the first monthly file published on
+  `data.binance.vision` for both perpetuals (verified 2026-11-28). The warm-up
+  runs up to each segment start. At least 200 daily closes are required
+  before the first decision.
+- **Funding timing:** an event at exactly 00:00:00 UTC applies to the position
+  held before that day's open fill. Later events that day apply to the
+  position after the fill. The notional of every event uses that day's open.
+- **Liquidation:** a sleeve is liquidated when its equity at the day's worst
+  price (low for LONG, high for SHORT) is at or below a 0.5% maintenance
+  margin. The forced close is set where equity is zero, so the whole sleeve is
+  lost, and the sleeve then stays flat.
+- **Funding coverage:** every input funding event in the period must appear
+  in the ledger exactly once, in intra-day order.
+- **End of period:** the last day is valued at net liquidation, closing at the
+  close with adverse slippage and the exit fee.
+- **Volatility:** sample standard deviation (n-1) of 30 daily log returns × √365.
+- **Rebalancing:** the target quantity is computed at the close and filled
+  unchanged at the next open.
+- **Direction changes (gate 5):** fills that move a position from LONG to
+  SHORT or the reverse. Moves to or from flat are reported separately as
+  `exposure_changes`.
+- **Calendar segments (gate 6):** each calendar year inside the segment,
+  measured from the previous year-end equity (or initial capital). A year
+  passes if its return is above 0; at least 2 of 3 must pass.
+- **Arithmetic:** `Decimal` with 34 significant digits, round half even.
+
+## Deviations from the pre-registration (recorded, not hidden)
+
+1. **Development segment start: 2020-07-19 instead of 2020-07-01.** Monthly
+   USDT-M files on `data.binance.vision` start in 2020-01. The first CI run
+   (Actions run `46198177538`) failed closed with a 404 for 2019-12.
+   2020-01-01 to 2020-06-30 is 182 days, fewer than the 200 that SMA-200
+   needs, and mixing in spot data is excluded by the pre-registration. The
+   development segment is informational only. **The hold-out period, rules,
+   costs and gates are unchanged.**
+2. **Hold-out exposure during a data-format check.** To confirm file
+   availability and format, a temporary read-only diagnostic workflow (Actions
+   run `46198423289`) listed the published files and printed the first two
+   rows of the 2026-10 BTCUSDT daily klines. Those rows are raw prices inside
+   the hold-out window. No strategy, signal or performance figure was
+   computed on hold-out data. It is disclosed here because the hold-out is
+   meant to be unseen.
+
+## Reconciliation (gate 7)
+
+`reconcile_sleeve_ledger()` replays every sleeve ledger against the raw
+candles and funding. It checks:
+- each fill price equals the open with adverse slippage;
+- each fee equals 0.10% of the fill notional;
+- each funding event exists in the data and is charged on the actual position
+  at that day's open;
+- each liquidation is justified by the day's worst price;
+- cash, position and equity match the published daily rows exactly.
+
+Any mismatch makes the run `BLOCKED` (exit code 1).
+
+## How to run
+
+Development segment (informational, data up to 2023-12-31 only; hold-out data
+is never downloaded):
+
+```sh
+git push origin HEAD:research/trend-ls-v1-development-run-<date>
+```
+
+The workflow uploads `trend-long-short-v1-development-<run>` and prints the
+summary in the job log.
+
+Hold-out (evaluated **once**, only after this code is merged to `main`):
+
+- GitHub → Actions → *Trend long/short v1* → *Run workflow* on `main` with
+  confirmation `EVALUATE_HOLDOUT_ONCE`.
+- The monthly November 2026 funding and kline files must already be
+  published. Until then the run fails closed as `BLOCKED` without producing a
+  decision. Run it after Binance publishes them, normally in the first days
+  of December 2026.
+- Publish the result as-is, GO or NO_GO, under `docs/research/`.
+- **Single-evaluation guard:** the workflow refuses a dispatch run when any of
+  these is true:
+  - it is not on `main`;
+  - the confirmation text is wrong;
+  - it is a re-run (`run_attempt > 1`);
+  - an earlier dispatch run of this workflow already succeeded.
+
+  A successful dispatch run means a completed evaluation. A BLOCKED run (for
+  example, data not yet published) exits 1, so it does not use up the single
+  evaluation.
+
+  This is a process control, not a cryptographic one: a repository admin
+  could delete workflow runs. Treat any second hold-out result as invalid.
+
+Locally:
+
+```sh
+PYTHONPATH=backend python scripts/run_trend_long_short_v1.py --segment development \
+  --output artifacts/trend_long_short_v1_development.json
+```
+
+## Known limitations
+
+- Fills at the daily open ignore intraday gaps and liquidity.
+- Funding notional uses the day's open, not the mark at each funding time.
+- The data source and its checksums come from Binance. The loader verifies
+  integrity, not correctness against other venues.
+- The decision applies to PAPER evaluation only.
