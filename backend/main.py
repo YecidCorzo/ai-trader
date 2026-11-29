@@ -25,6 +25,8 @@ from services.strategy_acceptance import (
 )
 from services.multi_timeframe_analysis import MultiTimeframeAnalysisService
 from services.market_volatility import volatility_profile
+from services.trend_signal_history import fetch_perp_daily_candles, signal_history
+from services.binance_vision_data import VisionDataError
 try:
     from backend.api.paper_routes import router as paper_router
 except ImportError:
@@ -312,6 +314,19 @@ def get_volatility(symbol: str = Query("SOLUSDT")):
         raise HTTPException(status_code=503, detail=str(error)) from None
     return {"symbol": label, "interval": "1d", "mode": "paper", "source": "Binance",
             "data_type": "real_market_data", **profile}
+
+
+@app.get("/api/trend-signals")
+def get_trend_signals(symbol: str = Query("BTCUSDT")):
+    """LONG/SHORT entries and exits of the trend long/short v1 rule (display only)."""
+    normalized = (symbol if isinstance(symbol, str) else "BTCUSDT").upper()
+    if normalized not in ("BTCUSDT", "ETHUSDT"):
+        raise HTTPException(status_code=400,
+                            detail="La estrategia de tendencia solo está definida para BTCUSDT y ETHUSDT")
+    try:
+        return signal_history(fetch_perp_daily_candles(normalized), normalized)
+    except VisionDataError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
 
 
 @app.get("/api/market-comparison")

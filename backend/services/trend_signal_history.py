@@ -1,0 +1,125 @@
+"""Entry/exit history of the trend long/short v1 rule, for display only.
+
+Reads public, read-only Binance USDT-M daily klines (``GET /fapi/v1/klines``,
+market data only: no credentials, account or order endpoints). It replays the
+pre-registered v1 signal (``trend_long_short.trend_signal``) to list when the
+rule switched between LONG and SHORT.
+
+It is not a backtest and reports no profit figures. It shows what the rule
+says and when, so a person can follow it in PAPER. Signals are decided at the
+daily close (00:00 UTC) and executed at the next open.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+
+from .binance_vision_data import DAY_MS, DailyCandle, VisionDataError
+from .trend_long_short import LOOKBACKS, SYMBOLS, trend_signal
+
+KLINES_URL = "https://fapi.binance.com/fapi/v1/klines"
+HISTORY_DAYS = 500
+
+
+def _day(open_time: int) -> str:
+    return str(datetime.fromtimestamp(open_time / 1000, timezone.utc).date())
+
+
+def parse_perp_klines(rows, now_ms: int) -> list:
+    """Closed, contiguous daily candles as ``DailyCandle`` (Decimal prices)."""
+    if not isinstance(rows, list):
+        raise VisionDataError("Respuesta de velas inválida")
+    candles = []
+    for row in rows:
+        if not isinstance(row, list) or len(row) < 7:
+            raise VisionDataError("Vela incompleta")
+        try:
+            open_time, close_time = int(row[0]), int(row[6])
+            o, h, l, c = (Decimal(str(row[i])) for i in range(1, 5))
+        except (InvalidOperation, TypeError, ValueError):
+            raise VisionDataError("Vela con valores no numéricos") from None
+        if close_time >= now_ms:
+            continue  # still forming: never used for a decision
+        if open_time % DAY_MS or not all(v.is_finite() and v > 0 for v in (o, h, l, c)):
+            raise VisionDataError("Vela diaria inválida")
+        if h < max(o, c) or l > min(o, c):
+            raise VisionDataError("OHLC incoherente")
+        candles.append(DailyCandle(open_time, o, h, l, c))
+    for previous, current in zip(candles, candles[1:]):
+        if current.open_time - previous.open_time != DAY_MS:
+            raise VisionDataError("Hueco en las velas diarias")
+    return candles
+
+
+def fetch_perp_daily_candles(symbol: str, *, http_get=None, now_ms: int | None = None) -> list:
+    if symbol not in SYMBOLS:
+        raise VisionDataError("La estrategia solo está definida para BTCUSDT y ETHUSDT")
+    if http_get is None:
+        import requests
+        http_get = requests.get
+    now_ms = now_ms if now_ms is not None else int(datetime.now(timezone.utc).timestamp() * 1000)
+    try:
+        response = http_get(KLINES_URL, params={"symbol": symbol, "interval": "1d",
+                                                "limit": HISTORY_DAYS}, timeout=10)
+        if response.status_code != 200:
+            raise VisionDataError(f"Binance respondió {response.status_code}")
+        rows = response.json()
+    except VisionDataError:
+        raise
+    except Exception as error:  # network or JSON failures: fail closed
+        raise VisionDataError(f"Datos de Binance no disponibles: {type(error).__name__}") from None
+    return parse_perp_klines(rows, now_ms)
+
+
+def signal_history(candles: list, symbol: str) -> dict:
+    """Replay v1 direction changes over the available closed candles."""
+    first = max(LOOKBACKS) - 1
+    if len(candles) <= first + 1:
+        raise VisionDataError("Historia insuficiente para calcular la señal (mínimo 201 días)")
+    closes = [c.close for c in candles]
+    events, previous = [], None
+    for index in range(first, len(candles)):
+        signal = trend_signal(closes, index)
+        direction = "LONG" if signal.direction > 0 else "SHORT"
+        if direction != previous:
+            execute = index + 1
+            events.append({
+                "decided_at_close_of": _day(candles[index].open_time),
+                "execute_on": _day(candles[index].open_time + DAY_MS),
+                "execution_open": str(candles[execute].open) if execute < len(candles) else None,
+                "direction": direction,
+                "closes_previous": previous,
+                "votes": list(signal.votes),
+                "leverage": str(signal.leverage),
+            })
+            previous = direction
+    last = trend_signal(closes, len(candles) - 1)
+    last_close_day = candles[-1].open_time
+    return {
+        "symbol": symbol,
+        "config_id": "TREND-LS-BTCETH-PERP-1D-SMA50-100-200-VT20-v1",
+        "as_of_close": _day(last_close_day),
+        "next_decision_utc": datetime.fromtimestamp((last_close_day + 2 * DAY_MS) / 1000,
+                                                    timezone.utc).isoformat(),
+        "current": {
+            "direction": "LONG" if last.direction > 0 else "SHORT",
+            "votes": list(last.votes),
+            "annual_vol": str(last.annual_vol),
+            "leverage": str(last.leverage),
+            "since_execute_on": events[-1]["execute_on"],
+            "last_close": str(closes[-1]),
+        },
+        # Only the replayed window (first decision after a 200-day warm-up).
+        "events": events[1:],
+        "first_decision": events[0],
+        "candles": [{"time": c.open_time // 1000, "open": float(c.open), "high": float(c.high),
+                     "low": float(c.low), "close": float(c.close)}
+                    for c in candles[first:]],
+        "mode": "paper",
+        "live_trading_authorized": False,
+        "notes": [
+            "Señal de una estrategia aún no validada: examen final pendiente y luego 90 días de PAPER.",
+            "Se decide con el cierre diario (00:00 UTC) y se ejecuta en la apertura siguiente.",
+            "No muestra resultados ni ganancias; solo cuándo cambió la dirección.",
+        ],
+    }
