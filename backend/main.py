@@ -24,6 +24,7 @@ from services.strategy_acceptance import (
     ADVANCED_STRATEGY_ACCEPTANCE_CONFIG,
 )
 from services.multi_timeframe_analysis import MultiTimeframeAnalysisService
+from services.market_volatility import volatility_profile
 try:
     from backend.api.paper_routes import router as paper_router
 except ImportError:
@@ -56,6 +57,28 @@ app = FastAPI(title="AI Trader API")
 app.include_router(paper_router)
 app.include_router(coinbase_router)
 market_service = MarketService("SOLUSDT")
+
+# Read-only dashboard markets. SOL/USDT stays the default so existing clients
+# and the frozen SOLUSDT acceptance endpoints are unchanged.
+DASHBOARD_SYMBOLS = {"SOLUSDT": "SOL/USDT", "BTCUSDT": "BTC/USDT", "ETHUSDT": "ETH/USDT"}
+_dashboard_market_services = {}
+
+
+def _market(symbol: str):
+    """Return (MarketService, display label) for an allow-listed symbol."""
+    if not isinstance(symbol, str):  # direct calls receive the Query() default
+        symbol = getattr(symbol, "default", "SOLUSDT")
+    normalized = (symbol or "").upper()
+    if normalized not in DASHBOARD_SYMBOLS:
+        raise HTTPException(
+            status_code=400,
+            detail="Símbolo no soportado. Usa uno de: " + ", ".join(DASHBOARD_SYMBOLS),
+        )
+    if normalized == "SOLUSDT":
+        return market_service, DASHBOARD_SYMBOLS[normalized]
+    if normalized not in _dashboard_market_services:
+        _dashboard_market_services[normalized] = MarketService(normalized)
+    return _dashboard_market_services[normalized], DASHBOARD_SYMBOLS[normalized]
 strategy = EmaRsiStrategy()
 cors_origins = [
     origin.strip()
@@ -99,23 +122,25 @@ def dashboard():
     }
 
 @app.get("/api/price")
-def get_price():
+def get_price(symbol: str = Query("SOLUSDT")):
+    service, label = _market(symbol)
     try:
-        price = market_service.get_price()
+        price = service.get_price()
     except MarketDataError as error:
         raise _market_data_http_error(error) from None
 
     return {
-        "symbol": "SOL/USDT",
+        "symbol": label,
         "price": price,
         "source": "Binance",
         "data_type": "real_market_data"
     }
 
 @app.get("/api/candles")
-def get_candles():
+def get_candles(symbol: str = Query("SOLUSDT")):
+    service, label = _market(symbol)
     try:
-        rows = market_service.get_candles(
+        rows = service.get_candles(
             interval="5m",
             limit=100
         )
@@ -123,7 +148,7 @@ def get_candles():
         raise _market_data_http_error(error) from None
 
     return {
-        "symbol": "SOL/USDT",
+        "symbol": label,
         "interval": "5m",
         "candles": [
             {
@@ -183,19 +208,22 @@ def get_signal():
 
 
 @app.get("/api/signal/multi-timeframe")
-def get_multi_timeframe_signal():
+def get_multi_timeframe_signal(symbol: str = Query("SOLUSDT")):
     """Return 1h/4h closed-candle signals and strict directional consensus."""
+    service, label = _market(symbol)
     try:
-        service = MultiTimeframeAnalysisService(market_service, limit=500)
-        return service.run()
+        result = MultiTimeframeAnalysisService(service, limit=500).run()
+        result["symbol"] = label
+        return result
     except Exception:
         raise _internal_server_error("multi_timeframe_signal") from None
 
 @app.get("/api/signal/v2")
-def get_signal_v2():
+def get_signal_v2(symbol: str = Query("SOLUSDT")):
+    service, label = _market(symbol)
     try:
         # Obtener velas de Binance
-        raw_candles = market_service.get_candles(
+        raw_candles = service.get_candles(
             interval="1h",
             limit=5000,
             closed_only=True,
@@ -251,7 +279,7 @@ def get_signal_v2():
             atr=atr,
         )
 
-        result["symbol"] = "SOL/USDT"
+        result["symbol"] = label
         result["mode"] = "paper"
 
         return result
@@ -260,6 +288,53 @@ def get_signal_v2():
         raise
     except Exception:
         raise _internal_server_error("signal_v2") from None
+
+def _daily_profile(service):
+    rows = service.get_candles(interval="1d", limit=400, closed_only=True)
+    candles = [
+        {"time": int(row[0] / 1000), "open": row[1], "high": row[2], "low": row[3], "close": row[4]}
+        for row in rows
+    ]
+    profile = volatility_profile(candles)
+    profile["history_end"] = candles[-1]["time"] if candles else None
+    return profile
+
+
+@app.get("/api/volatility")
+def get_volatility(symbol: str = Query("SOLUSDT")):
+    """Descriptive daily volatility and risk profile for one market."""
+    service, label = _market(symbol)
+    try:
+        profile = _daily_profile(service)
+    except MarketDataError as error:
+        raise _market_data_http_error(error) from None
+    except ValueError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    return {"symbol": label, "interval": "1d", "mode": "paper", "source": "Binance",
+            "data_type": "real_market_data", **profile}
+
+
+@app.get("/api/market-comparison")
+def get_market_comparison():
+    """Side-by-side volatility profile for every dashboard market."""
+    markets = []
+    for code in DASHBOARD_SYMBOLS:
+        service, label = _market(code)
+        try:
+            markets.append({"symbol": label, "code": code, "status": "ok", **_daily_profile(service)})
+        except (MarketDataError, ValueError) as error:
+            logger.warning("Comparison unavailable for %s: %s", code, type(error).__name__)
+            markets.append({"symbol": label, "code": code, "status": "unavailable"})
+    return {
+        "mode": "paper",
+        "interval": "1d",
+        "markets": markets,
+        "note": (
+            "Comparación descriptiva del pasado. No indica qué mercado será más rentable: "
+            "eso solo puede evaluarse con una estrategia pre-registrada probada en datos no vistos."
+        ),
+    }
+
 
 app.mount(
     "/dashboard",
@@ -274,7 +349,9 @@ app.mount(
 def run_backtest(
     limit: int = Query(5000, ge=100, le=100000),
     interval: str = Query("5m"),
+    symbol: str = Query("SOLUSDT"),
 ):
+    service, label = _market(symbol)
     allowed_intervals = {"1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1d"}
     if interval not in allowed_intervals:
         raise HTTPException(status_code=400, detail="Intervalo no soportado")
@@ -284,7 +361,7 @@ def run_backtest(
 
         # MarketService pagina internamente; el límite permite ampliar
         # el histórico sin duplicar la lógica de descarga.
-        raw_candles = market_service.get_candles(
+        raw_candles = service.get_candles(
             interval=interval,
             limit=limit,
             closed_only=True,
@@ -306,7 +383,7 @@ def run_backtest(
 
         print("BACKTEST 4: cálculo terminado", flush=True)
 
-        result["symbol"] = "SOL/USDT"
+        result["symbol"] = label
         result["interval"] = interval
         result["candles_requested"] = limit
         result["candles_received"] = len(raw_candles)
@@ -481,7 +558,9 @@ def run_walk_forward(
     validation_size: int = Query(1000, ge=1, le=50000),
     test_size: int = Query(1000, ge=2, le=50000),
     step_size: int = Query(1000, ge=1, le=50000),
+    symbol: str = Query("SOLUSDT"),
 ):
+    service, label = _market(symbol)
     """Run fixed-parameter chronological out-of-sample tests in PAPER mode."""
     allowed_intervals = {"1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1d"}
     if interval not in allowed_intervals:
@@ -503,7 +582,7 @@ def run_walk_forward(
             detail="limit debe cubrir train_size + validation_size + test_size",
         )
     try:
-        raw_candles = market_service.get_candles(
+        raw_candles = service.get_candles(
             interval=interval,
             limit=limit,
             closed_only=True,
@@ -527,7 +606,7 @@ def run_walk_forward(
             },
         )
         result.update({
-            "symbol": "SOL/USDT",
+            "symbol": label,
             "interval": interval,
             "candles_requested": limit,
             "candles_received": len(raw_candles),
