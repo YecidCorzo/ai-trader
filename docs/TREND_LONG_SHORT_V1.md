@@ -127,3 +127,38 @@ PYTHONPATH=backend python scripts/run_trend_long_short_v1.py --segment developme
 - The data source and its checksums come from Binance. The loader verifies
   integrity, not correctness against other venues.
 - The decision applies to PAPER evaluation only.
+
+## Learning loop: journal, loss analysis and degradation monitor
+
+`backend/services/strategy_journal.py` records what happened. It never changes
+v1 rules or decisions.
+
+- **Trade journal:** each holding segment (from one change of position sign
+  to the next, a liquidation or the end of the period) records:
+  - direction, dates and holding days;
+  - net P&L as the exact change in sleeve equity;
+  - fees, slippage and funding, with flip fills split between the old and new
+    trade;
+  - maximum adverse and favorable excursion;
+  - the entry signal features (votes, volatility, leverage).
+
+  The journal must account for every fee and funding unit, and its P&L must
+  add up to the sleeve P&L, or it raises an error.
+- **Loss breakdown:** groups trades by direction, by entry-volatility tercile
+  (low, mid, high), by exit reason and by symbol.
+- **Degradation monitor:** compares realized daily returns with a reference
+  distribution. The thresholds are fixed and declared in advance:
+  - `REDUCE` (exposure 0.5) if drawdown exceeds 1.0× the reference maximum
+    drawdown, or if the cumulative z-score is below −2;
+  - `HALT` (exposure 0) above 1.5× the reference drawdown, or a z-score below −3;
+  - `WARN` for a z-score below −1;
+  - the z-score is used only with at least 30 days of data.
+
+  The monitor only recommends. Applying a recommendation to forward PAPER
+  needs an explicit, versioned decision.
+
+The runner adds a `learning` section to every completed report and writes
+`<output>.journal.md`, which the workflow uploads with the JSON.
+
+Lessons from the journal are **not** applied to v1. A candidate change becomes
+a new pre-registered version that is evaluated only on data it has not seen.

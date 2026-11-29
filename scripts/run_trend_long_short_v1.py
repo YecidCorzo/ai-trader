@@ -22,6 +22,9 @@ import os
 from pathlib import Path
 
 from services.binance_vision_data import VisionDataError, load_symbol_history
+from services.strategy_journal import (
+    build_trade_journal, cost_breakdown, journal_markdown, loss_breakdown, serialize_journal,
+)
 from services.trend_long_short import (
     CONFIG_ID, DATA_START, SEGMENTS, SYMBOLS, TrendSimulationError, run_segment,
 )
@@ -48,6 +51,24 @@ def summarize(report: dict) -> dict:
     if "error" in report:
         summary["error"] = report["error"]
     return summary
+
+
+def build_learning_section(report: dict, histories: dict):
+    """Descriptive trade journal for the long/short strategy (never changes v1)."""
+    try:
+        journals = {
+            symbol: build_trade_journal(report["results"]["long_short"]["sleeves"][symbol],
+                                        histories[symbol]["candles"], symbol)
+            for symbol in SYMBOLS
+        }
+    except TrendSimulationError as error:
+        return {"journal_error": str(error)}, None
+    trades = [segment for journal in journals.values() for segment in journal]
+    breakdown, costs = loss_breakdown(trades), cost_breakdown(trades)
+    text = journal_markdown(journals, breakdown, costs,
+                            f"Trade journal: {CONFIG_ID} ({report['segment']})")
+    return {"journal": {s: serialize_journal(j) for s, j in journals.items()},
+            "loss_breakdown": breakdown, "costs": costs, "journal_markdown": text}, text
 
 
 def main(argv=None, fetch=None) -> int:
@@ -92,6 +113,8 @@ def main(argv=None, fetch=None) -> int:
         report["status"] = "COMPLETED" if reconciled else "BLOCKED"
         if not reconciled:
             exit_code = 1
+        else:
+            report["learning"], _ = build_learning_section(report, histories)
     except (VisionDataError, TrendSimulationError) as error:
         report = {**base, "status": "BLOCKED", "error": f"{type(error).__name__}: {error}",
                   "decision": {"decision": "NO_GO", "data_integrity_blocked": True,
@@ -102,6 +125,9 @@ def main(argv=None, fetch=None) -> int:
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=1, sort_keys=True, default=str) + "\n", encoding="utf-8")
     print(json.dumps(summarize(report), indent=2, sort_keys=True, default=str))
+    if report.get("learning", {}).get("journal_markdown"):
+        output.with_suffix(".journal.md").write_text(report["learning"]["journal_markdown"], encoding="utf-8")
+        print(report["learning"]["journal_markdown"])
     return exit_code
 
 
