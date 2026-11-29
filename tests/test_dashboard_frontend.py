@@ -141,3 +141,7 @@ class DashboardTrendPanelTests(unittest.TestCase):
         self.assertIn('id="bitunix-steps"', self.markup)
         self.assertIn("Cuánto podrías perder", self.markup)
         self.assertNotIn("/api/paper/", self.markup.split('id="trend-heading"')[1].split("</section>")[0])
+
+    def test_market_context_is_labelled_informational(self):
+        self.assertIn('id="trend-context"', self.markup)
+        self.assertIn("solo información, no cambia la regla", self.markup)
