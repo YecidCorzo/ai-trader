@@ -912,6 +912,10 @@ async function loadTrend() {
     updateTrendSize();
 
     const recent = data.events.slice(-8).reverse();
+    document.getElementById("trend-symbol-note").textContent =
+      (currentSymbol === "SOLUSDT" ? "SOL no forma parte de esta estrategia; se muestra BTC. " : "") +
+      (data.holdout_evaluated ? "" : "Las entradas y salidas hasta el 27-11-2026 están ocultas hasta el examen final (2 dic). " +
+        "Desde el 28-11-2026 se muestran todas: úsalas para practicar en tu cuenta demo.");
     body.replaceChildren(...(recent.length ? recent : []).map(event => {
       const row = document.createElement("tr");
       const action = (event.direction === "LONG" ? "▲ Entrar LONG" : "▼ Entrar SHORT") +
@@ -930,7 +934,9 @@ async function loadTrend() {
       const cell = document.createElement("td");
       cell.colSpan = 4;
       cell.className = "muted";
-      cell.textContent = "Sin cambios de dirección en el periodo mostrado.";
+      cell.textContent = data.holdout_evaluated
+        ? "Sin cambios de dirección en el periodo mostrado."
+        : "Aún no hay cambios de dirección desde el 28-11-2026. Mantén la posición indicada arriba.";
       row.append(cell);
       body.append(row);
     }

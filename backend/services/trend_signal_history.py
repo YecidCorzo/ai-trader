@@ -20,6 +20,14 @@ from .trend_long_short import LOOKBACKS, SYMBOLS, trend_signal
 KLINES_URL = "https://fapi.binance.com/fapi/v1/klines"
 HISTORY_DAYS = 500
 
+# v1 hold-out (pre-registered, evaluated once). Until that evaluation is
+# recorded, entries and exits executed inside it are hidden, so the result is
+# not seen early. Forward signals (from 2026-11-28) are always shown for
+# manual PAPER/demo practice. Set to True only in the PR that publishes the
+# hold-out result.
+HOLDOUT_LAST_DAY = "2026-11-27"
+HOLDOUT_EVALUATED = False
+
 
 def _day(open_time: int) -> str:
     return str(datetime.fromtimestamp(open_time / 1000, timezone.utc).date())
@@ -95,6 +103,15 @@ def signal_history(candles: list, symbol: str) -> dict:
             previous = direction
     last = trend_signal(closes, len(candles) - 1)
     last_close_day = candles[-1].open_time
+    replayed = events[1:]
+    hidden = 0
+    if not HOLDOUT_EVALUATED:
+        visible = [e for e in replayed if e["execute_on"] > HOLDOUT_LAST_DAY]
+        hidden = len(replayed) - len(visible)
+        replayed = visible
+    current_since = events[-1]["execute_on"]
+    if not HOLDOUT_EVALUATED and current_since <= HOLDOUT_LAST_DAY:
+        current_since = "antes del 2026-11-28 (oculto hasta el examen final)"
     return {
         "symbol": symbol,
         "config_id": "TREND-LS-BTCETH-PERP-1D-SMA50-100-200-VT20-v1",
@@ -106,12 +123,15 @@ def signal_history(candles: list, symbol: str) -> dict:
             "votes": list(last.votes),
             "annual_vol": str(last.annual_vol),
             "leverage": str(last.leverage),
-            "since_execute_on": events[-1]["execute_on"],
+            "since_execute_on": current_since,
             "last_close": str(closes[-1]),
         },
-        # Only the replayed window (first decision after a 200-day warm-up).
-        "events": events[1:],
-        "first_decision": events[0],
+        # Only the replayed window (first decision after a 200-day warm-up),
+        # without hold-out-period events until the hold-out is evaluated.
+        "events": replayed,
+        "hidden_holdout_events": hidden,
+        "holdout_evaluated": HOLDOUT_EVALUATED,
+        "first_decision": events[0] if HOLDOUT_EVALUATED else None,
         "candles": [{"time": c.open_time // 1000, "open": float(c.open), "high": float(c.high),
                      "low": float(c.low), "close": float(c.close)}
                     for c in candles[first:]],

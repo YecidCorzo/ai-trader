@@ -71,6 +71,11 @@ class ParseTests(unittest.TestCase):
 class HistoryTests(unittest.TestCase):
     def setUp(self):
         self.candles = parse_perp_klines(rows(up_then_down(320, 200)), START + 600 * DAY)
+        # These synthetic dates (2023-2025) fall before the v1 hold-out end, so
+        # history tests run as if the hold-out had been evaluated.
+        patcher = patch("backend.services.trend_signal_history.HOLDOUT_EVALUATED", True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_events_alternate_and_match_current_state(self):
         history = signal_history(self.candles, "BTCUSDT")
@@ -101,6 +106,25 @@ class HistoryTests(unittest.TestCase):
         text = str(history).lower()
         for word in ("pnl", "profit", "return", "equity"):
             self.assertNotIn(word, text)
+
+
+class HoldoutHidingTests(unittest.TestCase):
+    def test_holdout_events_are_hidden_but_forward_events_shown(self):
+        # 520 synthetic days ending after the hold-out (2026-11-27).
+        start = (1_798_416_000_000 // DAY - 470) * DAY  # ~2026-12-28 minus 470 days
+        candles = parse_perp_klines(rows(up_then_down(320, 200), start=start), start + 600 * DAY)
+        with patch("backend.services.trend_signal_history.HOLDOUT_EVALUATED", True):
+            full = signal_history(candles, "BTCUSDT")
+        hidden = signal_history(candles, "BTCUSDT")
+        self.assertFalse(hidden["holdout_evaluated"])
+        self.assertIsNone(hidden["first_decision"])
+        self.assertTrue(all(e["execute_on"] > "2026-11-27" for e in hidden["events"]))
+        self.assertEqual(hidden["hidden_holdout_events"],
+                         len(full["events"]) - len(hidden["events"]))
+        self.assertGreater(hidden["hidden_holdout_events"], 0)
+        self.assertEqual(hidden["current"]["direction"], full["current"]["direction"])
+        if full["current"]["since_execute_on"] <= "2026-11-27":
+            self.assertIn("oculto", hidden["current"]["since_execute_on"])
 
 
 class EndpointTests(unittest.TestCase):
