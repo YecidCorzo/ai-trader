@@ -26,6 +26,7 @@ from services.strategy_acceptance import (
 from services.multi_timeframe_analysis import MultiTimeframeAnalysisService
 from services.market_volatility import volatility_profile
 from services.trend_signal_history import fetch_perp_daily_candles, signal_history
+from services.market_context import fetch_funding_rate, market_context
 from services.binance_vision_data import VisionDataError
 try:
     from backend.api.paper_routes import router as paper_router
@@ -324,9 +325,18 @@ def get_trend_signals(symbol: str = Query("BTCUSDT")):
         raise HTTPException(status_code=400,
                             detail="La estrategia de tendencia solo está definida para BTCUSDT y ETHUSDT")
     try:
-        return signal_history(fetch_perp_daily_candles(normalized), normalized)
+        candles = fetch_perp_daily_candles(normalized)
+        history = signal_history(candles, normalized)
     except VisionDataError as error:
         raise HTTPException(status_code=503, detail=str(error)) from None
+    try:
+        history["context"] = market_context(
+            [c.close for c in candles], history["current"]["direction"],
+            fetch_funding_rate(normalized),
+        )
+    except ValueError:
+        history["context"] = None  # context is optional; the signal stands alone
+    return history
 
 
 @app.get("/api/market-comparison")

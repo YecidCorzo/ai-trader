@@ -148,6 +148,11 @@
     .advanced[open] > summary::before { content: "▾ "; }
     .advanced[open] > summary { margin-bottom: 16px; }
     @media (max-width: 800px) { .top-grid { grid-template-columns: 1fr; } header { flex-wrap: wrap; } }
+    .context-box { background: #0d1526; border: 1px solid #293953; border-radius: 12px; padding: 12px 16px; margin: 4px 0 8px; }
+    .context-title { font-weight: 700; margin-bottom: 6px; }
+    .context-caution { background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .45); color: #fcd34d;
+      border-radius: 8px; padding: 8px 12px; margin: 6px 0; }
+    .context-list { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; color: #c9d3e6; }
     .manual-box { background: #0d1526; border: 1px solid #293953; border-radius: 10px; padding: 14px 16px; margin-top: 16px; }
     .manual-box ol { padding-left: 20px; line-height: 1.6; }
     .manual-box input { background: #0b1020; color: #e8edf8; border: 1px solid #263047; border-radius: 8px; padding: 10px; width: 160px; }
@@ -229,6 +234,15 @@
           <div class="value" id="trend-exit">…</div><p id="trend-exit-detail" class="muted"></p></div>
         <div class="today-step"><span class="step-num">4</span><div class="muted">Cuánto podrías perder</div>
           <div class="value" id="trend-risk">…</div><p id="trend-risk-detail" class="muted"></p></div>
+      </div>
+      <div class="context-box" id="trend-context" hidden>
+        <div class="context-title">Contexto del mercado <span class="muted">· solo información, no cambia la regla</span></div>
+        <div class="context-caution" id="context-caution" hidden></div>
+        <ul class="context-list">
+          <li><strong>RSI <span id="context-rsi">…</span>:</strong> <span id="context-rsi-note"></span></li>
+          <li><strong>MACD:</strong> <span id="context-macd-note"></span></li>
+          <li id="context-funding-row"><strong>Funding:</strong> <span id="context-funding-note"></span></li>
+        </ul>
       </div>
       <div class="manual-box">
         <h3>Cómo hacerlo en Bitunix (Futures)</h3>
@@ -1016,6 +1030,21 @@ function updateTrendSize() {
   ]);
 }
 
+function renderContext(context) {
+  const box = document.getElementById("trend-context");
+  if (!context) { box.hidden = true; return; }
+  box.hidden = false;
+  document.getElementById("context-rsi").textContent = context.rsi_14.toFixed(0) + " (" + context.rsi_state + ")";
+  document.getElementById("context-rsi-note").textContent = context.rsi_note;
+  document.getElementById("context-macd-note").textContent = context.macd_note;
+  const fundingRow = document.getElementById("context-funding-row");
+  fundingRow.hidden = !context.funding_note;
+  document.getElementById("context-funding-note").textContent = context.funding_note || "";
+  const caution = document.getElementById("context-caution");
+  caution.hidden = !context.caution;
+  caution.textContent = context.caution ? "⚠ " + context.caution : "";
+}
+
 async function loadTrend() {
   const symbol = trendSymbol();
   document.getElementById("trend-symbol-label").textContent = SYMBOL_LABELS[symbol];
@@ -1033,6 +1062,7 @@ async function loadTrend() {
     badge.className = "trend-badge " + (data.current.direction === "LONG" ? "trend-long" : "trend-short");
     badge.textContent = data.current.direction === "LONG" ? "LONG ▲" : "SHORT ▼";
     document.getElementById("trend-section").dataset.direction = data.current.direction;
+    renderContext(data.context);
     document.getElementById("trend-since").textContent = data.current.since_execute_on;
     document.getElementById("trend-entry").textContent = data.current.entry_price == null
       ? "Oculto hasta el examen" : Number(data.current.entry_price).toFixed(2) + " USDT";

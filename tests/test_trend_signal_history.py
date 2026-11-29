@@ -163,7 +163,8 @@ class EndpointTests(unittest.TestCase):
 
     def test_success(self):
         candles = parse_perp_klines(rows(up_then_down(320, 200)), START + 600 * DAY)
-        with patch("backend.main.fetch_perp_daily_candles", return_value=candles):
+        with patch("backend.main.fetch_perp_daily_candles", return_value=candles), \
+                patch("backend.main.fetch_funding_rate", return_value=None):
             response = self.client.get("/api/trend-signals", params={"symbol": "ETHUSDT"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["symbol"], "ETHUSDT")
