@@ -109,6 +109,18 @@
     .trend-badge { font-size: 30px; font-weight: 800; letter-spacing: 1px; }
     .trend-long { color: #22c55e; } .trend-short { color: #ef4444; }
     .trend-legend { font-size: 14px; color: #96a4bc; margin-top: 8px; }
+    .today-capital { display: block; margin: 12px 0; font-size: 16px; color: #c9d3e6; }
+    .today-capital input { margin-left: 8px; font-size: 18px; width: 140px; }
+    .today-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+    .today-step { position: relative; background: #0d1526; border: 1px solid #293953; border-radius: 12px; padding: 14px 14px 10px 46px; min-width: 0; }
+    .today-step .value { font-size: 24px; font-weight: 800; }
+    .today-step p { margin: 6px 0 0; font-size: 14px; line-height: 1.45; }
+    .step-num { position: absolute; left: 12px; top: 14px; width: 24px; height: 24px; border-radius: 50%; background: #2f4a7a; color: #fff; text-align: center; line-height: 24px; font-weight: 700; }
+    .trend-details { margin-top: 14px; }
+    .trend-details summary { cursor: pointer; color: #96a4bc; }
+    #bitunix-steps li { margin-bottom: 4px; font-size: 16px; }
+    @media (max-width: 900px) { .today-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .today-grid { grid-template-columns: 1fr; } }
     .manual-box { background: #0d1526; border: 1px solid #293953; border-radius: 10px; padding: 14px 16px; margin-top: 16px; }
     .manual-box ol { padding-left: 20px; line-height: 1.6; }
     .manual-box input { background: #0b1020; color: #e8edf8; border: 1px solid #263047; border-radius: 8px; padding: 10px; width: 160px; }
@@ -171,40 +183,44 @@
     </section>
 
     <section class="card" aria-labelledby="trend-heading">
-      <h2 id="trend-heading">Entradas y salidas <span class="muted">· estrategia de tendencia · diario · <span id="trend-symbol-label">BTC / USDT</span></span></h2>
-      <div class="analysis-warning" role="note">Estrategia en evaluación: examen final pendiente y después 90 días en PAPER. No la uses con dinero real.</div>
+      <h2 id="trend-heading">Qué hacer hoy <span class="muted">· <span id="trend-symbol-label">BTC / USDT</span> · estrategia de tendencia (1 decisión al día)</span></h2>
+      <div class="analysis-warning" role="note">Estrategia en evaluación. Practica solo en tu cuenta demo, nunca con dinero real.</div>
       <p class="muted" id="trend-symbol-note"></p>
-      <div class="trend-status">
-        <div class="vol-item"><div class="muted">Posición según la regla</div><div class="trend-badge" id="trend-direction">…</div></div>
-        <div class="vol-item"><div class="muted">Desde (apertura)</div><div class="value" id="trend-since">…</div></div>
-        <div class="vol-item"><div class="muted">Precio de entrada</div><div class="value" id="trend-entry">…</div></div>
-        <div class="vol-item"><div class="muted" id="trend-exit-label">Nivel de salida (cierre diario)</div><div class="value" id="trend-exit">…</div></div>
-        <div class="vol-item"><div class="muted">Tamaño objetivo</div><div class="value" id="trend-leverage">…</div></div>
-        <div class="vol-item"><div class="muted">Próxima decisión</div><div class="value" id="trend-next">…</div></div>
-      </div>
-      <div id="trend-chart" style="width:100%; height: 380px;"></div>
-      <div class="trend-legend">▲ verde = entrar LONG (cerrando el SHORT anterior) · ▼ rojo = entrar SHORT (cerrando el LONG anterior). Cada flecha es en la apertura del día de ejecución.</div>
-      <div class="table-scroll">
-        <table>
-          <thead><tr><th>Ejecutar en apertura</th><th>Acción</th><th>Precio de apertura</th><th>Votos (50/100/200)</th></tr></thead>
-          <tbody id="trend-events"><tr><td colspan="4" class="muted">Cargando señales…</td></tr></tbody>
-        </table>
+      <label class="today-capital">¿Cuánto dinero tienes en tu cuenta demo? (USDT)
+        <input id="trend-capital" type="number" min="10" step="10" value="1000">
+      </label>
+      <div class="today-grid">
+        <div class="today-step"><span class="step-num">1</span><div class="muted">La regla dice</div>
+          <div class="trend-badge" id="trend-direction">…</div><p id="trend-meaning" class="muted"></p></div>
+        <div class="today-step"><span class="step-num">2</span><div class="muted">Cuánto poner (Cost, con 1X)</div>
+          <div class="value" id="trend-cost">…</div><p id="trend-cost-detail" class="muted"></p></div>
+        <div class="today-step"><span class="step-num">3</span><div class="muted">Cuándo salir</div>
+          <div class="value" id="trend-exit">…</div><p id="trend-exit-detail" class="muted"></p></div>
+        <div class="today-step"><span class="step-num">4</span><div class="muted">Cuánto podrías perder</div>
+          <div class="value" id="trend-risk">…</div><p id="trend-risk-detail" class="muted"></p></div>
       </div>
       <div class="manual-box">
-        <h3>Seguirla manualmente (practica primero en PAPER)</h3>
-        <label class="muted">Tu capital de práctica (USDT)
-          <input id="trend-capital" type="number" min="10" step="10" value="1000">
-        </label>
-        <p id="trend-size">Tamaño: …</p>
-        <ol>
-          <li>Cada día, después del cierre diario (00:00 UTC = 01:00 hora de Suecia en invierno, 02:00 en verano), mira este panel.</li>
-          <li>Si aparece una flecha nueva, en la apertura cierra la posición anterior y abre la nueva dirección.</li>
-          <li>Usa el tamaño de la calculadora: nunca más de 1× tu capital (sin apalancamiento extra).</li>
-          <li>Si no hay flecha nueva, no hagas nada. Solo ajusta el tamaño si el objetivo cambia más de un 25 %.</li>
-          <li>Apunta cada operación (fecha, precio, comisión, funding) para compararla con el sistema.</li>
-          <li>No hay stop fijo: se sale cuando el cierre diario cruza el «nivel de salida» (línea naranja). Ese nivel se mueve cada día; si el precio salta mucho en un día, la pérdida puede ser grande.</li>
-        </ol>
+        <h3>Cómo hacerlo en Bitunix (Futures)</h3>
+        <ol id="bitunix-steps"><li>Cargando…</li></ol>
+        <p><strong>Vuelve a mirar mañana después de las <span id="trend-next">…</span></strong> (hora de Suecia). Si no cambia nada, no hagas nada.</p>
       </div>
+      <div id="trend-chart" style="width:100%; height: 380px;"></div>
+      <div class="trend-legend">▲ verde = la regla pasó a LONG · ▼ rojo = la regla pasó a SHORT · línea naranja = nivel de salida</div>
+      <details class="trend-details">
+        <summary>Ver detalles técnicos</summary>
+        <div class="trend-status">
+          <div class="vol-item"><div class="muted">Desde (apertura)</div><div class="value" id="trend-since">…</div></div>
+          <div class="vol-item"><div class="muted">Precio de entrada de la regla</div><div class="value" id="trend-entry">…</div></div>
+          <div class="vol-item"><div class="muted">Tamaño objetivo</div><div class="value" id="trend-leverage">…</div></div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Ejecutar en apertura</th><th>Acción</th><th>Precio de apertura</th><th>Votos (50/100/200)</th></tr></thead>
+            <tbody id="trend-events"><tr><td colspan="4" class="muted">Cargando señales…</td></tr></tbody>
+          </table>
+        </div>
+        <p class="muted">La regla compara el cierre diario con sus medias de 50, 100 y 200 días. Si al menos 2 de 3 dicen «arriba», LONG; si no, SHORT. El tamaño se reduce cuando el mercado está muy volátil.</p>
+      </details>
     </section>
 
     <section class="card" aria-labelledby="volatility-heading">
@@ -876,20 +892,77 @@ function trendSymbol() {
   return currentSymbol === "ETHUSDT" ? "ETHUSDT" : "BTCUSDT";
 }
 
+const TAKER_FEE = 0.0006;  // Bitunix VIP 0 taker fee, per side (from the owner's screen)
+
+function money(value) {
+  return Number(value).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function setSteps(items) {
+  const list = document.getElementById("bitunix-steps");
+  list.replaceChildren(...items.map(html => {
+    const item = document.createElement("li");
+    html.forEach(part => {
+      if (typeof part === "string") item.append(document.createTextNode(part));
+      else { const strong = document.createElement("strong"); strong.textContent = part.b; item.append(strong); }
+    });
+    return item;
+  }));
+}
+
 function updateTrendSize() {
-  const output = document.getElementById("trend-size");
-  const capital = Number(document.getElementById("trend-capital").value);
-  if (!trendCurrent || !Number.isFinite(capital) || capital <= 0) {
-    output.textContent = "Tamaño: introduce un capital válido.";
+  const capitalInput = document.getElementById("trend-capital");
+  const capital = Number(capitalInput.value);
+  try { window.localStorage.setItem("aiTraderDemoCapital", capitalInput.value); } catch (error) { /* ignore */ }
+  if (!trendCurrent) return;
+  const isLong = trendCurrent.direction === "LONG";
+  const coin = trendSymbol().replace("USDT", "");
+  const price = Number(trendCurrent.last_close);
+  const exit = Number(trendCurrent.exit_level);
+  const leverage = Number(trendCurrent.leverage);
+  document.getElementById("trend-meaning").textContent = isLong
+    ? "Apuesta a que " + coin + " SUBE. Botón verde «Open Long»."
+    : "Apuesta a que " + coin + " BAJA. Botón rojo «Open Short».";
+  document.getElementById("trend-exit").textContent = money(exit);
+  document.getElementById("trend-exit-detail").textContent =
+    (isLong ? "Sal (y pasa a SHORT) si el precio de CIERRE del día queda por DEBAJO de este número. "
+            : "Sal (y pasa a LONG) si el precio de CIERRE del día queda por ENCIMA de este número. ") +
+    "El cierre es a la 01:00 hora de Suecia; lo que pase durante el día no cuenta. Este número cambia un poco cada día.";
+  if (!Number.isFinite(capital) || capital <= 0) {
+    document.getElementById("trend-cost").textContent = "—";
+    document.getElementById("trend-cost-detail").textContent = "Escribe arriba cuánto dinero tienes en la demo.";
+    document.getElementById("trend-risk").textContent = "—";
+    document.getElementById("trend-risk-detail").textContent = "";
     return;
   }
-  const leverage = Number(trendCurrent.leverage);
-  const price = Number(trendCurrent.last_close);
-  const notional = capital * leverage;
-  const coin = trendSymbol().replace("USDT", "");
-  output.textContent = "Tamaño objetivo " + trendCurrent.direction + ": " + (notional / price).toFixed(5) + " " + coin +
-    " ≈ " + notional.toFixed(2) + " USDT (" + (leverage * 100).toFixed(0) + "% de tu capital, al último cierre " +
-    price.toFixed(2) + ").";
+  const cost = capital * leverage;
+  document.getElementById("trend-cost").textContent = money(cost) + " USDT";
+  document.getElementById("trend-cost-detail").textContent = "Es el " + (leverage * 100).toFixed(0) +
+    "% de tu cuenta (≈ " + (cost / price).toFixed(4) + " " + coin + "). La regla usa menos cuando el mercado está muy movido.";
+  const distance = isLong ? (price - exit) / price : (exit - price) / price;
+  if (distance <= 0) {
+    document.getElementById("trend-risk").textContent = "Espera";
+    document.getElementById("trend-risk-detail").textContent =
+      "El último cierre ya está al otro lado del nivel de salida: la regla está a punto de cambiar. No abras nada hoy; mira mañana.";
+  } else {
+    const loss = cost * distance + cost * TAKER_FEE * 2;
+    document.getElementById("trend-risk").textContent = "≈ " + money(loss) + " USDT";
+    document.getElementById("trend-risk-detail").textContent = "(" + (loss / capital * 100).toFixed(1) +
+      "% de tu cuenta) si el precio llega al nivel de salida, que está a un " + (distance * 100).toFixed(1) +
+      "% del último cierre. Puede ser más si el precio salta de golpe. Con 1X no te liquidan antes.";
+  }
+  const button = isLong ? "Open Long" : "Open Short";
+  setSteps([
+    ["Si ", { b: "ya tienes " + trendCurrent.direction }, " abierto en " + coin + ": ", { b: "no hagas nada" }, "."],
+    ["Si tienes la posición contraria: ciérrala primero (", { b: "Close" }, ") y sigue con el paso 3."],
+    ["Entra en ", { b: "Futures → " + coin + "USDT" }, "."],
+    ["Arriba cambia ", { b: "Cross-Multi → Isolated" }, " y el apalancamiento ", { b: "10X → 1X" }, ". Esto es muy importante."],
+    ["Elige ", { b: "Market" }, "."],
+    ["En ", { b: "Cost" }, " escribe ", { b: money(cost) + " USDT" }, "."],
+    ["Deja ", { b: "TP / SL" }, " sin marcar (la regla sale por el cierre diario)."],
+    ["Pulsa ", { b: button }, "."],
+    ["Apunta la fecha, el precio y lo que pagaste de comisión."]
+  ]);
 }
 
 async function loadTrend() {
@@ -907,15 +980,14 @@ async function loadTrend() {
     const badge = document.getElementById("trend-direction");
     badge.textContent = data.current.direction;
     badge.className = "trend-badge " + (data.current.direction === "LONG" ? "trend-long" : "trend-short");
+    badge.textContent = data.current.direction === "LONG" ? "LONG ▲" : "SHORT ▼";
     document.getElementById("trend-since").textContent = data.current.since_execute_on;
     document.getElementById("trend-entry").textContent = data.current.entry_price == null
       ? "Oculto hasta el examen" : Number(data.current.entry_price).toFixed(2) + " USDT";
-    document.getElementById("trend-exit").textContent = Number(data.current.exit_level).toFixed(2) + " USDT";
-    document.getElementById("trend-exit-label").textContent = data.current.direction === "LONG"
-      ? "Salida: cierre diario por debajo de" : "Salida: cierre diario por encima de";
+
     document.getElementById("trend-leverage").textContent = (Number(data.current.leverage) * 100).toFixed(0) + "% del capital";
-    document.getElementById("trend-next").textContent = new Date(data.next_decision_utc).toLocaleString("sv-SE", {
-      timeZone: "Europe/Stockholm", dateStyle: "short", timeStyle: "short" });
+    document.getElementById("trend-next").textContent = new Date(data.next_decision_utc).toLocaleTimeString("sv-SE", {
+      timeZone: "Europe/Stockholm", hour: "2-digit", minute: "2-digit" });
     updateTrendSize();
 
     const recent = data.events.slice(-8).reverse();
@@ -1011,6 +1083,10 @@ function changeSymbol(symbol) {
 document.getElementById("market-symbol").addEventListener("change", event => changeSymbol(event.target.value));
 document.getElementById("refresh-comparison").addEventListener("click", loadComparison);
 updateSymbolLabels();
+try {
+  const savedCapital = window.localStorage.getItem("aiTraderDemoCapital");
+  if (savedCapital) document.getElementById("trend-capital").value = savedCapital;
+} catch (error) { /* ignore */ }
 document.getElementById("trend-capital").addEventListener("input", updateTrendSize);
 loadTrend();
 setInterval(loadTrend, 600000);
