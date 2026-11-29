@@ -105,7 +105,7 @@
     .vol-baja { color: #22c55e; } .vol-media { color: #f59e0b; } .vol-alta { color: #ef4444; }
     .table-scroll { overflow-x: auto; }
     @media (max-width: 700px) { .vol-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .trend-status { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+    .trend-status { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
     .trend-badge { font-size: 30px; font-weight: 800; letter-spacing: 1px; }
     .trend-long { color: #22c55e; } .trend-short { color: #ef4444; }
     .trend-legend { font-size: 14px; color: #96a4bc; margin-top: 8px; }
@@ -177,6 +177,8 @@
       <div class="trend-status">
         <div class="vol-item"><div class="muted">Posición según la regla</div><div class="trend-badge" id="trend-direction">…</div></div>
         <div class="vol-item"><div class="muted">Desde (apertura)</div><div class="value" id="trend-since">…</div></div>
+        <div class="vol-item"><div class="muted">Precio de entrada</div><div class="value" id="trend-entry">…</div></div>
+        <div class="vol-item"><div class="muted" id="trend-exit-label">Nivel de salida (cierre diario)</div><div class="value" id="trend-exit">…</div></div>
         <div class="vol-item"><div class="muted">Tamaño objetivo</div><div class="value" id="trend-leverage">…</div></div>
         <div class="vol-item"><div class="muted">Próxima decisión</div><div class="value" id="trend-next">…</div></div>
       </div>
@@ -200,7 +202,7 @@
           <li>Usa el tamaño de la calculadora: nunca más de 1× tu capital (sin apalancamiento extra).</li>
           <li>Si no hay flecha nueva, no hagas nada. Solo ajusta el tamaño si el objetivo cambia más de un 25 %.</li>
           <li>Apunta cada operación (fecha, precio, comisión, funding) para compararla con el sistema.</li>
-          <li>No hay stop fijo: la salida es la flecha contraria. Por eso el riesgo por operación puede ser grande.</li>
+          <li>No hay stop fijo: se sale cuando el cierre diario cruza el «nivel de salida» (línea naranja). Ese nivel se mueve cada día; si el precio salta mucho en un día, la pérdida puede ser grande.</li>
         </ol>
       </div>
     </section>
@@ -906,6 +908,11 @@ async function loadTrend() {
     badge.textContent = data.current.direction;
     badge.className = "trend-badge " + (data.current.direction === "LONG" ? "trend-long" : "trend-short");
     document.getElementById("trend-since").textContent = data.current.since_execute_on;
+    document.getElementById("trend-entry").textContent = data.current.entry_price == null
+      ? "Oculto hasta el examen" : Number(data.current.entry_price).toFixed(2) + " USDT";
+    document.getElementById("trend-exit").textContent = Number(data.current.exit_level).toFixed(2) + " USDT";
+    document.getElementById("trend-exit-label").textContent = data.current.direction === "LONG"
+      ? "Salida: cierre diario por debajo de" : "Salida: cierre diario por encima de";
     document.getElementById("trend-leverage").textContent = (Number(data.current.leverage) * 100).toFixed(0) + "% del capital";
     document.getElementById("trend-next").textContent = new Date(data.next_decision_utc).toLocaleString("sv-SE", {
       timeZone: "Europe/Stockholm", dateStyle: "short", timeStyle: "short" });
@@ -967,6 +974,11 @@ async function loadTrend() {
       if (!trendMarkers) trendMarkers = LightweightCharts.createSeriesMarkers(trendSeries, markers);
       else trendMarkers.setMarkers(markers);
     }
+    if (trendSeries.__exitLine) trendSeries.removePriceLine(trendSeries.__exitLine);
+    trendSeries.__exitLine = trendSeries.createPriceLine({
+      price: Number(data.current.exit_level), color: "#f59e0b", lineWidth: 2, lineStyle: 2,
+      axisLabelVisible: true, title: "Salida"
+    });
     trendChart.timeScale().fitContent();
   } catch (error) {
     trendCurrent = null;

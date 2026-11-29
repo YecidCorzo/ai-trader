@@ -7,8 +7,9 @@ from fastapi.testclient import TestClient
 
 from backend.main import app
 from backend.services.binance_vision_data import VisionDataError
+from backend.services.trend_long_short import trend_signal
 from backend.services.trend_signal_history import (
-    KLINES_URL, fetch_perp_daily_candles, parse_perp_klines, signal_history,
+    KLINES_URL, exit_level, fetch_perp_daily_candles, parse_perp_klines, signal_history,
 )
 from tests.test_trend_long_short import up_then_down
 
@@ -125,6 +126,26 @@ class HoldoutHidingTests(unittest.TestCase):
         self.assertEqual(hidden["current"]["direction"], full["current"]["direction"])
         if full["current"]["since_execute_on"] <= "2026-11-27":
             self.assertIn("oculto", hidden["current"]["since_execute_on"])
+
+
+class ExitLevelTests(unittest.TestCase):
+    def test_exit_level_is_the_exact_flip_point_for_the_next_close(self):
+        for closes_float in (up_then_down(320, 100), up_then_down(320, 200)):
+            closes = [Decimal(str(c)) for c in closes_float]
+            direction = trend_signal(closes, len(closes) - 1).direction
+            level = exit_level(closes, direction)
+            step = level * Decimal("0.000001")
+            beyond = level - step if direction > 0 else level + step
+            inside = level + step if direction > 0 else level - step
+            self.assertEqual(trend_signal(closes + [beyond], len(closes)).direction, -direction)
+            self.assertEqual(trend_signal(closes + [inside], len(closes)).direction, direction)
+
+    def test_history_reports_entry_and_exit(self):
+        candles = parse_perp_klines(rows(up_then_down(320, 200)), START + 600 * DAY)
+        with patch("backend.services.trend_signal_history.HOLDOUT_EVALUATED", True):
+            history = signal_history(candles, "BTCUSDT")
+        self.assertEqual(history["current"]["entry_price"], history["events"][-1]["execution_open"])
+        self.assertIn(f"{Decimal(history['current']['exit_level']):.2f}", history["current"]["exit_rule"])
 
 
 class EndpointTests(unittest.TestCase):

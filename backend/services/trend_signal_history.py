@@ -12,10 +12,10 @@ daily close (00:00 UTC) and executed at the next open.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 
 from .binance_vision_data import DAY_MS, DailyCandle, VisionDataError
-from .trend_long_short import LOOKBACKS, SYMBOLS, trend_signal
+from .trend_long_short import _CONTEXT, LOOKBACKS, SYMBOLS, trend_signal
 
 KLINES_URL = "https://fapi.binance.com/fapi/v1/klines"
 HISTORY_DAYS = 500
@@ -79,6 +79,22 @@ def fetch_perp_daily_candles(symbol: str, *, http_get=None, now_ms: int | None =
     return parse_perp_klines(rows, now_ms)
 
 
+def exit_level(closes: list, direction: int) -> Decimal:
+    """Exact close at the next daily decision that flips the v1 direction.
+
+    For lookback L, the next close c is above its own SMA_L exactly when
+    c > mean(last L-1 closes). A flip needs 2 of the 3 votes to change, so the
+    level is the median of the three thresholds. A LONG flips to SHORT on a
+    close strictly below it; a SHORT flips to LONG on a close strictly above it.
+    """
+    with localcontext(_CONTEXT):
+        thresholds = sorted(
+            sum(closes[-(lookback - 1):], Decimal("0")) / Decimal(lookback - 1)
+            for lookback in LOOKBACKS
+        )
+    return thresholds[1]
+
+
 def signal_history(candles: list, symbol: str) -> dict:
     """Replay v1 direction changes over the available closed candles."""
     first = max(LOOKBACKS) - 1
@@ -110,8 +126,11 @@ def signal_history(candles: list, symbol: str) -> dict:
         hidden = len(replayed) - len(visible)
         replayed = visible
     current_since = events[-1]["execute_on"]
+    entry_price = events[-1]["execution_open"]
     if not HOLDOUT_EVALUATED and current_since <= HOLDOUT_LAST_DAY:
         current_since = "antes del 2026-11-28 (oculto hasta el examen final)"
+        entry_price = None
+    level = exit_level(closes, last.direction)
     return {
         "symbol": symbol,
         "config_id": "TREND-LS-BTCETH-PERP-1D-SMA50-100-200-VT20-v1",
@@ -124,6 +143,13 @@ def signal_history(candles: list, symbol: str) -> dict:
             "annual_vol": str(last.annual_vol),
             "leverage": str(last.leverage),
             "since_execute_on": current_since,
+            "entry_price": entry_price,
+            "exit_level": str(level),
+            "exit_rule": (
+                ("Cambia a SHORT si el próximo cierre diario es inferior a " if last.direction > 0
+                 else "Cambia a LONG si el próximo cierre diario es superior a ")
+                + f"{level:.2f}"
+            ),
             "last_close": str(closes[-1]),
         },
         # Only the replayed window (first decision after a 200-day warm-up),
