@@ -925,7 +925,15 @@ async function loadTrend() {
       row.className = event.direction === "LONG" ? "trend-long" : "trend-short";
       return row;
     }));
-    if (!recent.length) body.innerHTML = '<tr><td colspan="4" class="muted">Sin cambios de dirección en el periodo mostrado.</td></tr>';
+    if (!recent.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 4;
+      cell.className = "muted";
+      cell.textContent = "Sin cambios de dirección en el periodo mostrado.";
+      row.append(cell);
+      body.append(row);
+    }
 
     const container = document.getElementById("trend-chart");
     if (!window.LightweightCharts || !container) return;
