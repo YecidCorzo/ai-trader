@@ -67,7 +67,7 @@ class DashboardReadOnlyIntegrationTests(unittest.TestCase):
 
     def test_signal_panel_uses_only_the_read_only_analysis_endpoint(self):
         body = _load_signal_body(self.script)
-        self.assertIn('fetch("/api/signal/v2")', body)
+        self.assertIn('fetch(withSymbol("/api/signal/v2"))', body)
         self.assertNotRegex(body, r"method\s*:\s*['\"]POST['\"]")
         self.assertNotIn("/api/paper/", body)
         self.assertNotIn("/api/orders", body)
@@ -98,3 +98,29 @@ class DashboardReadOnlyIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DashboardMarketSelectorTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.markup = FRONTEND_PATH.read_text(encoding="utf-8")
+        cls.script = _inline_scripts(cls.markup)
+
+    def test_selector_offers_only_supported_markets(self):
+        options = re.findall(r'<option value="([A-Z]+USDT)">', self.markup)
+        self.assertEqual(set(options) & {"SOLUSDT", "BTCUSDT", "ETHUSDT"}, {"SOLUSDT", "BTCUSDT", "ETHUSDT"})
+        self.assertIn('id="market-symbol"', self.markup)
+
+    def test_market_data_requests_carry_the_selected_symbol(self):
+        for path in ("/api/price", "/api/candles", "/api/signal/v2", "/api/signal/multi-timeframe",
+                     "/api/volatility"):
+            self.assertIn(f'fetch(withSymbol("{path}"))', self.script)
+        self.assertIn("symbol: currentSymbol", self.script)
+        self.assertNotRegex(self.script, r'fetch\("/api/(price|candles|signal/v2)"\)')
+
+    def test_stale_responses_for_a_previous_symbol_are_ignored(self):
+        self.assertGreaterEqual(self.script.count("if (requested !== currentSymbol) return;"), 5)
+
+    def test_volatility_panel_states_it_is_not_a_profit_signal(self):
+        self.assertIn("No significa más ganancia", self.markup)
+        self.assertIn("No dice qué mercado será más rentable", self.markup)

@@ -95,6 +95,16 @@
       background: #0b1020; color: #e8edf8; border: 1px solid #263047;
       border-radius: 8px; padding: 11px; min-width: 0;
     }
+    .market-select {
+      width: 100%; margin: 6px 0 8px; background: #0b1020; color: #e8edf8;
+      border: 1px solid #263047; border-radius: 8px; padding: 10px; font-size: 20px; font-weight: 700;
+    }
+    .vol-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+    .vol-item { background: #0d1526; border: 1px solid #293953; border-radius: 10px; padding: 12px; min-width: 0; }
+    .vol-item .value { font-size: 22px; }
+    .vol-baja { color: #22c55e; } .vol-media { color: #f59e0b; } .vol-alta { color: #ef4444; }
+    .table-scroll { overflow-x: auto; }
+    @media (max-width: 700px) { .vol-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .timeframe-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
     .timeframe-card { background: #0d1526; border: 1px solid #293953; border-radius: 10px; padding: 16px; min-width: 0; }
     .timeframe-card h3 { margin: 0 0 10px; }
@@ -130,8 +140,12 @@
 
     <section class="grid">
       <div class="card">
-        <div class="muted">Mercado</div>
-        <div class="value">SOL / USDT</div>
+        <label class="muted" for="market-symbol">Mercado</label>
+        <select id="market-symbol" class="market-select" aria-label="Elegir mercado">
+          <option value="SOLUSDT">SOL / USDT</option>
+          <option value="BTCUSDT">BTC / USDT</option>
+          <option value="ETHUSDT">ETH / USDT</option>
+        </select>
         <div id="live-price">Cargando precio ...</div>
         <p class="market-note">Precio público · Binance · solo lectura</p>            
       </div>
@@ -148,8 +162,29 @@
       </div>
     </section>
 
+    <section class="card" aria-labelledby="volatility-heading">
+      <h2 id="volatility-heading">Volatilidad <span class="muted">· <span class="symbol-label">SOL / USDT</span> · velas diarias</span></h2>
+      <div id="volatility-summary" class="status" aria-live="polite">Calculando volatilidad…</div>
+      <div id="volatility-grid" class="vol-grid"></div>
+      <p class="muted">Más volatilidad significa movimientos más grandes en ambos sentidos y stops más amplios. No significa más ganancia.</p>
+    </section>
+
+    <section class="card" aria-labelledby="comparison-heading">
+      <h2 id="comparison-heading">Comparar mercados <span class="muted">· últimos 30–365 días</span></h2>
+      <button class="backtest-run" id="refresh-comparison" type="button">Actualizar comparación</button>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>Mercado</th><th>Volatilidad 30d</th><th>ATR 14d</th><th>Rango diario</th><th>Rent. 90d</th><th>Rent. 1 año</th><th>Caída máx. 1 año</th></tr>
+          </thead>
+          <tbody id="comparison-rows"><tr><td colspan="7" class="muted">Cargando comparación…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="muted" id="comparison-note">Describe el pasado. No dice qué mercado será más rentable: eso solo se sabe con una estrategia probada en datos no vistos.</p>
+    </section>
+
     <section class="card">
-      <h2>SOL / USDT <span class="muted">· Gráfico</span></h2>
+      <h2><span class="symbol-label">SOL / USDT</span> <span class="muted">· Gráfico</span></h2>
      <div id="candles-chart" style="width:100%; height: 420px; padding-bottom: 20px; box-sizing: border-box;"></div>        
       <div class="actions">
         <button class="backtest-run" id="refresh-signal" type="button" onclick="loadSignal()">Consultar análisis técnico</button>
@@ -172,7 +207,7 @@
 
     <section class="card">
       <h2>Investigación de estrategia <span class="muted">· Backtest PAPER</span></h2>
-      <p class="muted">SOL / USDT · Sin órdenes reales. El histórico ampliado permite evaluar más condiciones de mercado.</p>
+      <p class="muted"><span class="symbol-label">SOL / USDT</span> · Sin órdenes reales. El histórico ampliado permite evaluar más condiciones de mercado.</p>
       <div class="backtest-controls">
         <label>Intervalo
           <select id="backtest-interval">
@@ -226,6 +261,25 @@
   <script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
   <script src="/dashboard/multi_timeframe.js"></script>
   <script>
+const SYMBOL_LABELS = { SOLUSDT: "SOL / USDT", BTCUSDT: "BTC / USDT", ETHUSDT: "ETH / USDT" };
+let currentSymbol = "SOLUSDT";
+try {
+  const saved = window.localStorage.getItem("aiTraderSymbol");
+  if (saved && SYMBOL_LABELS[saved]) currentSymbol = saved;
+} catch (error) { /* storage unavailable: keep default */ }
+
+function withSymbol(path) {
+  return path + (path.includes("?") ? "&" : "?") + "symbol=" + encodeURIComponent(currentSymbol);
+}
+
+function symbolLabel() { return SYMBOL_LABELS[currentSymbol]; }
+
+function updateSymbolLabels() {
+  document.querySelectorAll(".symbol-label").forEach(node => { node.textContent = symbolLabel(); });
+  const select = document.getElementById("market-symbol");
+  if (select) select.value = currentSymbol;
+}
+
     function formatAnalysisValue(value, digits = 4) {
   if (value == null || value === "" || !Number.isFinite(Number(value))) return "N/D";
   return Number(value).toFixed(digits);
@@ -248,7 +302,9 @@ async function loadMultiTimeframe() {
   resultsBox.textContent = "Calculando indicadores…";
 
   try {
-    const response = await fetch("/api/signal/multi-timeframe");
+    const requested = currentSymbol;
+    const response = await fetch(withSymbol("/api/signal/multi-timeframe"));
+    if (requested !== currentSymbol) return;
     const data = await response.json();
     if (!response.ok || data.error || !data.timeframes) {
       throw new Error(data.detail || "Análisis multi-timeframe no disponible");
@@ -374,11 +430,11 @@ async function loadPrice() {
   priceElement.textContent= "Consultando Binance";
 
   try {
-    const response = await fetch(
-      "/api/price"
-    );
+    const requested = currentSymbol;
+    const response = await fetch(withSymbol("/api/price"));
 
     const data = await response.json();
+    if (requested !== currentSymbol) return;
 
     if (!response.ok || data.error) {
       priceElement.textContent = "Precio no disponible";
@@ -410,7 +466,7 @@ async function runBacktest() {
   output.textContent = "Descargando histórico y calculando. Puede tardar según el número de velas.";
 
   try {
-    const query = new URLSearchParams({ limit: String(limit), interval });
+    const query = new URLSearchParams({ limit: String(limit), interval, symbol: currentSymbol });
     const response = await fetch("/api/backtest?" + query.toString());
     const data = await response.json();
 
@@ -424,6 +480,7 @@ async function runBacktest() {
     const pf = data.profit_factor == null ? "N/D" : Number(data.profit_factor).toFixed(2);
 
     output.textContent = [
+      "Mercado: " + (data.symbol || symbolLabel()),
       "MODO: " + String(data.mode || "paper").toUpperCase(),
       "Histórico: " + data.candles_received + " / " + data.candles_requested + " velas · " + data.interval,
       "Periodo: " + start + " → " + end,
@@ -473,7 +530,7 @@ async function runWalkForward() {
     const query = new URLSearchParams({
       limit: String(limit), interval, train_size: String(train),
       validation_size: String(validation), test_size: String(test),
-      step_size: String(step)
+      step_size: String(step), symbol: currentSymbol
     });
     const response = await fetch("/api/backtest/walk-forward?" + query.toString());
     const data = await response.json();
@@ -528,8 +585,10 @@ async function loadCandles() {
   if (!container || !window.LightweightCharts) return;
 
   try {
-    const response = await fetch("/api/candles");
+    const requested = currentSymbol;
+    const response = await fetch(withSymbol("/api/candles"));
     const data = await response.json();
+    if (requested !== currentSymbol) return;
 
     if (!response.ok || data.error || !data.candles?.length) {
       container.textContent = "Velas no disponibles";
@@ -629,8 +688,10 @@ async function loadSignal() {
   signalBox.textContent = "Consultando velas cerradas y calculando indicadores…";
 
   try {
-    const response = await fetch("/api/signal/v2");
+    const requested = currentSymbol;
+    const response = await fetch(withSymbol("/api/signal/v2"));
     const data = await response.json();
+    if (requested !== currentSymbol) return;
 
     if (!response.ok || data.error || !data.signal) {
       throw new Error(data.detail || "Señal no disponible");
@@ -657,7 +718,7 @@ async function loadSignal() {
 
     lines.push("Análisis PAPER de solo lectura; no se ha enviado ninguna orden.");
     signalBox.textContent = lines.join("\n");
-    if (status) status.textContent = "Análisis actualizado · SOL/USDT · Solo lectura · PAPER";
+    if (status) status.textContent = "Análisis actualizado · " + symbolLabel() + " · Solo lectura · PAPER";
   } catch (error) {
     console.error("Error cargando señal avanzada:", error);
     signalBox.textContent = "Análisis no disponible: " + error.message;
@@ -672,6 +733,115 @@ async function loadSignal() {
 
 loadSignal();
 setInterval(loadSignal, 30000);
+
+function formatPercent(value) {
+  return value == null ? "N/D" : Number(value).toFixed(1) + "%";
+}
+
+async function loadVolatility() {
+  const summary = document.getElementById("volatility-summary");
+  const grid = document.getElementById("volatility-grid");
+  summary.textContent = "Calculando volatilidad de " + symbolLabel() + "…";
+  try {
+    const requested = currentSymbol;
+    const response = await fetch(withSymbol("/api/volatility"));
+    const data = await response.json();
+    if (requested !== currentSymbol) return;
+    if (!response.ok) throw new Error(data.detail || "Volatilidad no disponible");
+    summary.replaceChildren();
+    const level = document.createElement("strong");
+    level.className = "vol-" + data.volatility_level;
+    level.textContent = "Volatilidad " + data.volatility_level.toUpperCase();
+    summary.append(level, document.createTextNode(
+      " · " + formatPercent(data.realized_vol_30d_annual_percent) + " anualizada (30 días)"));
+    const items = [
+      ["Volatilidad 30d (anual)", formatPercent(data.realized_vol_30d_annual_percent)],
+      ["Volatilidad 90d (anual)", formatPercent(data.realized_vol_90d_annual_percent)],
+      ["ATR 14 días", formatPercent(data.atr_14d_percent_of_price) + " del precio"],
+      ["Rango diario medio (30d)", formatPercent(data.average_daily_range_30d_percent)],
+      ["Mayor movimiento diario (90d)", formatPercent(data.largest_daily_move_90d_percent)],
+      ["Rentabilidad 30d", formatPercent(data.return_30d_percent)],
+      ["Rentabilidad 1 año", formatPercent(data.return_365d_percent)],
+      ["Caída máxima 1 año", formatPercent(data.max_drawdown_365d_percent)]
+    ];
+    grid.replaceChildren(...items.map(([label, value]) => {
+      const box = document.createElement("div");
+      box.className = "vol-item";
+      const name = document.createElement("div");
+      name.className = "muted";
+      name.textContent = label;
+      const number = document.createElement("div");
+      number.className = "value";
+      number.textContent = value;
+      box.append(name, number);
+      return box;
+    }));
+  } catch (error) {
+    summary.textContent = "Volatilidad no disponible: " + error.message;
+    grid.replaceChildren();
+  }
+}
+
+async function loadComparison() {
+  const body = document.getElementById("comparison-rows");
+  const button = document.getElementById("refresh-comparison");
+  if (button) { button.disabled = true; button.textContent = "Comparando…"; }
+  try {
+    const response = await fetch("/api/market-comparison");
+    const data = await response.json();
+    if (!response.ok || !Array.isArray(data.markets)) throw new Error(data.detail || "Comparación no disponible");
+    body.replaceChildren(...data.markets.map(market => {
+      const row = document.createElement("tr");
+      const cells = market.status === "ok" ? [
+        market.symbol,
+        formatPercent(market.realized_vol_30d_annual_percent) + " (" + market.volatility_level + ")",
+        formatPercent(market.atr_14d_percent_of_price),
+        formatPercent(market.average_daily_range_30d_percent),
+        formatPercent(market.return_90d_percent),
+        formatPercent(market.return_365d_percent),
+        formatPercent(market.max_drawdown_365d_percent)
+      ] : [market.symbol, "No disponible", "", "", "", "", ""];
+      cells.forEach(text => {
+        const cell = document.createElement("td");
+        cell.textContent = text;
+        row.append(cell);
+      });
+      if (market.code === currentSymbol) row.style.fontWeight = "700";
+      return row;
+    }));
+  } catch (error) {
+    body.replaceChildren();
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 7;
+    cell.textContent = "Comparación no disponible: " + error.message;
+    row.append(cell);
+    body.append(row);
+  } finally {
+    if (button) { button.disabled = false; button.textContent = "Actualizar comparación"; }
+  }
+}
+
+function changeSymbol(symbol) {
+  if (!SYMBOL_LABELS[symbol] || symbol === currentSymbol) return;
+  currentSymbol = symbol;
+  try { window.localStorage.setItem("aiTraderSymbol", symbol); } catch (error) { /* ignore */ }
+  updateSymbolLabels();
+  const backtest = document.getElementById("backtest-result");
+  if (backtest) backtest.textContent = "Mercado cambiado a " + symbolLabel() + ". Ejecuta el backtest de nuevo.";
+  const walkForward = document.getElementById("walk-forward-result");
+  if (walkForward) walkForward.textContent = "Mercado cambiado a " + symbolLabel() + ". Ejecuta la validación de nuevo.";
+  loadCandles().then(() => { if (candleChart) candleChart.timeScale().fitContent(); });
+  // Reload every symbol-dependent panel once (the polling intervals stay unchanged).
+  [loadPrice, loadSignal, loadMultiTimeframe, loadVolatility, loadComparison].forEach(load => load());
+}
+
+document.getElementById("market-symbol").addEventListener("change", event => changeSymbol(event.target.value));
+document.getElementById("refresh-comparison").addEventListener("click", loadComparison);
+updateSymbolLabels();
+loadVolatility();
+loadComparison();
+setInterval(loadVolatility, 300000);
 
 </script>
 </body>
