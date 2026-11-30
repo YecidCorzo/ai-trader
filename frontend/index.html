@@ -119,6 +119,11 @@
     .trend-details { margin-top: 14px; }
     .trend-details summary { cursor: pointer; color: #96a4bc; }
     #bitunix-steps li { margin-bottom: 4px; font-size: 16px; }
+    .tp-box { position: relative; background: #0d1526; border: 1px dashed #3b6b4f; border-radius: 12px; padding: 14px 14px 12px 46px; margin: 0 0 12px; }
+    .tp-box .value { font-size: 24px; font-weight: 800; color: #4ade80; }
+    .tp-box p { margin: 6px 0 0; font-size: 14px; line-height: 1.45; }
+    .tp-inputs { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0; font-size: 15px; color: #c9d3e6; }
+    .tp-inputs input { margin-left: 6px; font-size: 16px; width: 120px; background: #0b1020; color: #e8edf8; border: 1px solid #2a3a58; border-radius: 8px; padding: 6px 8px; }
     @media (max-width: 900px) { .today-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 560px) { .today-grid { grid-template-columns: 1fr; } }
     .countdown { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #c9d3e6;
@@ -234,6 +239,16 @@
           <div class="value" id="trend-exit">…</div><p id="trend-exit-detail" class="muted"></p></div>
         <div class="today-step"><span class="step-num">4</span><div class="muted">Cuánto podrías perder</div>
           <div class="value" id="trend-risk">…</div><p id="trend-risk-detail" class="muted"></p></div>
+      </div>
+      <div class="tp-box" id="trend-tp-box">
+        <span class="step-num">5</span><div class="muted">Salida con ganancia (opcional · Take Profit)</div>
+        <div class="tp-inputs">
+          <label>Tu precio de entrada <input id="trend-tp-entry" type="number" min="0" step="0.1" placeholder="último cierre"></label>
+          <label>Ganancia que quieres (%) <input id="trend-tp-pct" type="number" min="0.5" max="90" step="0.5" value="10"></label>
+        </div>
+        <div class="value" id="trend-tp">…</div>
+        <p id="trend-tp-detail" class="muted"></p>
+        <p class="muted"><strong>Ojo:</strong> esta salida es tuya, no forma parte de la regla y no está probada en el backtest. Te da tranquilidad, pero a veces te sacará justo antes de un movimiento grande.</p>
       </div>
       <div class="context-box" id="trend-context" hidden>
         <div class="context-title">Contexto del mercado <span class="muted">· solo información, no cambia la regla</span></div>
@@ -998,6 +1013,7 @@ function updateTrendSize() {
     document.getElementById("trend-cost-detail").textContent = "Escribe arriba cuánto dinero tienes en la demo.";
     document.getElementById("trend-risk").textContent = "—";
     document.getElementById("trend-risk-detail").textContent = "";
+    updateTakeProfit(NaN, NaN);
     return;
   }
   const cost = capital * leverage;
@@ -1017,6 +1033,7 @@ function updateTrendSize() {
       "% del último cierre. Puede ser más si el precio salta de golpe. Con 1X no te liquidan antes.";
   }
   const button = isLong ? "Open Long" : "Open Short";
+  const tp = updateTakeProfit(cost, capital);
   setSteps([
     ["Si ", { b: "ya tienes " + trendCurrent.direction }, " abierto en " + coin + ": ", { b: "no hagas nada" }, "."],
     ["Si tienes la posición contraria: ciérrala primero (", { b: "Close" }, ") y sigue con el paso 3."],
@@ -1024,10 +1041,52 @@ function updateTrendSize() {
     ["Arriba cambia ", { b: "Cross-Multi → Isolated" }, " y el apalancamiento ", { b: "10X → 1X" }, ". Esto es muy importante."],
     ["Elige ", { b: "Market" }, "."],
     ["En ", { b: "Cost" }, " escribe ", { b: money(cost) + " USDT" }, "."],
-    ["Deja ", { b: "TP / SL" }, " sin marcar (la regla sale por el cierre diario)."],
+    tp
+      ? ["Opcional: marca ", { b: "TP / SL" }, " y escribe solo ", { b: "Take Profit = " + money(tp.price) }, " (paso 5). Deja ", { b: "Stop Loss" }, " vacío: la regla sale por el cierre diario."]
+      : ["Deja ", { b: "TP / SL" }, " sin marcar (la regla sale por el cierre diario)."],
     ["Pulsa ", { b: button }, "."],
     ["Apunta la fecha, el precio y lo que pagaste de comisión."]
   ]);
+}
+
+function takeProfitPlan(direction, entry, pct, cost, fee) {
+  // Optional, user-chosen take profit. Display only: it does not change the rule or its backtest.
+  if (!(entry > 0) || !(pct > 0) || pct >= 100) return null;
+  const isLong = direction === "LONG";
+  const price = isLong ? entry * (1 + pct / 100) : entry * (1 - pct / 100);
+  const gain = Number.isFinite(cost) && cost > 0 ? cost * pct / 100 - cost * fee * 2 : null;
+  return { price, gain };
+}
+
+function updateTakeProfit(cost, capital) {
+  if (!trendCurrent) return null;
+  const entryInput = document.getElementById("trend-tp-entry");
+  const pctInput = document.getElementById("trend-tp-pct");
+  try {
+    window.localStorage.setItem("aiTraderTpEntry", entryInput.value);
+    window.localStorage.setItem("aiTraderTpPct", pctInput.value);
+  } catch (error) { /* ignore */ }
+  const typedEntry = Number(entryInput.value);
+  const entry = entryInput.value !== "" && typedEntry > 0 ? typedEntry : Number(trendCurrent.last_close);
+  const pct = Number(pctInput.value);
+  const plan = takeProfitPlan(trendCurrent.direction, entry, pct, cost, TAKER_FEE);
+  const isLong = trendCurrent.direction === "LONG";
+  if (!plan) {
+    document.getElementById("trend-tp").textContent = "—";
+    document.getElementById("trend-tp-detail").textContent = "Escribe un porcentaje entre 0,5 y 90.";
+    return null;
+  }
+  document.getElementById("trend-tp").textContent = money(plan.price);
+  let detail = (isLong ? "Cierra el LONG con ganancia si el precio SUBE hasta este número"
+                       : "Cierra el SHORT con ganancia si el precio BAJA hasta este número") +
+    " (" + pct + "% desde " + money(entry) + (entryInput.value === "" ? ", el último cierre" : "") + ").";
+  if (plan.gain != null) {
+    detail += " Ganarías ≈ " + money(plan.gain) + " USDT" +
+      (capital > 0 ? " (" + (plan.gain / capital * 100).toFixed(1) + "% de tu cuenta)" : "") + ", ya con comisiones.";
+  }
+  detail += " En Bitunix se cierra solo, aunque estés durmiendo.";
+  document.getElementById("trend-tp-detail").textContent = detail;
+  return plan;
 }
 
 function renderContext(context) {
@@ -1179,7 +1238,15 @@ try {
   const savedCapital = window.localStorage.getItem("aiTraderDemoCapital");
   if (savedCapital) document.getElementById("trend-capital").value = savedCapital;
 } catch (error) { /* ignore */ }
+try {
+  const savedTpEntry = window.localStorage.getItem("aiTraderTpEntry");
+  if (savedTpEntry) document.getElementById("trend-tp-entry").value = savedTpEntry;
+  const savedTpPct = window.localStorage.getItem("aiTraderTpPct");
+  if (savedTpPct) document.getElementById("trend-tp-pct").value = savedTpPct;
+} catch (error) { /* ignore */ }
 document.getElementById("trend-capital").addEventListener("input", updateTrendSize);
+document.getElementById("trend-tp-entry").addEventListener("input", updateTrendSize);
+document.getElementById("trend-tp-pct").addEventListener("input", updateTrendSize);
 loadTrend();
 setInterval(loadTrend, 600000);
 loadVolatility();

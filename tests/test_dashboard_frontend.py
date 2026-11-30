@@ -142,6 +142,13 @@ class DashboardTrendPanelTests(unittest.TestCase):
         self.assertIn("Cuánto podrías perder", self.markup)
         self.assertNotIn("/api/paper/", self.markup.split('id="trend-heading"')[1].split("</section>")[0])
 
+    def test_optional_take_profit_is_labelled_as_user_choice(self):
+        self.assertIn('id="trend-tp-box"', self.markup)
+        self.assertIn('id="trend-tp-entry"', self.markup)
+        self.assertIn('id="trend-tp-pct"', self.markup)
+        self.assertIn("no forma parte de la regla y no está probada en el backtest", self.markup)
+        self.assertIn("Deja \", { b: \"Stop Loss\" }, \" vacío", self.markup)
+
     def test_market_context_is_labelled_informational(self):
         self.assertIn('id="trend-context"', self.markup)
         self.assertIn("solo información, no cambia la regla", self.markup)
