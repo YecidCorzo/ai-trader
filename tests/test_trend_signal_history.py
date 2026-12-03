@@ -133,6 +133,20 @@ class HoldoutHidingTests(unittest.TestCase):
             self.assertIn("oculto", hidden["current"]["since_execute_on"])
 
 
+class NewEntryFlagTests(unittest.TestCase):
+    def test_flag_is_true_only_when_the_last_close_changed_direction(self):
+        candles = parse_perp_klines(rows(up_then_down(320, 200)), START + 600 * DAY)
+        with patch("backend.services.trend_signal_history.HOLDOUT_EVALUATED", True):
+            full = signal_history(candles, "BTCUSDT")
+            self.assertFalse(full["current"]["new_entry_today"])
+            last_flip = full["events"][-1]["decided_at_close_of"]
+            cut = next(i for i, c in enumerate(candles)
+                       if str(datetime.fromtimestamp(c.open_time / 1000, timezone.utc).date()) == last_flip)
+            on_flip_day = signal_history(candles[:cut + 1], "BTCUSDT")
+        self.assertTrue(on_flip_day["current"]["new_entry_today"])
+        self.assertEqual(on_flip_day["events"][-1]["execution_open"], None)
+
+
 class ExitLevelTests(unittest.TestCase):
     def test_exit_level_is_the_exact_flip_point_for_the_next_close(self):
         for closes_float in (up_then_down(320, 100), up_then_down(320, 200)):
