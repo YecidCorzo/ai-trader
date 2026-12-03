@@ -158,6 +158,20 @@
     .context-caution { background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .45); color: #fcd34d;
       border-radius: 8px; padding: 8px 12px; margin: 6px 0; }
     .context-list { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; color: #c9d3e6; }
+    .journal-box { background: #0d1526; border: 1px solid #293953; border-radius: 12px; padding: 14px 16px; margin: 12px 0 16px; }
+    .journal-fields { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; }
+    .journal-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #96a4bc; }
+    .journal-fields input, .journal-fields select { background: #0b1020; color: #e8edf8; border: 1px solid #2a3a58;
+      border-radius: 8px; padding: 9px 10px; font-size: 16px; min-width: 150px; }
+    .journal-open-line { font-size: 17px; font-weight: 700; }
+    .journal-close { background: #2f4a7a; }
+    .link-button { background: none; border: none; color: #7da7ff; padding: 6px 0; margin-left: 12px; cursor: pointer; font-size: 14px; }
+    .journal-error { color: #fca5a5; margin: 8px 0; }
+    .journal-result { border: 1px solid #33476b; border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+    .journal-net { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .journal-net.win { color: #22c55e; } .journal-net.loss { color: #ef4444; }
+    .journal-advice { margin-top: 8px; font-size: 16px; }
+    .journal-summary { margin: 10px 0 4px; font-weight: 700; }
     .manual-box { background: #0d1526; border: 1px solid #293953; border-radius: 10px; padding: 14px 16px; margin-top: 16px; }
     .manual-box ol { padding-left: 20px; line-height: 1.6; }
     .manual-box input { background: #0b1020; color: #e8edf8; border: 1px solid #263047; border-radius: 8px; padding: 10px; width: 160px; }
@@ -263,6 +277,62 @@
         <h3>Cómo hacerlo en Bitunix (Futures)</h3>
         <ol id="bitunix-steps"><li>Cargando…</li></ol>
         <p><strong>Vuelve a mirar mañana después de las <span id="trend-next">…</span></strong> (hora de Suecia). Si no cambia nada, no hagas nada.</p>
+      </div>
+      <div class="journal-box" id="demo-journal">
+        <h3>Mis operaciones en la demo <span class="muted">· se guardan solo en este navegador</span></h3>
+        <div id="journal-open-form">
+          <p class="muted">¿Abriste una operación en Bitunix? Apúntala aquí (se rellena con lo que dice el panel; cámbialo por tu precio real).</p>
+          <div class="journal-fields">
+            <label>Dirección
+              <select id="journal-direction"><option value="LONG">LONG</option><option value="SHORT">SHORT</option></select>
+            </label>
+            <label>Precio de entrada
+              <input id="journal-entry" type="number" min="0" step="0.01">
+            </label>
+            <label>Cost (USDT)
+              <input id="journal-cost" type="number" min="0" step="0.01">
+            </label>
+          </div>
+          <button class="backtest-run" id="journal-open" type="button">He abierto esta operación</button>
+        </div>
+        <div id="journal-position" hidden>
+          <div class="journal-open-line" id="journal-open-line"></div>
+          <div class="journal-fields">
+            <label>Precio de cierre
+              <input id="journal-exit" type="number" min="0" step="0.01">
+            </label>
+            <label>Motivo
+              <select id="journal-reason">
+                <option value="take_profit">Saltó mi Take Profit</option>
+                <option value="rule_changed">La regla cambió (flecha nueva)</option>
+                <option value="manual">Lo cerré yo</option>
+                <option value="liquidation">Me liquidaron</option>
+              </select>
+            </label>
+            <label>Funding (opcional, USDT: + cobrado / − pagado)
+              <input id="journal-funding" type="number" step="0.01" placeholder="0">
+            </label>
+          </div>
+          <button class="backtest-run journal-close" id="journal-close" type="button">Cerrar y calcular ganancia</button>
+          <button class="link-button" id="journal-discard" type="button">Borrar esta operación (me equivoqué)</button>
+        </div>
+        <div id="journal-error" class="journal-error" role="alert" hidden></div>
+        <div id="journal-result" class="journal-result" hidden>
+          <div class="muted">Resultado de la operación cerrada</div>
+          <div class="journal-net" id="journal-net"></div>
+          <div class="muted" id="journal-net-detail"></div>
+          <div class="journal-advice" id="journal-advice"></div>
+          <button class="backtest-run" id="journal-use-advice" type="button" hidden>Preparar la nueva operación</button>
+        </div>
+        <div class="journal-summary" id="journal-summary"></div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Cerrada</th><th>Mercado</th><th>Dirección</th><th>Entrada → Salida</th><th>Motivo</th><th>Resultado</th></tr></thead>
+            <tbody id="journal-rows"></tbody>
+          </table>
+        </div>
+        <button class="link-button" id="journal-export" type="button">Descargar historial (CSV / Excel)</button>
+        <p class="muted small">Comisión usada: 0,06% al abrir y 0,06% al cerrar (Bitunix VIP 0). Solo es un registro: no envía ni cierra órdenes en Bitunix.</p>
       </div>
       <div id="trend-chart" style="width:100%; height: 380px;"></div>
       <div class="trend-legend">▲ verde = la regla pasó a LONG · ▼ rojo = la regla pasó a SHORT · línea naranja = nivel de salida</div>
@@ -387,6 +457,7 @@
 
   <script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
   <script src="/dashboard/multi_timeframe.js"></script>
+  <script src="/dashboard/demo_journal.js"></script>
   <script>
 const SYMBOL_LABELS = { SOLUSDT: "SOL / USDT", BTCUSDT: "BTC / USDT", ETHUSDT: "ETH / USDT" };
 let currentSymbol = "BTCUSDT";
@@ -1122,6 +1193,7 @@ async function loadTrend() {
     badge.textContent = data.current.direction === "LONG" ? "LONG ▲" : "SHORT ▼";
     document.getElementById("trend-section").dataset.direction = data.current.direction;
     renderContext(data.context);
+    renderJournal();
     document.getElementById("trend-since").textContent = data.current.since_execute_on;
     document.getElementById("trend-entry").textContent = data.current.entry_price == null
       ? "Oculto hasta el examen" : Number(data.current.entry_price).toFixed(2) + " USDT";
@@ -1207,6 +1279,144 @@ async function loadTrend() {
   }
 }
 
+const Journal = window.AITraderDemoJournal;
+
+function journalLoad() {
+  try { return Journal.parseState(window.localStorage.getItem(Journal.STORAGE_KEY)); }
+  catch (error) { return Journal.emptyState(); }
+}
+
+function journalSave(state) {
+  try { window.localStorage.setItem(Journal.STORAGE_KEY, JSON.stringify(state)); return true; }
+  catch (error) { showJournalError("No se pudo guardar en este navegador."); return false; }
+}
+
+function showJournalError(text) {
+  const node = document.getElementById("journal-error");
+  node.hidden = !text;
+  node.textContent = text || "";
+}
+
+function suggestedCost() {
+  const capital = Number(document.getElementById("trend-capital").value);
+  if (!trendCurrent || !Number.isFinite(capital) || capital <= 0) return null;
+  return Math.round(capital * Number(trendCurrent.leverage) * 100) / 100;
+}
+
+function renderJournal() {
+  if (!Journal) return;
+  const state = journalLoad();
+  const symbol = trendSymbol();
+  const open = state.open[symbol];
+  document.getElementById("journal-open-form").hidden = Boolean(open);
+  document.getElementById("journal-position").hidden = !open;
+  if (open) {
+    document.getElementById("journal-open-line").textContent = "Abierta: " + open.direction + " " +
+      symbol.replace("USDT", "") + " · " + money(open.cost) + " USDT desde " + money(open.entryPrice) +
+      " (" + new Date(open.openedAt).toLocaleDateString("es-ES") + ")";
+  } else if (trendCurrent) {
+    const direction = document.getElementById("journal-direction");
+    const entry = document.getElementById("journal-entry");
+    const cost = document.getElementById("journal-cost");
+    if (!direction.dataset.touched) direction.value = trendCurrent.direction;
+    if (!entry.dataset.touched) entry.value = Number(trendCurrent.last_close).toFixed(2);
+    if (!cost.dataset.touched && suggestedCost() != null) cost.value = suggestedCost().toFixed(2);
+  }
+  const history = state.history;
+  const summary = Journal.summarize(history);
+  document.getElementById("journal-summary").textContent = summary.trades
+    ? "Total: " + (summary.totalNet >= 0 ? "+" : "") + money(summary.totalNet) + " USDT en " + summary.trades +
+      " operaciones (" + summary.winners + " ganadoras, " + summary.losers + " perdedoras)"
+    : "Todavía no has cerrado ninguna operación.";
+  const reasons = { take_profit: "Take Profit", rule_changed: "Regla cambió", manual: "Manual", liquidation: "Liquidación" };
+  document.getElementById("journal-rows").replaceChildren(...history.slice().reverse().slice(0, 20).map(trade => {
+    const row = document.createElement("tr");
+    [new Date(trade.closedAt).toLocaleDateString("es-ES"), trade.symbol.replace("USDT", ""), trade.direction,
+     money(trade.entryPrice) + " → " + money(trade.exitPrice), reasons[trade.reason] || trade.reason,
+     (trade.result.net >= 0 ? "+" : "") + money(trade.result.net) + " USDT"].forEach((text, index) => {
+      const cell = document.createElement("td");
+      cell.textContent = text;
+      if (index === 5) cell.className = trade.result.net >= 0 ? "trend-long" : "trend-short";
+      row.append(cell);
+    });
+    return row;
+  }));
+}
+
+function journalOpen() {
+  showJournalError("");
+  const trade = {
+    symbol: trendSymbol(),
+    direction: document.getElementById("journal-direction").value,
+    entryPrice: Number(document.getElementById("journal-entry").value),
+    cost: Number(document.getElementById("journal-cost").value),
+    openedAt: new Date().toISOString()
+  };
+  try { Journal.validateOpen(trade); } catch (error) { showJournalError(error.message); return; }
+  const state = journalLoad();
+  state.open[trade.symbol] = trade;
+  if (journalSave(state)) {
+    document.getElementById("journal-result").hidden = true;
+    renderJournal();
+  }
+}
+
+function journalClose() {
+  showJournalError("");
+  const state = journalLoad();
+  const symbol = trendSymbol();
+  const open = state.open[symbol];
+  if (!open) return;
+  const exitPrice = document.getElementById("journal-exit").value;
+  let result;
+  try {
+    result = Journal.computeResult(open, exitPrice, {
+      feeRate: Journal.DEFAULT_FEE_RATE, funding: document.getElementById("journal-funding").value });
+  } catch (error) { showJournalError(error.message); return; }
+  const closed = { ...open, exitPrice: Number(exitPrice), closedAt: new Date().toISOString(),
+    reason: document.getElementById("journal-reason").value, result };
+  state.history.push(closed);
+  delete state.open[symbol];
+  if (!journalSave(state)) return;
+  document.getElementById("journal-exit").value = "";
+  document.getElementById("journal-funding").value = "";
+  const net = document.getElementById("journal-net");
+  net.textContent = (result.net >= 0 ? "+" : "") + money(result.net) + " USDT";
+  net.className = "journal-net " + (result.net >= 0 ? "win" : "loss");
+  document.getElementById("journal-net-detail").textContent = (result.percentOfCost >= 0 ? "+" : "") +
+    result.percentOfCost.toFixed(2) + "% de lo que pusiste · precio " + (result.priceMovePercent >= 0 ? "+" : "") +
+    result.priceMovePercent.toFixed(2) + "% · comisiones " + money(result.fees) + " USDT" +
+    (result.funding ? " · funding " + money(result.funding) + " USDT" : "");
+  const advice = Journal.nextAction(closed, trendCurrent && trendCurrent.direction, suggestedCost());
+  document.getElementById("journal-advice").textContent = "Qué hacer ahora: " + advice.text;
+  const useAdvice = document.getElementById("journal-use-advice");
+  useAdvice.hidden = advice.action !== "OPEN";
+  useAdvice.onclick = () => {
+    document.getElementById("journal-direction").value = advice.direction;
+    if (advice.cost != null) document.getElementById("journal-cost").value = Number(advice.cost).toFixed(2);
+    document.getElementById("journal-entry").focus();
+  };
+  document.getElementById("journal-result").hidden = false;
+  renderJournal();
+}
+
+function journalDiscard() {
+  const state = journalLoad();
+  delete state.open[trendSymbol()];
+  if (journalSave(state)) renderJournal();
+}
+
+function journalExport() {
+  const blob = new Blob([Journal.toCsv(journalLoad().history)], { type: "text/csv;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "ai-trader-demo-operaciones.csv";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
 function changeSymbol(symbol) {
   if (!SYMBOL_LABELS[symbol] || symbol === currentSymbol) return;
   currentSymbol = symbol;
@@ -1244,7 +1454,14 @@ try {
   const savedTpPct = window.localStorage.getItem("aiTraderTpPct");
   if (savedTpPct) document.getElementById("trend-tp-pct").value = savedTpPct;
 } catch (error) { /* ignore */ }
-document.getElementById("trend-capital").addEventListener("input", updateTrendSize);
+document.getElementById("trend-capital").addEventListener("input", () => { updateTrendSize(); renderJournal(); });
+["journal-direction", "journal-entry", "journal-cost"].forEach(id =>
+  document.getElementById(id).addEventListener("input", event => { event.target.dataset.touched = "1"; }));
+document.getElementById("journal-open").addEventListener("click", journalOpen);
+document.getElementById("journal-close").addEventListener("click", journalClose);
+document.getElementById("journal-discard").addEventListener("click", journalDiscard);
+document.getElementById("journal-export").addEventListener("click", journalExport);
+renderJournal();
 document.getElementById("trend-tp-entry").addEventListener("input", updateTrendSize);
 document.getElementById("trend-tp-pct").addEventListener("input", updateTrendSize);
 loadTrend();
