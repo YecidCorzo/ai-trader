@@ -32,10 +32,16 @@ test("invalid inputs are rejected", () => {
   assert.throws(() => J.computeResult(short, 100, { feeRate: 0.5 }));
 });
 
-test("after closing in the rule direction, wait for the next arrow", () => {
+test("after closing in the rule direction, re-entering the same side is offered", () => {
   const advice = J.nextAction({ direction: "SHORT" }, "SHORT", 1000);
-  assert.equal(advice.action, "WAIT");
-  assert.match(advice.text, /próxima flecha/);
+  assert.equal(advice.action, "OPEN");
+  assert.equal(advice.direction, "SHORT");
+  assert.match(advice.text, /otro SHORT con 1000 USDT/);
+  assert.match(advice.text, /mitad/);
+});
+
+test("without a rule direction, wait", () => {
+  assert.equal(J.nextAction({ direction: "SHORT" }, undefined, 1000).action, "WAIT");
 });
 
 test("when the rule changed, suggest the new trade with its size", () => {

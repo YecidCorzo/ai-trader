@@ -67,17 +67,21 @@
     };
   }
 
-  // What to do after closing, following the agreed policy: after a personal
-  // exit (take profit or manual) stay out until the rule changes direction.
+  // What to do after closing: the rule is always LONG or SHORT, so the owner
+  // may re-enter its current direction at any time (agreed 2026-12-03), or
+  // switch side when the rule changed.
   function nextAction(closedTrade, ruleDirection, ruleCost) {
     if (!["LONG", "SHORT"].includes(ruleDirection)) {
       return { action: "WAIT", text: "No hay señal disponible ahora. Vuelve a mirar después de la 01:00." };
     }
     if (closedTrade && closedTrade.direction === ruleDirection) {
       return {
-        action: "WAIT",
-        text: "La regla sigue en " + ruleDirection + ". Como ya cerraste esta operación, quédate fuera " +
-          "hasta que aparezca la próxima flecha (cambio a " + (ruleDirection === "LONG" ? "SHORT" : "LONG") + ")."
+        action: "OPEN",
+        direction: ruleDirection,
+        cost: ruleCost,
+        text: "La regla sigue en " + ruleDirection + ". Si quieres seguir, puedes abrir otro " + ruleDirection +
+          (Number.isFinite(ruleCost) ? " con " + round2(ruleCost) + " USDT de Cost" : "") +
+          " (Isolated, 1X). Mira antes el aviso del RSI: si el precio ya se movió mucho, entra con la mitad."
       };
     }
     return {

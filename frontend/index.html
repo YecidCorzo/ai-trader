@@ -1085,7 +1085,7 @@ function updateTrendSize() {
     flag.textContent = "Sin entrada nueva hoy · la regla sigue en " + trendCurrent.direction +
       (/^\d{4}-\d{2}-\d{2}$/.test(trendCurrent.since_execute_on)
         ? " desde el " + new Date(trendCurrent.since_execute_on + "T00:00:00Z").toLocaleDateString("es-ES") : "") +
-      ". Si ya cerraste tu operación, espera la próxima flecha.";
+      ". Si estás fuera, puedes entrar hoy en " + trendCurrent.direction + " con el tamaño del paso 2.";
   }
   document.getElementById("trend-meaning").textContent = isLong
     ? "Apuesta a que " + coin + " SUBE. Botón verde «Open Long»."
