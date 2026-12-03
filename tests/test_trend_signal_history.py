@@ -110,13 +110,18 @@ class HistoryTests(unittest.TestCase):
 
 
 class HoldoutHidingTests(unittest.TestCase):
+    def test_holdout_is_marked_evaluated_after_the_single_run(self):
+        from backend.services import trend_signal_history
+        self.assertTrue(trend_signal_history.HOLDOUT_EVALUATED)
+
     def test_holdout_events_are_hidden_but_forward_events_shown(self):
         # 520 synthetic days ending after the hold-out (2026-11-27).
         start = (1_798_416_000_000 // DAY - 470) * DAY  # ~2026-12-28 minus 470 days
         candles = parse_perp_klines(rows(up_then_down(320, 200), start=start), start + 600 * DAY)
         with patch("backend.services.trend_signal_history.HOLDOUT_EVALUATED", True):
             full = signal_history(candles, "BTCUSDT")
-        hidden = signal_history(candles, "BTCUSDT")
+        with patch("backend.services.trend_signal_history.HOLDOUT_EVALUATED", False):
+            hidden = signal_history(candles, "BTCUSDT")
         self.assertFalse(hidden["holdout_evaluated"])
         self.assertIsNone(hidden["first_decision"])
         self.assertTrue(all(e["execute_on"] > "2026-11-27" for e in hidden["events"]))
