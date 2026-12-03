@@ -166,3 +166,7 @@ class DashboardTrendPanelTests(unittest.TestCase):
         self.assertIn('id="trend-entry-flag"', self.markup)
         self.assertIn("ENTRADA NUEVA HOY", self.markup)
         self.assertIn("Sin entrada nueva hoy", self.markup)
+
+    def test_direct_action_banner(self):
+        self.assertIn('id="action-banner"', self.markup)
+        self.assertIn("Journal.directAction(", self.markup)

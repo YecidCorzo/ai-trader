@@ -158,6 +158,12 @@
     .context-caution { background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .45); color: #fcd34d;
       border-radius: 8px; padding: 8px 12px; margin: 6px 0; }
     .context-list { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; color: #c9d3e6; }
+    .action-banner { border-radius: 14px; padding: 16px 18px; margin: 8px 0 14px; border: 2px solid #33476b; background: #111a2c; }
+    .action-banner.enter, .action-banner.switch { border-color: #fcd34d; background: rgba(252, 211, 77, .08); }
+    .action-banner.hold { border-color: #22c55e; background: rgba(34, 197, 94, .08); }
+    .action-title { font-size: 26px; font-weight: 800; line-height: 1.25; }
+    .action-detail { margin-top: 6px; font-size: 16px; color: #c9d3e6; }
+    @media (max-width: 560px) { .action-title { font-size: 21px; } }
     .entry-flag { margin: 6px 0 4px; font-size: 14px; font-weight: 700; line-height: 1.4; }
     .entry-flag.new { color: #0b1020; background: #fcd34d; border-radius: 6px; padding: 4px 8px; display: inline-block; }
     .entry-flag.none { color: #c9d3e6; }
@@ -247,6 +253,10 @@
       <label class="today-capital">¿Cuánto dinero tienes en tu cuenta demo? (USDT)
         <input id="trend-capital" type="number" min="10" step="10" value="1000">
       </label>
+      <div class="action-banner" id="action-banner" role="status" aria-live="polite">
+        <div class="action-title" id="action-title">Calculando…</div>
+        <div class="action-detail" id="action-detail"></div>
+      </div>
       <div class="today-grid">
         <div class="today-step"><span class="step-num">1</span><div class="muted">La regla dice</div>
           <div class="trend-badge" id="trend-direction">…</div>
@@ -1176,7 +1186,43 @@ function updateTakeProfit(cost, capital) {
   return plan;
 }
 
+let lastContext = null;
+let trendLoadError = false;
+
+function renderAction() {
+  const banner = document.getElementById("action-banner");
+  if (!Journal || !banner) return;
+  if (!trendCurrent) {
+    banner.className = "action-banner";
+    document.getElementById("action-title").textContent = trendLoadError ? "Señal no disponible ahora" : "Calculando…";
+    document.getElementById("action-detail").textContent = trendLoadError ? "Recarga la página en un momento." : "";
+    return;
+  }
+  const symbol = trendSymbol();
+  let openTrade = null;
+  try { openTrade = journalLoad().open[symbol] || null; } catch (error) { openTrade = null; }
+  let exitAlreadyCrossed = false;
+  if (trendCurrent) {
+    const price = Number(trendCurrent.last_close);
+    const exit = Number(trendCurrent.exit_level);
+    exitAlreadyCrossed = trendCurrent.direction === "LONG" ? price <= exit : price >= exit;
+  }
+  const action = Journal.directAction({
+    ruleDirection: trendCurrent && trendCurrent.direction,
+    coin: symbol.replace("USDT", ""),
+    cost: suggestedCost(),
+    exitLevel: trendCurrent && Number(trendCurrent.exit_level),
+    openTrade,
+    exitAlreadyCrossed,
+    caution: Boolean(lastContext && lastContext.caution)
+  });
+  banner.className = "action-banner " + action.kind;
+  document.getElementById("action-title").textContent = action.title;
+  document.getElementById("action-detail").textContent = action.detail;
+}
+
 function renderContext(context) {
+  lastContext = context || null;
   const box = document.getElementById("trend-context");
   if (!context) { box.hidden = true; return; }
   box.hidden = false;
@@ -1203,6 +1249,7 @@ async function loadTrend() {
     if (symbol !== trendSymbol()) return;
     if (!response.ok || !data.current) throw new Error(data.detail || "Señales no disponibles");
     trendCurrent = data.current;
+    trendLoadError = false;
     const badge = document.getElementById("trend-direction");
     badge.textContent = data.current.direction;
     badge.className = "trend-badge " + (data.current.direction === "LONG" ? "trend-long" : "trend-short");
@@ -1283,6 +1330,8 @@ async function loadTrend() {
     trendChart.timeScale().fitContent();
   } catch (error) {
     trendCurrent = null;
+    trendLoadError = true;
+    renderAction();
     document.getElementById("trend-direction").textContent = "N/D";
     body.replaceChildren();
     const row = document.createElement("tr");
@@ -1321,6 +1370,7 @@ function suggestedCost() {
 
 function renderJournal() {
   if (!Journal) return;
+  renderAction();
   const state = journalLoad();
   const symbol = trendSymbol();
   const open = state.open[symbol];

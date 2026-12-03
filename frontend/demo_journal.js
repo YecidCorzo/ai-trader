@@ -93,6 +93,39 @@
     };
   }
 
+  // One direct instruction for today, combining the rule with the trade the
+  // owner recorded in the journal. Informational: it never places orders.
+  function directAction(input) {
+    const rule = input && input.ruleDirection;
+    const coin = (input && input.coin) || "";
+    const cost = input && Number(input.cost);
+    const open = input && input.openTrade;
+    const exit = input && input.exitLevel;
+    const money = value => Number(value).toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const exitText = exit ? " Sal solo si un cierre diario queda " + (rule === "LONG" ? "por debajo" : "por encima") +
+      " de " + money(exit) + "." : "";
+    if (!["LONG", "SHORT"].includes(rule)) {
+      return { kind: "wait", title: "ESPERA", detail: "No hay señal disponible ahora. Vuelve a mirar después de la 01:00." };
+    }
+    if (open && open.direction === rule) {
+      return { kind: "hold", title: "MANTÉN tu " + rule + " de " + coin + ". No hagas nada.", detail: exitText.trim() };
+    }
+    if (input.exitAlreadyCrossed) {
+      return { kind: "wait", title: "ESPERA",
+        detail: "El último cierre ya está al otro lado del nivel de salida: la regla puede cambiar mañana. Mira después de la 01:00." };
+    }
+    if (!Number.isFinite(cost) || cost <= 0) {
+      return { kind: "wait", title: "Escribe cuánto dinero tienes en tu demo", detail: "Así te digo cuánto poner." };
+    }
+    const prudent = input.caution ? " Más prudente (precio muy estirado): " + money(cost / 2) + " USDT." : "";
+    if (open && open.direction !== rule) {
+      return { kind: "switch", title: "CIERRA tu " + open.direction + " y ABRE " + rule + " de " + coin + " con " +
+        money(cost) + " USDT", detail: "Isolated · 1X · Market." + prudent + exitText };
+    }
+    return { kind: "enter", title: "ENTRA YA: " + rule + " " + coin + " con " + money(cost) + " USDT",
+      detail: "Isolated · 1X · Market · botón «" + (rule === "LONG" ? "Open Long" : "Open Short") + "»." + prudent + exitText };
+  }
+
   function emptyState() {
     return { version: 1, open: {}, history: [] };
   }
@@ -122,6 +155,6 @@
     return [header.join(",")].concat(rows).join("\n") + "\n";
   }
 
-  return { DEFAULT_FEE_RATE, STORAGE_KEY, validateOpen, computeResult, summarize, nextAction,
+  return { DEFAULT_FEE_RATE, STORAGE_KEY, validateOpen, computeResult, summarize, nextAction, directAction,
     emptyState, parseState, toCsv };
 });
