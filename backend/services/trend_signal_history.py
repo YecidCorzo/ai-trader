@@ -143,6 +143,8 @@ def signal_history(candles: list, symbol: str) -> dict:
             "annual_vol": str(last.annual_vol),
             "leverage": str(last.leverage),
             "since_execute_on": current_since,
+            # True only on the day a new direction must be executed at the open.
+            "new_entry_today": events[-1]["decided_at_close_of"] == _day(last_close_day),
             "entry_price": entry_price,
             "exit_level": str(level),
             "exit_rule": (

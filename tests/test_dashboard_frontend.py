@@ -161,3 +161,8 @@ class DashboardTrendPanelTests(unittest.TestCase):
         self.assertIn("no envía ni cierra órdenes en Bitunix", self.markup)
         journal_js = (FRONTEND_PATH.parent / "demo_journal.js").read_text(encoding="utf-8")
         self.assertNotIn("fetch(", journal_js)
+
+    def test_panel_says_whether_there_is_a_new_entry_today(self):
+        self.assertIn('id="trend-entry-flag"', self.markup)
+        self.assertIn("ENTRADA NUEVA HOY", self.markup)
+        self.assertIn("Sin entrada nueva hoy", self.markup)

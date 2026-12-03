@@ -158,6 +158,9 @@
     .context-caution { background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .45); color: #fcd34d;
       border-radius: 8px; padding: 8px 12px; margin: 6px 0; }
     .context-list { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; color: #c9d3e6; }
+    .entry-flag { margin: 6px 0 4px; font-size: 14px; font-weight: 700; line-height: 1.4; }
+    .entry-flag.new { color: #0b1020; background: #fcd34d; border-radius: 6px; padding: 4px 8px; display: inline-block; }
+    .entry-flag.none { color: #c9d3e6; }
     .journal-box { background: #0d1526; border: 1px solid #293953; border-radius: 12px; padding: 14px 16px; margin: 12px 0 16px; }
     .journal-fields { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; }
     .journal-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #96a4bc; }
@@ -246,7 +249,9 @@
       </label>
       <div class="today-grid">
         <div class="today-step"><span class="step-num">1</span><div class="muted">La regla dice</div>
-          <div class="trend-badge" id="trend-direction">…</div><p id="trend-meaning" class="muted"></p></div>
+          <div class="trend-badge" id="trend-direction">…</div>
+          <div class="entry-flag" id="trend-entry-flag"></div>
+          <p id="trend-meaning" class="muted"></p></div>
         <div class="today-step"><span class="step-num">2</span><div class="muted">Cuánto poner (Cost, con 1X)</div>
           <div class="value" id="trend-cost">…</div><p id="trend-cost-detail" class="muted"></p></div>
         <div class="today-step"><span class="step-num">3</span><div class="muted">Cuándo salir</div>
@@ -1071,6 +1076,17 @@ function updateTrendSize() {
   const price = Number(trendCurrent.last_close);
   const exit = Number(trendCurrent.exit_level);
   const leverage = Number(trendCurrent.leverage);
+  const flag = document.getElementById("trend-entry-flag");
+  if (trendCurrent.new_entry_today) {
+    flag.className = "entry-flag new";
+    flag.textContent = "🆕 ENTRADA NUEVA HOY";
+  } else {
+    flag.className = "entry-flag none";
+    flag.textContent = "Sin entrada nueva hoy · la regla sigue en " + trendCurrent.direction +
+      (/^\d{4}-\d{2}-\d{2}$/.test(trendCurrent.since_execute_on)
+        ? " desde el " + new Date(trendCurrent.since_execute_on + "T00:00:00Z").toLocaleDateString("es-ES") : "") +
+      ". Si ya cerraste tu operación, espera la próxima flecha.";
+  }
   document.getElementById("trend-meaning").textContent = isLong
     ? "Apuesta a que " + coin + " SUBE. Botón verde «Open Long»."
     : "Apuesta a que " + coin + " BAJA. Botón rojo «Open Short».";
