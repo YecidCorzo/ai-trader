@@ -172,3 +172,7 @@ account. Until the single hold-out evaluation is recorded
 entries and exits executed on or before 2026-11-27 are hidden. Only the
 current position and changes from 2026-11-28 onward are shown. The PR that
 publishes the hold-out result sets the flag to `True`.
+
+**Update 2026-12-03:** the hold-out was evaluated once (run `47062635950`, GO 7/7; see
+[`research/trend-long-short-v1-holdout-run.md`](research/trend-long-short-v1-holdout-run.md)).
+`HOLDOUT_EVALUATED` is now `True`, so the panel shows the full history.

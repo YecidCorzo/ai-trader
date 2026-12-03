@@ -26,7 +26,7 @@ HISTORY_DAYS = 500
 # manual PAPER/demo practice. Set to True only in the PR that publishes the
 # hold-out result.
 HOLDOUT_LAST_DAY = "2026-11-27"
-HOLDOUT_EVALUATED = False
+HOLDOUT_EVALUATED = True  # evaluated 2026-12-03, run 47062635950 (GO)
 
 
 def _day(open_time: int) -> str:

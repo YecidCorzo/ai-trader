@@ -136,6 +136,7 @@ class DashboardTrendPanelTests(unittest.TestCase):
         self.assertIn('id="trend-events"', self.markup)
         self.assertIn("/api/trend-signals?symbol=", self.markup)
         self.assertIn("nunca con dinero real", self.markup)
+        self.assertIn("90 días de práctica en demo", self.markup)
         self.assertIn("10X → 1X", self.markup)
         self.assertIn("Cross-Multi → Isolated", self.markup)
         self.assertIn('id="bitunix-steps"', self.markup)

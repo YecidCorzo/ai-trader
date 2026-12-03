@@ -1,0 +1,131 @@
+{
+ "buy_and_hold": {
+  "direction_changes": 0,
+  "exposure_changes": 0,
+  "fees": {
+   "BTCUSDT": "5.002500000000000000000000000",
+   "ETHUSDT": "5.002478096197210850099612496"
+  },
+  "funding_paid": {
+   "BTCUSDT": "1865.005371971806021647681623",
+   "ETHUSDT": "1375.118984181754493508768087"
+  },
+  "liquidations": [],
+  "max_drawdown": "0.6767129600804043802135434600346967",
+  "net_return": "-0.2556356522147510179006318650",
+  "reconciliation": {
+   "BTCUSDT": "RECONCILED",
+   "ETHUSDT": "RECONCILED"
+  },
+  "sharpe": "0.1355747916609922531769956455198664",
+  "yearly_returns": {
+   "2024": "0.645913700388325557409564179849038",
+   "2025": "-0.1509583001028564721672390121539195",
+   "2026": "-0.4673407381599663681184759917723608"
+  }
+ },
+ "config_id": "TREND-LS-BTCETH-PERP-1D-SMA50-100-200-VT20-v1",
+ "criteria": [
+  {
+   "actual": "0.265371224834332100064620009",
+   "name": "net_return_positive",
+   "passed": true,
+   "required": "> 0"
+  },
+  {
+   "actual": "0.5175646597853888290248591447429800",
+   "name": "minimum_sharpe",
+   "passed": true,
+   "required": ">= 0.50"
+  },
+  {
+   "actual": [
+    "0.5175646597853888290248591447429800",
+    "0.1355747916609922531769956455198664"
+   ],
+   "name": "sharpe_vs_buy_and_hold",
+   "passed": true,
+   "required": ">= buy & hold"
+  },
+  {
+   "actual": [
+    "0.2832023435963320131385284867592859",
+    "0.6767129600804043802135434600346967"
+   ],
+   "name": "maximum_drawdown",
+   "passed": true,
+   "required": "<= 35% and <= 0.75 x buy & hold"
+  },
+  {
+   "actual": 98,
+   "name": "minimum_direction_changes",
+   "passed": true,
+   "required": ">= 10"
+  },
+  {
+   "actual": "3/3",
+   "name": "positive_calendar_years",
+   "passed": true,
+   "required": ">= 2 of 3"
+  },
+  {
+   "actual": true,
+   "name": "ledger_reconciled",
+   "passed": true,
+   "required": "RECONCILED"
+  }
+ ],
+ "decision": "GO",
+ "long_flat": {
+  "direction_changes": 0,
+  "exposure_changes": 98,
+  "fees": {
+   "BTCUSDT": "164.6087840273323173226821757",
+   "ETHUSDT": "120.9733970701317620014059126"
+  },
+  "funding_paid": {
+   "BTCUSDT": "439.3535664715001841609175382",
+   "ETHUSDT": "297.6151678329355913210745957"
+  },
+  "liquidations": [],
+  "max_drawdown": "0.1911645968822987758564293996100436",
+  "net_return": "0.177103350852648072216186956",
+  "reconciliation": {
+   "BTCUSDT": "RECONCILED",
+   "ETHUSDT": "RECONCILED"
+  },
+  "sharpe": "0.4682879362032236357509404621800316",
+  "yearly_returns": {
+   "2024": "0.163437446048383615170784372540798",
+   "2025": "0.026988316625011888027331647210586",
+   "2026": "-0.0148416213648116549296072261725883"
+  }
+ },
+ "long_short": {
+  "direction_changes": 98,
+  "exposure_changes": 98,
+  "fees": {
+   "BTCUSDT": "294.9421106170130769058489076",
+   "ETHUSDT": "222.3820510527219373728537292"
+  },
+  "funding_paid": {
+   "BTCUSDT": "274.0832760695685448211126062",
+   "ETHUSDT": "186.8966685271582873388118976"
+  },
+  "liquidations": [],
+  "max_drawdown": "0.2832023435963320131385284867592859",
+  "net_return": "0.265371224834332100064620009",
+  "reconciliation": {
+   "BTCUSDT": "RECONCILED",
+   "ETHUSDT": "RECONCILED"
+  },
+  "sharpe": "0.5175646597853888290248591447429800",
+  "yearly_returns": {
+   "2024": "0.004807550914368110552705408571085",
+   "2025": "0.076501780186646348790309103360984",
+   "2026": "0.169823420123579270774163608283329"
+  }
+ },
+ "segment": "holdout",
+ "status": "COMPLETED"
+}
