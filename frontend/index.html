@@ -349,8 +349,10 @@
         <button class="link-button" id="journal-export" type="button">Descargar historial (CSV / Excel)</button>
         <p class="muted small">Comisión usada: 0,06% al abrir y 0,06% al cerrar (Bitunix VIP 0). Solo es un registro: no envía ni cierra órdenes en Bitunix.</p>
       </div>
-      <div id="trend-chart" style="width:100%; height: 380px;"></div>
+      <div id="trend-chart" style="width:100%; height: 480px;"></div>
       <div class="trend-legend">▲ verde = la regla pasó a LONG · ▼ rojo = la regla pasó a SHORT · línea naranja = nivel de salida</div>
+      <div class="trend-legend">Fondo <strong>rojo</strong> = la regla estaba en SHORT · fondo <strong>verde</strong> = en LONG. Líneas de la operación actual: <strong>azul</strong> = entrada de la regla · <strong>blanca</strong> = tu entrada (del diario) · <strong>verde discontinua</strong> = tu Take Profit · <strong>naranja</strong> = salida.</div>
+      <div class="trend-legend" id="sma-legend">Medias de 50, 100 y 200 días (las que usa la regla): <strong>verde</strong> = el precio está por encima y vota LONG · <strong>roja</strong> = el precio está por debajo y vota SHORT. Abajo, el RSI con líneas en 30 y 70.</div>
       <details class="trend-details">
         <summary>Ver detalles técnicos</summary>
         <div class="trend-status">
@@ -1183,6 +1185,7 @@ function updateTakeProfit(cost, capital) {
   }
   detail += " En Bitunix se cierra solo, aunque estés durmiendo.";
   document.getElementById("trend-tp-detail").textContent = detail;
+  updateTradeLines();
   return plan;
 }
 
@@ -1190,6 +1193,7 @@ let lastContext = null;
 let trendLoadError = false;
 
 function renderAction() {
+  updateTradeLines();
   const banner = document.getElementById("action-banner");
   if (!Journal || !banner) return;
   if (!trendCurrent) {
@@ -1219,6 +1223,89 @@ function renderAction() {
   banner.className = "action-banner " + action.kind;
   document.getElementById("action-title").textContent = action.title;
   document.getElementById("action-detail").textContent = action.detail;
+}
+
+let trendLines = {};
+let bandSeries;
+let tradeLines = {};
+
+function drawPositionBands(data) {
+  // Background: red while the rule was SHORT, green while LONG.
+  if (!trendChart || !LightweightCharts.HistogramSeries) return;
+  const changes = [data.first_decision].concat(data.events || []).filter(Boolean)
+    .map(event => ({ time: Math.floor(Date.parse(event.execute_on + "T00:00:00Z") / 1000), direction: event.direction }));
+  if (!changes.length) return;
+  if (!bandSeries) {
+    bandSeries = trendChart.addSeries(LightweightCharts.HistogramSeries, {
+      priceScaleId: "position-bands", priceLineVisible: false, lastValueVisible: false, base: 0
+    });
+    trendChart.priceScale("position-bands").applyOptions({ visible: false, scaleMargins: { top: 0, bottom: 0 } });
+  }
+  let index = 0;
+  let direction = null;
+  bandSeries.setData(data.candles.map(candle => {
+    while (index < changes.length && changes[index].time <= candle.time) direction = changes[index++].direction;
+    const color = direction === "LONG" ? "rgba(34, 197, 94, 0.07)" : direction === "SHORT" ? "rgba(239, 68, 68, 0.08)" : "rgba(0,0,0,0)";
+    return { time: candle.time, value: 1, color };
+  }));
+}
+
+function setTradeLine(key, price, options) {
+  if (tradeLines[key]) { trendSeries.removePriceLine(tradeLines[key]); delete tradeLines[key]; }
+  if (Number.isFinite(price) && price > 0) {
+    tradeLines[key] = trendSeries.createPriceLine({ price, lineWidth: 2, axisLabelVisible: true, ...options });
+  }
+}
+
+function updateTradeLines() {
+  // Lines for the current trade as AI Trader analyses it.
+  if (!trendSeries || !trendCurrent) return;
+  const isLong = trendCurrent.direction === "LONG";
+  setTradeLine("rule", Number(trendCurrent.entry_price),
+    { color: "#60a5fa", lineStyle: 0, title: "Entrada regla (" + trendCurrent.direction + ")" });
+  let open = null;
+  try { open = journalLoad().open[trendSymbol()] || null; } catch (error) { open = null; }
+  setTradeLine("mine", open ? Number(open.entryPrice) : NaN,
+    { color: "#e5e7eb", lineStyle: 0, title: "Tu entrada (" + (open ? open.direction : "") + ")" });
+  const typedEntry = Number(document.getElementById("trend-tp-entry").value);
+  const tpEntry = typedEntry > 0 ? typedEntry : open && open.direction === trendCurrent.direction ? Number(open.entryPrice) : NaN;
+  const pct = Number(document.getElementById("trend-tp-pct").value);
+  const tp = Number.isFinite(tpEntry) && pct > 0 && pct < 100 ? (isLong ? tpEntry * (1 + pct / 100) : tpEntry * (1 - pct / 100)) : NaN;
+  setTradeLine("tp", tp, { color: "#22c55e", lineStyle: 2, title: "Take Profit" });
+}
+let rsiSeries;
+
+function drawTrendIndicators(indicators) {
+  if (!trendChart || !indicators || !LightweightCharts.LineSeries) return;
+  const styles = { sma50: 1, sma100: 2, sma200: 3 };
+  Object.keys(styles).forEach(key => {
+    const line = indicators[key];
+    if (!line) return;
+    const color = line.vote === "LONG" ? "#22c55e" : "#ef4444";
+    if (!trendLines[key]) {
+      trendLines[key] = trendChart.addSeries(LightweightCharts.LineSeries, {
+        lineWidth: styles[key], priceLineVisible: false, lastValueVisible: true,
+        title: "SMA " + key.replace("sma", ""), crosshairMarkerVisible: false
+      });
+    }
+    trendLines[key].applyOptions({ color });
+    trendLines[key].setData(line.points);
+  });
+  if (indicators.rsi14) {
+    if (!rsiSeries) {
+      try {
+        rsiSeries = trendChart.addSeries(LightweightCharts.LineSeries, {
+          color: "#a78bfa", lineWidth: 2, priceLineVisible: false, title: "RSI 14"
+        }, 1);
+        [30, 70].forEach(level => rsiSeries.createPriceLine({
+          price: level, color: "#64748b", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: String(level)
+        }));
+        const panes = trendChart.panes ? trendChart.panes() : [];
+        if (panes[1] && panes[1].setHeight) panes[1].setHeight(110);
+      } catch (error) { rsiSeries = null; }
+    }
+    if (rsiSeries) rsiSeries.setData(indicators.rsi14.points);
+  }
 }
 
 function renderContext(context) {
@@ -1300,7 +1387,7 @@ async function loadTrend() {
     if (!window.LightweightCharts || !container) return;
     if (!trendChart) {
       trendChart = LightweightCharts.createChart(container, {
-        width: container.clientWidth, height: 380,
+        width: container.clientWidth, height: 480,
         layout: { background: { color: "#111827" }, textColor: "#d1d5db" },
         grid: { vertLines: { color: "#273244" }, horzLines: { color: "#273244" } }
       });
@@ -1311,6 +1398,8 @@ async function loadTrend() {
       window.addEventListener("resize", () => trendChart.applyOptions({ width: container.clientWidth }));
     }
     trendSeries.setData(data.candles);
+    drawTrendIndicators(data.indicators);
+    drawPositionBands(data);
     const markers = data.events.map(event => ({
       time: Math.floor(Date.parse(event.execute_on + "T00:00:00Z") / 1000),
       position: event.direction === "LONG" ? "belowBar" : "aboveBar",
@@ -1325,8 +1414,9 @@ async function loadTrend() {
     if (trendSeries.__exitLine) trendSeries.removePriceLine(trendSeries.__exitLine);
     trendSeries.__exitLine = trendSeries.createPriceLine({
       price: Number(data.current.exit_level), color: "#f59e0b", lineWidth: 2, lineStyle: 2,
-      axisLabelVisible: true, title: "Salida"
+      axisLabelVisible: true, title: "Salida (" + (data.current.direction === "LONG" ? "si cierra por debajo" : "si cierra por encima") + ")"
     });
+    updateTradeLines();
     trendChart.timeScale().fitContent();
   } catch (error) {
     trendCurrent = null;
