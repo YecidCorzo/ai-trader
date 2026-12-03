@@ -152,3 +152,11 @@ class DashboardTrendPanelTests(unittest.TestCase):
     def test_market_context_is_labelled_informational(self):
         self.assertIn('id="trend-context"', self.markup)
         self.assertIn("solo información, no cambia la regla", self.markup)
+
+    def test_demo_journal_is_local_and_never_trades(self):
+        self.assertIn('<script src="/dashboard/demo_journal.js"></script>', self.markup)
+        for element in ("journal-open", "journal-close", "journal-export", "journal-rows"):
+            self.assertIn(f'id="{element}"', self.markup)
+        self.assertIn("no envía ni cierra órdenes en Bitunix", self.markup)
+        journal_js = (FRONTEND_PATH.parent / "demo_journal.js").read_text(encoding="utf-8")
+        self.assertNotIn("fetch(", journal_js)
