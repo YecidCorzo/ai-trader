@@ -147,6 +147,28 @@ class NewEntryFlagTests(unittest.TestCase):
         self.assertEqual(on_flip_day["events"][-1]["execution_open"], None)
 
 
+class ChartIndicatorTests(unittest.TestCase):
+    def test_smas_match_the_rule_and_align_with_candles(self):
+        candles = parse_perp_klines(rows(up_then_down(320, 200)), START + 600 * DAY)
+        with patch("backend.services.trend_signal_history.HOLDOUT_EVALUATED", True):
+            history = signal_history(candles, "BTCUSDT")
+        indicators = history["indicators"]
+        times = [c["time"] for c in history["candles"]]
+        closes = [float(c.close) for c in candles]
+        for lookback in (50, 100, 200):
+            line = indicators[f"sma{lookback}"]
+            self.assertEqual([p["time"] for p in line["points"]], times)
+            expected = round(sum(closes[-lookback:]) / lookback, 2)
+            self.assertAlmostEqual(line["points"][-1]["value"], expected, places=2)
+            self.assertEqual(line["vote"], "LONG" if closes[-1] > line["points"][-1]["value"] else "SHORT")
+        votes = [indicators[f"sma{l}"]["vote"] for l in (50, 100, 200)]
+        majority = "LONG" if votes.count("LONG") >= 2 else "SHORT"
+        self.assertEqual(majority, history["current"]["direction"])
+        rsi = indicators["rsi14"]["points"]
+        self.assertEqual(rsi[-1]["time"], times[-1])
+        self.assertTrue(all(0 <= p["value"] <= 100 for p in rsi))
+
+
 class ExitLevelTests(unittest.TestCase):
     def test_exit_level_is_the_exact_flip_point_for_the_next_close(self):
         for closes_float in (up_then_down(320, 100), up_then_down(320, 200)):

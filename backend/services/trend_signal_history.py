@@ -95,6 +95,31 @@ def exit_level(closes: list, direction: int) -> Decimal:
     return thresholds[1]
 
 
+def chart_indicators(candles: list, first: int) -> dict:
+    """SMA 50/100/200 (exactly as the rule computes them) and RSI(14), for display."""
+    closes = [float(c.close) for c in candles]
+    times = [c.open_time // 1000 for c in candles]
+    lines = {}
+    for lookback in LOOKBACKS:
+        series, running = [], sum(closes[:lookback])
+        for index in range(lookback - 1, len(closes)):
+            if index >= lookback:
+                running += closes[index] - closes[index - lookback]
+            if index >= first:
+                series.append({"time": times[index], "value": round(running / lookback, 2)})
+        last = series[-1]["value"] if series else None
+        lines[f"sma{lookback}"] = {"points": series,
+                                  "vote": None if last is None else ("LONG" if closes[-1] > last else "SHORT")}
+    try:
+        from backend.indicators.rsi import calculate_rsi_series
+    except ImportError:
+        from indicators.rsi import calculate_rsi_series
+    rsi = calculate_rsi_series(closes, 14)  # aligned with closes; None during warm-up
+    lines["rsi14"] = {"points": [{"time": times[i], "value": round(value, 2)}
+                                 for i, value in enumerate(rsi) if i >= first and value is not None]}
+    return lines
+
+
 def signal_history(candles: list, symbol: str) -> dict:
     """Replay v1 direction changes over the available closed candles."""
     first = max(LOOKBACKS) - 1
@@ -163,6 +188,8 @@ def signal_history(candles: list, symbol: str) -> dict:
         "candles": [{"time": c.open_time // 1000, "open": float(c.open), "high": float(c.high),
                      "low": float(c.low), "close": float(c.close)}
                     for c in candles[first:]],
+        # Chart lines: the rule's own SMAs (aligned with "candles") and RSI(14).
+        "indicators": chart_indicators(candles, first),
         "mode": "paper",
         "live_trading_authorized": False,
         "notes": [

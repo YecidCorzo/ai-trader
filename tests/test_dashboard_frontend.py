@@ -170,3 +170,7 @@ class DashboardTrendPanelTests(unittest.TestCase):
     def test_direct_action_banner(self):
         self.assertIn('id="action-banner"', self.markup)
         self.assertIn("Journal.directAction(", self.markup)
+
+    def test_chart_draws_rule_smas_and_rsi(self):
+        self.assertIn("drawTrendIndicators(data.indicators)", self.markup)
+        self.assertIn('id="sma-legend"', self.markup)
