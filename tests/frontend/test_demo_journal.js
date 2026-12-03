@@ -70,3 +70,21 @@ test("corrupted storage falls back to an empty journal", () => {
   const ok = { version: 1, open: {}, history: [] };
   assert.deepEqual(J.parseState(JSON.stringify(ok)), ok);
 });
+
+test("direct action: enter, hold, switch, wait", () => {
+  const base = { ruleDirection: "SHORT", coin: "BTC", cost: 22512.83, exitLevel: 71777.32 };
+  const enter = J.directAction(base);
+  assert.equal(enter.kind, "enter");
+  assert.match(enter.title, /^ENTRA YA: SHORT BTC con 22\.512,83 USDT$/);
+  assert.match(enter.detail, /Open Short/);
+  assert.match(enter.detail, /por encima de 71\.777,32/);
+  const prudent = J.directAction({ ...base, caution: true });
+  assert.match(prudent.detail, /11\.256,42 USDT/);
+  assert.equal(J.directAction({ ...base, openTrade: { direction: "SHORT" } }).kind, "hold");
+  const sw = J.directAction({ ...base, openTrade: { direction: "LONG" } });
+  assert.equal(sw.kind, "switch");
+  assert.match(sw.title, /CIERRA tu LONG y ABRE SHORT/);
+  assert.equal(J.directAction({ ...base, exitAlreadyCrossed: true }).kind, "wait");
+  assert.equal(J.directAction({ ...base, cost: 0 }).kind, "wait");
+  assert.equal(J.directAction({}).kind, "wait");
+});
