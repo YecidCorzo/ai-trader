@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import csv
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import hashlib
 import io
@@ -25,12 +25,17 @@ from typing import Callable
 import zipfile
 
 BASE_URL = "https://data.binance.vision/data/futures/um/monthly"
+DAILY_BASE_URL = "https://data.binance.vision/data/futures/um/daily"
 DAY_MS = 86_400_000
 SUPPORTED_SYMBOLS = ("BTCUSDT", "ETHUSDT")
 
 
 class VisionDataError(ValueError):
     """Raised when public historical data is missing or fails validation."""
+
+
+class NotPublishedError(VisionDataError):
+    """The requested archive does not exist (yet) on data.binance.vision (HTTP 404)."""
 
 
 @dataclass(frozen=True)
@@ -70,6 +75,12 @@ def funding_url(symbol: str, year: int, month: int) -> str:
     _require_symbol(symbol)
     name = f"{symbol}-fundingRate-{year:04d}-{month:02d}.zip"
     return f"{BASE_URL}/fundingRate/{symbol}/{name}"
+
+
+def daily_kline_url(symbol: str, day: date) -> str:
+    _require_symbol(symbol)
+    name = f"{symbol}-1d-{day.isoformat()}.zip"
+    return f"{DAILY_BASE_URL}/klines/{symbol}/1d/{name}"
 
 
 def verify_checksum(archive: bytes, checksum_text: str, url: str) -> str:
@@ -224,6 +235,8 @@ def default_fetch(url: str) -> bytes:
         response = requests.get(url, timeout=30)
     except requests.RequestException as error:
         raise VisionDataError(f"No se pudo descargar {url}: {type(error).__name__}") from None
+    if response.status_code == 404:
+        raise NotPublishedError(f"Descarga fallida (404): {url}")
     if response.status_code != 200:
         raise VisionDataError(f"Descarga fallida ({response.status_code}): {url}")
     return response.content
@@ -267,3 +280,70 @@ def load_symbol_history(
     validate_daily_series(candles, start, end, symbol)
     validate_funding_coverage(funding, start, end, symbol)
     return {"candles": candles, "funding": funding, "provenance": provenance}
+
+
+def _verified_csv(url: str, fetch: Fetch, provenance: list) -> str:
+    archive = fetch(url)
+    checksum = fetch(url + ".CHECKSUM").decode("utf-8")
+    digest = verify_checksum(archive, checksum, url)
+    provenance.append({"url": url, "sha256": digest})
+    return extract_single_csv(archive, url)
+
+
+def load_forward_history(symbol: str, start: date, end: date, fetch: Fetch = default_fetch) -> dict:
+    """Load verified daily candles up to ``end`` plus whatever funding is published.
+
+    Completed months use the monthly kline archive; a month whose monthly file is
+    not published yet (HTTP 404) and the current month use daily kline archives.
+    Funding only exists as monthly archives: months not yet published are
+    reported in ``funding_missing_months`` instead of being invented. Every
+    archive is checksum-verified and candles must be contiguous through ``end``.
+    """
+    _require_symbol(symbol)
+    if end < start:
+        raise VisionDataError("Rango de fechas inválido")
+    candles: list[DailyCandle] = []
+    funding: list[FundingEvent] = []
+    provenance: list = []
+    missing_funding = []
+    for year, month in _months(start, end):
+        month_start = date(year, month, 1)
+        is_current = (year, month) == (end.year, end.month)
+        loaded_month = False
+        if not is_current:
+            try:
+                candles.extend(parse_kline_csv(_verified_csv(kline_url(symbol, year, month), fetch, provenance),
+                                               kline_url(symbol, year, month)))
+                loaded_month = True
+            except NotPublishedError:
+                loaded_month = False
+        if not loaded_month:
+            day = max(month_start, start)
+            last = end if is_current else date(year + (month == 12), month % 12 + 1, 1) - timedelta(days=1)
+            while day <= last:
+                url = daily_kline_url(symbol, day)
+                candles.extend(parse_kline_csv(_verified_csv(url, fetch, provenance), url))
+                day += timedelta(days=1)
+        try:
+            url = funding_url(symbol, year, month)
+            funding.extend(parse_funding_csv(_verified_csv(url, fetch, provenance), url))
+        except NotPublishedError:
+            missing_funding.append(f"{year:04d}-{month:02d}")
+    start_ms, end_ms = _day_ms(start), _day_ms(end) + DAY_MS
+    candles = sorted((c for c in candles if start_ms <= c.open_time < end_ms), key=lambda c: c.open_time)
+    funding = sorted((e for e in funding if start_ms <= e.time < end_ms), key=lambda e: e.time)
+    validate_daily_series(candles, start, end, symbol)
+    if missing_funding:
+        all_months = [f"{y:04d}-{m:02d}" for y, m in _months(start, end)]
+        # Only the most recent, not-yet-published months may be missing.
+        if missing_funding != all_months[-len(missing_funding):] or len(missing_funding) > 2:
+            raise VisionDataError(f"{symbol}: faltan meses de funding antiguos: {missing_funding}")
+        covered_end = date.fromisoformat(missing_funding[0] + "-01") - timedelta(days=1)
+    else:
+        covered_end = end
+    if covered_end >= start:
+        validate_funding_coverage([e for e in funding if e.time < _day_ms(covered_end) + DAY_MS],
+                                  start, covered_end, symbol)
+    return {"candles": candles, "funding": funding, "provenance": provenance,
+            "funding_complete_until": str(covered_end) if covered_end >= start else None,
+            "funding_missing_months": missing_funding}
