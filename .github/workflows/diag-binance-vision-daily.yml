@@ -9,18 +9,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: List latest daily files and check other endpoints
+      - name: Check specific daily files and endpoints
+        shell: bash
         run: |
           date -u
-          for prefix in daily/klines/BTCUSDT/1d daily/fundingRate/BTCUSDT monthly/fundingRate/BTCUSDT monthly/klines/BTCUSDT/1d; do
-            echo "== $prefix"
-            curl -s "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?prefix=data/futures/um/$prefix/&max-keys=1000" \
-              | grep -o '<Key>[^<]*\.zip</Key>' | sed 's/<[^>]*>//g' | sort | tail -3
-            curl -s "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?prefix=data/futures/um/$prefix/&max-keys=1000" \
-              | grep -o '<Key>[^<]*\.zip</Key>' | sed 's/<[^>]*>//g' | grep -c zip
+          for d in 2026-12-01 2026-12-02 2026-12-03 2026-12-04; do
+            for s in BTCUSDT ETHUSDT; do
+              u="https://data.binance.vision/data/futures/um/daily/klines/$s/1d/$s-1d-$d.zip"
+              echo "$s $d klines: $(curl -s -o /dev/null -w '%{http_code}' $u) checksum: $(curl -s -o /dev/null -w '%{http_code}' $u.CHECKSUM) lastmod: $(curl -sI $u | grep -i last-modified | tr -d '\r')"
+            done
           done
-          echo "== s3 listing for daily klines Dec 2026 with LastModified"
-          curl -s "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?prefix=data/futures/um/daily/klines/BTCUSDT/1d/BTCUSDT-1d-2026-12&max-keys=50" \
-            | grep -o '<Key>[^<]*zip</Key><LastModified>[^<]*' | sed 's/<[^>]*>/ /g'
-          echo "== fapi from GitHub runner (expect 451 in US)"
-          curl -s -o /dev/null -w "%{http_code}\n" "https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=1d&limit=2"
+          echo "monthly 2026-11 funding: $(curl -s -o /dev/null -w '%{http_code}' https://data.binance.vision/data/futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-2026-11.zip)"
+          echo "fapi klines: $(curl -s -o /dev/null -w '%{http_code}' 'https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=1d&limit=2')"
+          echo "fapi fundingRate: $(curl -s -o /dev/null -w '%{http_code}' 'https://fapi.binance.com/fapi/v1/fundingRate?symbol=BTCUSDT&limit=3')"
+          echo "spot data-api klines: $(curl -s -o /dev/null -w '%{http_code}' 'https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1d&limit=2')"
