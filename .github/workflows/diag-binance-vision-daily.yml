@@ -1,0 +1,26 @@
+name: Diagnostic - daily files availability (read-only, temporary)
+on:
+  push:
+    branches: ["diag/binance-vision-daily-listing-*"]
+permissions:
+  contents: read
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: List latest daily files and check other endpoints
+        run: |
+          date -u
+          for prefix in daily/klines/BTCUSDT/1d daily/fundingRate/BTCUSDT monthly/fundingRate/BTCUSDT monthly/klines/BTCUSDT/1d; do
+            echo "== $prefix"
+            curl -s "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?prefix=data/futures/um/$prefix/&max-keys=1000" \
+              | grep -o '<Key>[^<]*\.zip</Key>' | sed 's/<[^>]*>//g' | sort | tail -3
+            curl -s "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?prefix=data/futures/um/$prefix/&max-keys=1000" \
+              | grep -o '<Key>[^<]*\.zip</Key>' | sed 's/<[^>]*>//g' | grep -c zip
+          done
+          echo "== s3 listing for daily klines Dec 2026 with LastModified"
+          curl -s "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?prefix=data/futures/um/daily/klines/BTCUSDT/1d/BTCUSDT-1d-2026-12&max-keys=50" \
+            | grep -o '<Key>[^<]*zip</Key><LastModified>[^<]*' | sed 's/<[^>]*>/ /g'
+          echo "== fapi from GitHub runner (expect 451 in US)"
+          curl -s -o /dev/null -w "%{http_code}\n" "https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=1d&limit=2"
