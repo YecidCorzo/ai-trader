@@ -160,6 +160,7 @@
     .context-list { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; color: #c9d3e6; }
     .action-banner { border-radius: 14px; padding: 16px 18px; margin: 8px 0 14px; border: 2px solid #33476b; background: #111a2c; }
     .action-banner.enter, .action-banner.switch { border-color: #fcd34d; background: rgba(252, 211, 77, .08); }
+    .action-banner.careful { border-color: #f59e0b; background: rgba(245, 158, 11, .08); }
     .action-banner.hold { border-color: #22c55e; background: rgba(34, 197, 94, .08); }
     .action-title { font-size: 26px; font-weight: 800; line-height: 1.25; }
     .action-detail { margin-top: 6px; font-size: 16px; color: #c9d3e6; }
@@ -1218,7 +1219,10 @@ function renderAction() {
     exitLevel: trendCurrent && Number(trendCurrent.exit_level),
     openTrade,
     exitAlreadyCrossed,
-    caution: Boolean(lastContext && lastContext.caution)
+    caution: Boolean(lastContext && lastContext.caution),
+    rsi: lastContext ? lastContext.rsi_14 : null,
+    exitDistance: trendCurrent ? Math.abs(Number(trendCurrent.exit_level) - Number(trendCurrent.last_close)) /
+      Number(trendCurrent.last_close) : null
   });
   banner.className = "action-banner " + action.kind;
   document.getElementById("action-title").textContent = action.title;

@@ -78,8 +78,12 @@ test("direct action: enter, hold, switch, wait", () => {
   assert.match(enter.title, /^ENTRA YA: SHORT BTC con 22\.512,83 USDT$/);
   assert.match(enter.detail, /Open Short/);
   assert.match(enter.detail, /por encima de 71\.777,32/);
-  const prudent = J.directAction({ ...base, caution: true });
-  assert.match(prudent.detail, /11\.256,42 USDT/);
+  const prudent = J.directAction({ ...base, caution: true, rsi: 22.4 });
+  assert.equal(prudent.kind, "careful");
+  assert.match(prudent.title, /^ENTRA CON LA MITAD: SHORT BTC con 11\.256,42 USDT, o ESPERA$/);
+  assert.match(prudent.detail, /RSI está en 22/);
+  assert.match(prudent.detail, /vuelva por encima de 30/);
+  assert.match(prudent.detail, /no forma parte de la regla probada/);
   assert.equal(J.directAction({ ...base, openTrade: { direction: "SHORT" } }).kind, "hold");
   const sw = J.directAction({ ...base, openTrade: { direction: "LONG" } });
   assert.equal(sw.kind, "switch");
@@ -87,4 +91,18 @@ test("direct action: enter, hold, switch, wait", () => {
   assert.equal(J.directAction({ ...base, exitAlreadyCrossed: true }).kind, "wait");
   assert.equal(J.directAction({ ...base, cost: 0 }).kind, "wait");
   assert.equal(J.directAction({}).kind, "wait");
+});
+
+test("late entry by distance alone, and normal entry when close enough", () => {
+  const base = { ruleDirection: "SHORT", coin: "BTC", cost: 17984.72, exitLevel: 71183.30 };
+  const far = J.directAction({ ...base, exitDistance: 0.348 });
+  assert.equal(far.kind, "careful");
+  assert.match(far.title, /8\.?992,36 USDT/);
+  assert.match(far.detail, /34,8%/);
+  const near = J.directAction({ ...base, exitDistance: 0.12 });
+  assert.equal(near.kind, "enter");
+  assert.match(near.title, /^ENTRA YA: SHORT BTC con 17\.984,72 USDT$/);
+  const sw = J.directAction({ ...base, exitDistance: 0.3, openTrade: { direction: "LONG" } });
+  assert.match(sw.title, /8\.?992,36 USDT/);
+  assert.equal(J.directAction({ ...base, exitDistance: 0.3, openTrade: { direction: "SHORT" } }).kind, "hold");
 });
