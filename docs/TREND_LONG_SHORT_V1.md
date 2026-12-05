@@ -176,3 +176,26 @@ publishes the hold-out result sets the flag to `True`.
 **Update 2026-12-03:** the hold-out was evaluated once (run `47062635950`, GO 7/7; see
 [`research/trend-long-short-v1-holdout-run.md`](research/trend-long-short-v1-holdout-run.md)).
 `HOLDOUT_EVALUATED` is now `True`, so the panel shows the full history.
+
+### Entry guidance in the panel (display only, not part of v1)
+
+The panel's daily instruction comes from `directAction` in
+`frontend/demo_journal.js`. It never changes the rule, its sizing or its
+backtest. It only advises whether a person who has **no** position should open
+one today, measured from the price they would enter at now:
+
+| Situation (rule direction stays the same) | Panel says |
+| --- | --- |
+| Exit within 25% of the price and RSI not extreme | `ENTRA YA` with the rule's size |
+| Exit 25–40% away, or RSI beyond 30/70 in the rule's direction | `ENTRA CON LA MITAD … o ESPERA` |
+| Exit 40% or more away, or RSI below 20 (SHORT) / above 80 (LONG) | `ESPERA` only, no size offered |
+
+A position already open in the rule's direction is always `MANTÉN`. With the
+opposite position open and the move too stretched, the panel says to close it
+and wait. These thresholds are prudence, not tested evidence: waiting can miss
+a move that would have paid.
+
+Since 2026-12-05 the panel is laid out as one decision box, three facts (price
+now, the rule's exit with its distance, and the person's own open trade), the
+Bitunix steps for today's action only, and the journal. Size, risk, Take
+Profit, RSI/MACD context and the chart are collapsed under "Ver más".
