@@ -1,0 +1,36 @@
+name: Trend long/short v1 deflated Sharpe (descriptive)
+
+# Descriptive re-analysis of the already evaluated hold-out (issue #175).
+# It never runs the gates or produces a decision.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "research/trend-ls-v1-dsr-run-*"
+
+permissions:
+  contents: read
+
+jobs:
+  deflated-sharpe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Rebuild hold-out returns and compute the deflated Sharpe
+        env:
+          PYTHONPATH: backend
+        run: python scripts/run_trend_ls_v1_dsr.py --output artifacts/trend_ls_v1_dsr.json
+      - name: Publish report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trend-ls-v1-dsr-${{ github.run_number }}
+          path: artifacts/trend_ls_v1_dsr.json
+          if-no-files-found: error
+          retention-days: 90
