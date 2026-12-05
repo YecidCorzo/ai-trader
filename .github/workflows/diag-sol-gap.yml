@@ -16,6 +16,7 @@ jobs:
         env: { PYTHONPATH: "backend:." }
         run: |
           python - <<'PY'
+          from decimal import Decimal
           from scripts import run_trend_ls_v1_sol_exam as e
           from services.trend_long_short import simulate_sleeve, trend_decider, buy_and_hold_decider, CAPITAL
           h = e.load_sol_history()
@@ -23,7 +24,7 @@ jobs:
           low = min(c, key=lambda x: x.low)
           print("lowest low", e._day(low.open_time), "open", low.open, "high", low.high, "low", low.low, "close", low.close)
           for x in c:
-              if x.low <= 0 or x.low < x.close * 0.5 or x.high > x.close * 2:
+              if x.low <= 0 or x.low < x.close * Decimal("0.5") or x.high > x.close * 2:
                   print("suspicious candle", e._day(x.open_time), x.open, x.high, x.low, x.close)
           for name, f in (("long_short", lambda: trend_decider(True)), ("buy_and_hold", buy_and_hold_decider)):
               led = simulate_sleeve(c, h["funding"], h["exam_start"], e.EXAM_END, CAPITAL, f())
