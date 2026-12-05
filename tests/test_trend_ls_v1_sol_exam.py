@@ -121,3 +121,46 @@ class SolExamTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SolArchiveGapTests(unittest.TestCase):
+    def source_with_truncated_february(self, daily=True):
+        source = SolSource()
+        # Rebuild 2022-02 monthly klines with only 25 rows (as Binance published it).
+        url = kline_url("SOLUSDT", 2022, 2)
+        index = (date(2022, 2, 1) - date(2020, 9, 14)).days
+        name = url.rsplit("/", 1)[-1]
+        archive = zipped(name.replace(".zip", ".csv"), wave_klines(date(2022, 2, 1), 25, index))
+        source.files[url] = archive
+        source.files[url + ".CHECKSUM"] = f"{hashlib.sha256(archive).hexdigest()}  {name}\n".encode()
+        if daily:
+            from services.binance_vision_data import daily_kline_url
+            for offset, day in enumerate((date(2022, 2, 26), date(2022, 2, 27), date(2022, 2, 28))):
+                durl = daily_kline_url("SOLUSDT", day)
+                dname = durl.rsplit("/", 1)[-1]
+                darchive = zipped(dname.replace(".zip", ".csv"), wave_klines(day, 1, index + 25 + offset))
+                source.files[durl] = darchive
+                source.files[durl + ".CHECKSUM"] = f"{hashlib.sha256(darchive).hexdigest()}  {dname}\n".encode()
+        return source
+
+    def test_missing_monthly_days_come_from_verified_daily_archives(self):
+        code, report = SolExamTests.run_main(self, self.source_with_truncated_february())
+        self.assertEqual(code, 0)
+        self.assertEqual(report["status"], "COMPLETED")
+        self.assertEqual(report["daily_archive_days"], ["2022-02-26", "2022-02-27", "2022-02-28"])
+        self.assertTrue(any("/daily/klines/SOLUSDT/1d/SOLUSDT-1d-2022-02-27.zip" in p["url"]
+                            for p in report["provenance"]))
+        self.assertIn("2022-02-26, 2022-02-27, 2022-02-28", exam.markdown(report))
+        # Same result as with a complete monthly archive: nothing was interpolated.
+        _, complete = SolExamTests.run_main(self, SolSource())
+        self.assertEqual(report["results"]["long_short"]["metrics"]["final_equity"],
+                         complete["results"]["long_short"]["metrics"]["final_equity"])
+
+    def test_day_missing_from_both_archives_is_blocked(self):
+        code, report = SolExamTests.run_main(self, self.source_with_truncated_february(daily=False))
+        self.assertEqual(code, 1)
+        self.assertEqual(report["status"], "BLOCKED")
+
+    def test_complete_archives_use_no_daily_files(self):
+        _, report = SolExamTests.run_main(self, SolSource())
+        self.assertEqual(report["daily_archive_days"], [])
