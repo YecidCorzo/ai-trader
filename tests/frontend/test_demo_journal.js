@@ -196,3 +196,18 @@ test("volatility explained for a beginner", () => {
   assert.match(text, /una línea y no velas/);
   assert.deepEqual(J.explainVolatility(null, "BTC"), []);
 });
+
+test("live price already past the exit: wait, never enter", () => {
+  const base = { ruleDirection: "LONG", coin: "BTC", cost: 1000, exitLevel: 90000, exitDistance: 0.0056, rsi: 55 };
+  const action = J.directAction({ ...base, liveCrossed: true });
+  assert.equal(action.kind, "wait");
+  assert.equal(action.reason, "exit_crossed");
+  assert.match(action.detail, /por debajo de la salida \(90\.?000,00\)/);
+  assert.equal(J.directAction({ ...base, liveCrossed: false }).kind, "enter");
+  // An open trade in the rule's direction is still held: the rule decides at the close.
+  assert.equal(J.directAction({ ...base, liveCrossed: true, openTrade: { direction: "LONG" } }).kind, "hold");
+  // Opposite trade open: do not tell them to switch on an intraday cross.
+  assert.equal(J.directAction({ ...base, liveCrossed: true, openTrade: { direction: "SHORT" } }).kind, "wait");
+  const learn = J.explainToday({ coin: "BTC", direction: "LONG", price: 89500, exit: 90000, action });
+  assert.match(learn[0].text, /ya ha cruzado la salida/);
+});
