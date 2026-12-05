@@ -375,6 +375,19 @@
           <button class="backtest-run" id="journal-use-advice" type="button" hidden>Preparar la nueva operación</button>
         </div>
         <div class="journal-summary" id="journal-summary"></div>
+        <details class="simple-more learn-box" id="adherence-box">
+          <summary>🔎 ¿Seguí el plan? Mi resultado frente a la regla</summary>
+          <p id="adherence-summary">Todavía no hay operaciones cerradas con datos de la regla.</p>
+          <ul class="context-list" id="adherence-effects"></ul>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Cerrada</th><th>Mercado</th><th>¿Seguí la regla?</th><th>Entrada</th><th>Salida</th><th>Comisiones</th></tr></thead>
+              <tbody id="adherence-rows"></tbody>
+            </table>
+          </div>
+          <div id="adherence-learn"></div>
+          <p class="muted small">En verde, mejor que la regla; en rojo, peor (en USDT, con tu mismo tamaño). Solo informativo.</p>
+        </details>
         <div class="table-scroll">
           <table>
             <thead><tr><th>Cerrada</th><th>Mercado</th><th>Dirección</th><th>Entrada → Salida</th><th>Motivo</th><th>Resultado</th></tr></thead>
@@ -1325,6 +1338,7 @@ let trendSeries;
 let trendMarkers;
 let trendCurrent;
 let trendCurrentSymbol = null;   // which coin trendCurrent belongs to
+const trendEventsBySymbol = {};   // rule direction changes, for the plan-adherence comparison
 
 function trendSupported() { return currentSymbol === "BTCUSDT" || currentSymbol === "ETHUSDT"; }
 
@@ -1854,6 +1868,7 @@ async function loadTrend() {
     if (!response.ok || !data.current) throw new Error(data.detail || "Señales no disponibles");
     trendCurrent = data.current;
     trendCurrentSymbol = symbol;
+    trendEventsBySymbol[symbol] = data.events || [];
     trendLoadError = false;
     const badge = document.getElementById("trend-direction");
     badge.textContent = data.current.direction;
@@ -1995,6 +2010,86 @@ function suggestedCost() {
   return Math.round(capital * Number(trendCurrent.leverage) * 100) / 100;
 }
 
+function signedUsdt(value) {
+  return (value >= 0 ? "+" : "") + money(value) + " USDT";
+}
+
+function effectCell(value, emptyText) {
+  const cell = document.createElement("td");
+  if (value == null) { cell.textContent = emptyText; cell.className = "muted"; return cell; }
+  cell.textContent = signedUsdt(value);
+  if (value !== 0) cell.className = value > 0 ? "trend-long" : "trend-short";
+  return cell;
+}
+
+const ADHERENCE_FLAGS = {
+  against_rule: "✖ En contra de la regla",
+  late: "tarde",
+  early_exit: "cerré antes",
+  liquidated: "liquidada",
+  size: "otro tamaño"
+};
+
+function renderAdherence(history) {
+  const summaryNode = document.getElementById("adherence-summary");
+  if (!summaryNode) return;
+  const data = Journal.adherenceSummary(history, trendEventsBySymbol);
+  const effects = document.getElementById("adherence-effects");
+  if (!data.tracked) {
+    summaryNode.textContent = "Todavía no hay operaciones cerradas con datos de la regla." +
+      (data.untracked ? " Las " + data.untracked + " anteriores se apuntaron antes de esta función y no se comparan." : "") +
+      " A partir de ahora, cada operación que apuntes guarda lo que decía la regla ese día.";
+    effects.replaceChildren();
+  } else {
+    summaryNode.textContent = "Seguiste la regla en " + data.followed + " de " + data.tracked + " operaciones" +
+      (data.late ? " · entraste tarde en " + data.late : "") +
+      (data.earlyExits ? " · cerraste antes de la señal en " + data.earlyExits : "") +
+      (data.against ? " · fuiste en contra de la regla en " + data.against : "") + ".";
+    const lines = [
+      ["Entrada (precio y días de retraso)", data.entryEffect],
+      ["Salida (cerrar antes o después que la regla)", data.exitEffect],
+      ["Comisiones frente al modelo del backtest", data.costEffect]
+    ];
+    if (data.against) lines.push(["Operaciones en contra de la regla (resultado completo)", data.againstResult]);
+    effects.replaceChildren(...lines.map(([label, value]) => {
+      const item = document.createElement("li");
+      const strong = document.createElement("strong");
+      strong.textContent = label + ": ";
+      const amount = document.createElement("span");
+      amount.textContent = signedUsdt(value);
+      if (value !== 0) amount.className = value > 0 ? "trend-long" : "trend-short";
+      item.append(strong, amount);
+      return item;
+    }));
+    if (data.pending) {
+      const item = document.createElement("li");
+      item.textContent = data.pending + " salida(s) pendiente(s): la regla aún no ha salido, así que todavía no se puede comparar.";
+      effects.append(item);
+    }
+  }
+  const rows = data.rows.filter(row => row.comparison.status !== "no_rule").slice().reverse().slice(0, 10);
+  document.getElementById("adherence-rows").replaceChildren(...rows.map(({ trade, comparison }) => {
+    const row = document.createElement("tr");
+    const date = document.createElement("td");
+    date.textContent = new Date(trade.closedAt).toLocaleDateString("es-ES");
+    const market = document.createElement("td");
+    market.textContent = trade.symbol.replace("USDT", "");
+    const verdict = document.createElement("td");
+    const flags = comparison.flags.map(flag => flag === "late" && comparison.lateDays
+      ? "tarde (" + comparison.lateDays + " d)" : ADHERENCE_FLAGS[flag] || flag);
+    verdict.textContent = flags.length ? flags.join(" · ") : "✔ Sí";
+    if (comparison.status === "against_rule") {
+      const empty = () => { const cell = document.createElement("td"); cell.textContent = "—"; cell.className = "muted"; return cell; };
+      row.append(date, market, verdict, empty(), empty(), empty());
+      return row;
+    }
+    row.append(date, market, verdict, effectCell(comparison.entryEffect, "N/D"),
+      effectCell(comparison.exitEffect, comparison.pending ? "pendiente" : "N/D"), effectCell(comparison.costEffect, "N/D"));
+    return row;
+  }));
+  renderLearnList(document.getElementById("adherence-learn"), Journal.explainAdherence());
+}
+
 function renderJournal() {
   if (!Journal) return;
   renderAction();
@@ -2021,6 +2116,7 @@ function renderJournal() {
     ? "Total: " + (summary.totalNet >= 0 ? "+" : "") + money(summary.totalNet) + " USDT en " + summary.trades +
       " operaciones (" + summary.winners + " ganadoras, " + summary.losers + " perdedoras)"
     : "Todavía no has cerrado ninguna operación.";
+  renderAdherence(history);
   const reasons = { take_profit: "Take Profit", rule_changed: "Regla cambió", manual: "Manual", liquidation: "Liquidación" };
   document.getElementById("journal-rows").replaceChildren(...history.slice().reverse().slice(0, 20).map(trade => {
     const row = document.createElement("tr");
@@ -2045,6 +2141,7 @@ function journalOpen() {
     cost: Number(document.getElementById("journal-cost").value),
     openedAt: new Date().toISOString()
   };
+  trade.rule = Journal.ruleSnapshot(trendReady() && trendCurrentSymbol === trade.symbol ? trendCurrent : null, suggestedCost());
   try { Journal.validateOpen(trade); } catch (error) { showJournalError(error.message); return; }
   const state = journalLoad();
   state.open[trade.symbol] = trade;

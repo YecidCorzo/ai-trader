@@ -211,3 +211,70 @@ test("live price already past the exit: wait, never enter", () => {
   const learn = J.explainToday({ coin: "BTC", direction: "LONG", price: 89500, exit: 90000, action });
   assert.match(learn[0].text, /ya ha cruzado la salida/);
 });
+
+// ---- plan adherence (#178) ----
+const current = { direction: "LONG", since_execute_on: "2026-12-02", entry_price: "100" };
+const events = [
+  { execute_on: "2026-11-01", direction: "SHORT", execution_open: "120" },
+  { execute_on: "2026-12-02", direction: "LONG", execution_open: "100" },
+  { execute_on: "2026-12-20", direction: "SHORT", execution_open: "130" }
+];
+
+test("rule snapshot keeps what the rule said at open", () => {
+  assert.deepEqual(J.ruleSnapshot(current, 1000),
+    { direction: "LONG", since: "2026-12-02", entryPrice: 100, suggestedCost: 1000 });
+  assert.equal(J.ruleSnapshot(null, 1000), null);
+  assert.equal(J.ruleSnapshot({ ...current, since_execute_on: "antes del…" }, 0).since, null);
+});
+
+test("rule exit is the first direction change after the rule's entry", () => {
+  const rule = J.ruleSnapshot(current, 1000);
+  assert.deepEqual(J.ruleExit(rule, events), { day: "2026-12-20", price: 130 });
+  assert.equal(J.ruleExit(rule, events.slice(0, 2)), null);
+});
+
+test("late entry and early exit are split into entry, exit and cost effects", () => {
+  const trade = { symbol: "BTCUSDT", direction: "LONG", entryPrice: 110, cost: 1100, openedAt: "2026-12-05T10:00:00Z",
+    exitPrice: 120, closedAt: "2026-12-10T10:00:00Z", reason: "take_profit",
+    rule: J.ruleSnapshot(current, 1000), result: { fees: 1.37, funding: -0.5, net: 97.13 } };
+  const c = J.ruleComparison(trade, events);
+  assert.equal(c.status, "closed");
+  assert.deepEqual(c.flags, ["late", "early_exit"]);   // 1.1x the rule size is still within ±10%
+  assert.equal(c.lateDays, 3);
+  assert.equal(c.entryEffect, -100);          // 10 units bought 10 higher than the rule
+  assert.equal(c.exitEffect, -100);           // closed at 120, the rule exited at 130
+  assert.equal(c.costEffect, Math.round((1100 * 0.0015 + 10 * 120 * 0.0015 - 1.37) * 100) / 100);
+  assert.equal(c.pending, false);
+});
+
+test("short effects have the right sign and pending exits are reported", () => {
+  const rule = J.ruleSnapshot({ direction: "SHORT", since_execute_on: "2026-12-02", entry_price: "100" }, 1000);
+  const trade = { symbol: "ETHUSDT", direction: "SHORT", entryPrice: 95, cost: 950, openedAt: "2026-12-02T08:00:00Z",
+    exitPrice: 90, closedAt: "2026-12-04T08:00:00Z", reason: "manual", rule, result: { fees: 1, funding: 0, net: 49 } };
+  const c = J.ruleComparison(trade, [{ execute_on: "2026-12-02", direction: "SHORT", execution_open: "100" }]);
+  assert.equal(c.entryEffect, -50);           // sold 5 lower than the rule, 10 units
+  assert.equal(c.exitEffect, null);
+  assert.equal(c.pending, true);
+  assert.ok(!c.flags.includes("late"));
+});
+
+test("adherence summary counts deviations and skips old trades without rule data", () => {
+  const rule = J.ruleSnapshot(current, 1000);
+  const history = [
+    { symbol: "BTCUSDT", direction: "LONG", entryPrice: 100, cost: 1000, openedAt: "2026-12-02T01:00:00Z",
+      exitPrice: 130, closedAt: "2026-12-20T02:00:00Z", reason: "rule_changed", rule, result: { fees: 1.38, funding: 0, net: 298.62 } },
+    { symbol: "BTCUSDT", direction: "SHORT", entryPrice: 100, cost: 1000, openedAt: "2026-12-03T01:00:00Z",
+      exitPrice: 90, closedAt: "2026-12-04T02:00:00Z", reason: "manual", rule, result: { fees: 1, funding: 0, net: 99 } },
+    { symbol: "BTCUSDT", direction: "LONG", entryPrice: 1, cost: 1, openedAt: "x", exitPrice: 1, closedAt: "y",
+      reason: "manual", result: { fees: 0, funding: 0, net: 0 } }
+  ];
+  const s = J.adherenceSummary(history, { BTCUSDT: events });
+  assert.equal(s.tracked, 2);
+  assert.equal(s.untracked, 1);
+  assert.equal(s.followed, 1);
+  assert.equal(s.against, 1);
+  assert.equal(s.againstResult, 99);
+  assert.equal(s.exitEffect, 0);
+  assert.ok(J.explainAdherence().length >= 4);
+  assert.match(J.toCsv(history), /rule_direction/);
+});
