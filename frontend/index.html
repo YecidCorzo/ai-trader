@@ -1271,6 +1271,7 @@ function resetTrendView() {
     .forEach(id => { document.getElementById(id).textContent = "…"; });
   ["trend-cost-detail", "trend-exit-detail", "trend-risk-detail", "trend-meaning", "trend-entry-flag", "trend-tp-detail"]
     .forEach(id => { document.getElementById(id).textContent = ""; });
+  document.getElementById("trend-entry-flag").className = "entry-flag";
   document.getElementById("trend-events").replaceChildren();
   applySymbolMode();
   renderAction();
@@ -1814,6 +1815,7 @@ async function loadTrend() {
       .forEach(id => { document.getElementById(id).textContent = "…"; });
     ["trend-cost-detail", "trend-exit-detail", "trend-risk-detail", "trend-meaning", "trend-entry-flag", "trend-tp-detail"]
       .forEach(id => { document.getElementById(id).textContent = ""; });
+    document.getElementById("trend-entry-flag").className = "entry-flag";
     renderAction();
     document.getElementById("trend-direction").textContent = "N/D";
     body.replaceChildren();

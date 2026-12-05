@@ -117,7 +117,7 @@
       return { kind: "hold", title: "MANTÉN tu " + rule + " de " + coin + ". No hagas nada.", detail: exitText.trim() };
     }
     if (input.exitAlreadyCrossed) {
-      return { kind: "wait", reason: "exit_crossed", title: "ESPERA",
+      return { kind: "wait", reason: "close_crossed", title: "ESPERA",
         detail: "El último cierre ya está al otro lado del nivel de salida: la regla puede cambiar mañana. Mira después de la 01:00." };
     }
     if (input.liveCrossed) {
@@ -215,7 +215,11 @@
         "Tu operación va en contra de lo que dice ahora la regla (" + rule + "). Cuando la tendencia cambia, la regla " +
         "sale de la operación antigua para no seguir perdiendo."]
     }[action.kind];
-    if (action.kind === "wait" && action.reason === "exit_crossed") {
+    if (action.kind === "wait" && action.reason === "close_crossed") {
+      items.push({ title: "¿Por qué hoy dice ESPERA?",
+        text: "El último cierre diario ya quedó al otro lado de la salida, así que la regla está a punto de cambiar. " +
+          "Mañana después de la 01:00 verás la nueva dirección; entrar ahora sería ir en contra de ese cambio." });
+    } else if (action.kind === "wait" && action.reason === "exit_crossed") {
       items.push({ title: "¿Por qué hoy dice ESPERA?",
         text: "El precio ya ha cruzado la salida de la regla. Si el día cierra así, a la 01:00 la regla sale o cambia de " +
           "dirección. Entrar ahora sería apostar justo cuando la tendencia puede estar terminando." });
