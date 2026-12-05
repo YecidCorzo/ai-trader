@@ -13,6 +13,12 @@ import threading
 
 from services.strategy_journal import DEGRADATION_RULES
 
+# Pre-registered minimum forward PAPER periods: v1 (#147) and the planned learned layer (#172).
+FORWARD_MILESTONES = [
+    {"days": 90, "label": "Evaluación de la regla v1 (mínimo pre-registrado)"},
+    {"days": 180, "label": "Primera evaluación de la parte que aprende (#172)"},
+]
+
 LEVELS = {
     "EARLY": {
         "light": "grey", "label": "Aún pocos datos",
@@ -75,6 +81,7 @@ def health_from_report(report: dict) -> dict:
         "forward_start": report.get("forward_start"),
         "record_status": report.get("status"),
         "learn": LEARN,
+        "milestones": FORWARD_MILESTONES,
         "note": "Solo una recomendación para leer. No abre ni cierra operaciones y no cambia la regla.",
     }
     forward, degradation = report.get("forward"), report.get("degradation")

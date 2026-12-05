@@ -55,6 +55,11 @@ class HealthFromReportTests(unittest.TestCase):
         self.assertEqual(Decimal(health["forward"]["reduce_drawdown"]), Decimal("0.30"))
         self.assertEqual(Decimal(health["forward"]["halt_drawdown"]), Decimal("0.450"))
 
+    def test_milestones_are_the_pre_registered_periods(self):
+        health = health_from_report(report(days=12))
+        self.assertEqual([m["days"] for m in health["milestones"]], [90, 180])
+        self.assertEqual(health_from_report({"status": "COMPLETED"})["milestones"], health["milestones"])
+
     def test_report_without_forward_days(self):
         health = health_from_report({"config_id": "x", "status": "COMPLETED", "signals": {}})
         self.assertEqual(health["level"], "EARLY")
@@ -106,11 +111,13 @@ class StrategyHealthRouteTests(unittest.TestCase):
 class StrategyHealthFrontendTests(unittest.TestCase):
     def test_panel_and_loader_are_wired(self):
         markup = (Path(__file__).resolve().parents[1] / "frontend" / "index.html").read_text(encoding="utf-8")
-        for element_id in ("health-section", "health-banner", "health-facts", "health-learn-items"):
+        for element_id in ("health-section", "health-banner", "health-facts", "health-learn-items",
+                           "health-progress", "health-milestones"):
             self.assertIn(f'id="{element_id}"', markup)
         self.assertEqual(len(re.findall(r"async\s+function\s+loadHealth\s*\(", markup)), 1)
         self.assertIn('fetch("/api/strategy-health")', markup)
         self.assertIn("loadHealth();", markup)
+        self.assertIn("renderMilestones(data);", markup)
 
 
 if __name__ == "__main__":

@@ -180,6 +180,11 @@
     .health-detail { margin-top: 6px; font-size: 16px; color: #c9d3e6; }
     .streaks-body h3 { margin: 14px 0 6px; }
     .streaks-message { margin: 10px 0 4px; line-height: 1.5; color: #c9d3e6; }
+    .progress-box { margin: 8px 0 12px; }
+    .progress-row { margin: 8px 0; }
+    .progress-label { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: #c9d3e6; }
+    .progress-track { height: 10px; border-radius: 6px; background: #0d1526; border: 1px solid #293953; overflow: hidden; margin-top: 4px; }
+    .progress-fill { height: 100%; background: #3b82f6; }
     .simple-more { margin: 12px 0; }
     .simple-more > summary { cursor: pointer; list-style: none; padding: 12px 16px; border: 1px solid #33476b;
       border-radius: 10px; font-size: 16px; font-weight: 700; color: #c9d3e6; background: #0d1526; }
@@ -463,6 +468,11 @@
         <div class="simple-fact"><div class="muted">Resultado PAPER</div><div class="value" id="health-return">…</div><p id="health-return-note"></p></div>
         <div class="simple-fact"><div class="muted">Caída máxima ahora</div><div class="value" id="health-dd">…</div><p id="health-dd-note"></p></div>
         <div class="simple-fact"><div class="muted">Prueba estadística</div><div class="value" id="health-z">…</div><p id="health-z-note"></p></div>
+      </div>
+      <div class="progress-box" id="health-progress" hidden>
+        <h3>¿Cuándo sabremos si funciona?</h3>
+        <div id="health-milestones"></div>
+        <p class="muted" id="health-progress-note"></p>
       </div>
       <details class="simple-more learn-box" id="health-learn">
         <summary>📘 Aprende: cómo leer este semáforo</summary>
@@ -1109,6 +1119,7 @@ function renderHealth(data) {
   if (data.data_through_close_of) detail.push("Datos hasta el cierre del " + data.data_through_close_of + ".");
   document.getElementById("health-detail").textContent = detail.join(" ");
   renderLearnList(document.getElementById("health-learn-items"), data.learn || []);
+  renderMilestones(data);
   const facts = document.getElementById("health-facts");
   const forward = data.forward;
   facts.hidden = !forward;
@@ -1129,6 +1140,39 @@ function renderHealth(data) {
     : "Por encima de −1 es normal; por debajo de −1 atención, −2 reducir, −3 parar.";
 }
 
+function renderMilestones(data) {
+  const box = document.getElementById("health-progress");
+  const forward = data.forward;
+  const days = forward ? Number(forward.days) : 0;
+  box.hidden = !Array.isArray(data.milestones);
+  if (box.hidden) return;
+  document.getElementById("health-milestones").replaceChildren(...data.milestones.map(milestone => {
+    const row = document.createElement("div");
+    row.className = "progress-row";
+    const label = document.createElement("div");
+    label.className = "progress-label";
+    const name = document.createElement("span");
+    name.textContent = milestone.label;
+    const count = document.createElement("strong");
+    count.textContent = Math.min(days, milestone.days) + " / " + milestone.days + " días";
+    label.append(name, count);
+    const track = document.createElement("div");
+    track.className = "progress-track";
+    const fill = document.createElement("div");
+    fill.className = "progress-fill";
+    fill.style.width = Math.min(100, days / milestone.days * 100).toFixed(1) + "%";
+    track.append(fill);
+    row.append(label, track);
+    return row;
+  }));
+  const trades = forward ? Number(forward.trades) || 0 : 0;
+  document.getElementById("health-progress-note").textContent =
+    "Llevamos " + days + " días y " + trades + " operaciones cerradas o abiertas en PAPER. Esta regla cambia de " +
+    "dirección pocas veces (unas 34 veces al año entre BTC y ETH en el examen final), así que en 90 días habrá pocas operaciones. " +
+    "Un buen resultado no demuestra una buena decisión, ni uno malo una mala: hasta cumplir el plazo, lo importante " +
+    "es seguir la regla y mirar el semáforo, no el saldo de cada semana.";
+}
+
 async function loadHealth() {
   try {
     const response = await fetch("/api/strategy-health");
@@ -1142,6 +1186,7 @@ async function loadHealth() {
     document.getElementById("health-detail").textContent = String(error.message || error) +
       " Se volverá a intentar automáticamente.";
     document.getElementById("health-facts").hidden = true;
+    document.getElementById("health-progress").hidden = true;
   }
 }
 
