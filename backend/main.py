@@ -28,6 +28,9 @@ from services.market_volatility import volatility_history, volatility_profile
 from services.trend_signal_history import fetch_perp_daily_candles, signal_history
 from services.market_context import fetch_funding_rate, market_context
 from services.binance_vision_data import VisionDataError
+from services.trend_long_short import TrendSimulationError
+from services.trend_forward_record import build_report as build_forward_report
+from services.strategy_health import DailyCache, health_from_report
 try:
     from backend.api.paper_routes import router as paper_router
 except ImportError:
@@ -338,6 +341,27 @@ def get_trend_signals(symbol: str = Query("BTCUSDT")):
     except ValueError:
         history["context"] = None  # context is optional; the signal stands alone
     return history
+
+
+_forward_report_cache = DailyCache(build_forward_report,
+                                   keep=lambda report: report.get("status") == "COMPLETED")
+
+
+@app.get("/api/strategy-health")
+def get_strategy_health():
+    """Degradation monitor of the trend v1 forward PAPER record, explained for beginners (display only).
+
+    The first call of each UTC day rebuilds the record from verified public
+    archives and can take a minute or two; later calls that day are cached.
+    """
+    try:
+        report = _forward_report_cache.get()
+    except (VisionDataError, TrendSimulationError) as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
+    if report.get("status") != "COMPLETED":
+        raise HTTPException(status_code=503,
+                            detail="El registro PAPER de hoy está bloqueado (datos incompletos o sin conciliar)")
+    return health_from_report(report)
 
 
 @app.get("/api/market-comparison")
