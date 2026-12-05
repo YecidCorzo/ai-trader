@@ -31,6 +31,7 @@ from services.binance_vision_data import VisionDataError
 from services.trend_long_short import TrendSimulationError
 from services.trend_forward_record import build_report as build_forward_report
 from services.strategy_health import DailyCache, health_from_report
+from services.losing_streaks import streak_summary
 try:
     from backend.api.paper_routes import router as paper_router
 except ImportError:
@@ -340,6 +341,7 @@ def get_trend_signals(symbol: str = Query("BTCUSDT")):
         )
     except ValueError:
         history["context"] = None  # context is optional; the signal stands alone
+    history["streaks"] = streak_summary(history["events"])
     return history
 
 

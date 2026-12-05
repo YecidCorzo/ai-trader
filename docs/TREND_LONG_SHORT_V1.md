@@ -178,6 +178,17 @@ The first call of each UTC day rebuilds the record from verified archives
 and returns 503. The panel opens or closes nothing and changes no rule,
 parameter or threshold.
 
+### "Rachas y tamaño" box (display only)
+
+`/api/trend-signals` also returns `streaks` (issue #177, `backend/services/losing_streaks.py`):
+closed trades rebuilt from the dashboard's direction changes (next daily open,
+v1 exposure at entry, v1 fee and slippage, **no funding**, so approximate), the
+longest losing streak and what it cost with v1 sizing, and the exact probability
+of runs of 5, 10 or 15 losses in 100 trades at the development-run win rate
+(24%, PR #150). The dashboard shows what such a streak does to the demo capital
+at 1%, 3% and 5% risk per trade. It changes nothing in v1 sizing (20% volatility
+target, capped at 1.0x).
+
 ## Dashboard panel (entries and exits) and the hold-out
 
 `GET /api/trend-signals` and the dashboard panel show the v1 direction changes
