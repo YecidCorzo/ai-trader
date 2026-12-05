@@ -265,6 +265,66 @@
     return items;
   }
 
+  // Volatility chart data: the 30-day line coloured by level, and each day's move as a bar.
+  const VOL_LEVELS = [[40, "#22c55e", "baja"], [80, "#f59e0b", "media"], [Infinity, "#ef4444", "alta"]];
+  function volLevel(value) {
+    const level = VOL_LEVELS.find(([limit]) => Number(value) < limit) || VOL_LEVELS[2];
+    return { color: level[1], name: level[2] };
+  }
+  function volatilityChartData(history) {
+    const points = (Array.isArray(history) ? history : []).filter(point =>
+      Number.isFinite(Number(point.time)) && point.vol_30d != null && Number.isFinite(Number(point.vol_30d)));
+    return {
+      vol: points.map(point => ({ time: Number(point.time), value: Number(point.vol_30d),
+        color: volLevel(point.vol_30d).color })),
+      moves: points.filter(point => point.move != null && Number.isFinite(Number(point.move))).map(point => ({
+        time: Number(point.time), value: Number(point.move),
+        color: Number(point.move) >= 0 ? "rgba(34, 197, 94, 0.7)" : "rgba(239, 68, 68, 0.7)" }))
+    };
+  }
+  // Share of capital the trend rule would use at a given volatility (20% target, capped at 1x).
+  function ruleExposure(volPercent) {
+    const vol = Number(volPercent);
+    if (!Number.isFinite(vol) || vol <= 0) return null;
+    return Math.min(1, 20 / vol);
+  }
+
+  // Beginner explanation of a volatility number, with the coin's own figure.
+  function explainVolatility(volPercent, coin) {
+    const vol = Number(volPercent);
+    if (!Number.isFinite(vol) || vol <= 0) return [];
+    const name = coin || "la moneda";
+    const day = vol / Math.sqrt(365);
+    const month = vol / Math.sqrt(12);
+    const fmt = value => value.toFixed(1).replace(".", ",");
+    const level = volLevel(vol);
+    const exposure = ruleExposure(vol);
+    return [
+      { title: "¿Qué es la volatilidad?",
+        text: "Es cuánto sube y baja el precio, en cualquier dirección. No dice si va a subir o a bajar: solo lo " +
+          "«nervioso» que está el mercado. Se mide con los movimientos de los últimos 30 días y se expresa como un % " +
+          "al año para poder comparar monedas." },
+      { title: "¿Qué significa " + fmt(vol) + "% para " + name + "?",
+        text: "Un día normal, " + name + " se mueve más o menos un " + fmt(day) + "% arriba o abajo; en un mes normal, un " +
+          fmt(month) + "%. Con 100 USDT eso es ±" + fmt(day) + " USDT en un día normal y ±" + fmt(month) +
+          " USDT en un mes. Hay días mucho peores que el normal: mira las barras grandes del gráfico." },
+      { title: "Baja, media o alta",
+        text: "Baja (menos del 40%): el precio se mueve poco; las operaciones van despacio. Media (40–80%): lo normal en " +
+          "cripto. Alta (80% o más): movimientos grandes y rápidos en los dos sentidos; puedes ganar o perder mucho en " +
+          "pocos días. Hoy " + name + " está en " + level.name.toUpperCase() + "." },
+      { title: "¿Alta volatilidad es buena o mala?",
+        text: "Ni una cosa ni otra: significa más riesgo, no más ganancia. Con volatilidad alta, la misma cantidad de " +
+          "dinero puede ganar o perder más en menos tiempo. Por eso los traders profesionales ponen MENOS dinero cuando " +
+          "la volatilidad sube." +
+          (exposure != null ? " Tu regla hace justo eso: con " + fmt(vol) + "% usaría más o menos un " +
+            Math.round(exposure * 100) + "% de tu dinero." : "") },
+      { title: "¿Por qué una línea y no velas?",
+        text: "Las velas sirven para el PRECIO: cada una muestra cómo abrió, el máximo, el mínimo y el cierre de un día. " +
+          "La volatilidad es un solo número por día, así que se dibuja como una línea. Las velas de " + name +
+          " las tienes en la gráfica de «Ver más», y las barras de debajo de la línea enseñan lo que se movió cada día." }
+    ];
+  }
+
   function emptyState() {
     return { version: 1, open: {}, history: [] };
   }
@@ -294,6 +354,6 @@
     return [header.join(",")].concat(rows).join("\n") + "\n";
   }
 
-  return { DEFAULT_FEE_RATE, STORAGE_KEY, LATE_ENTRY_DISTANCE, WAIT_ENTRY_DISTANCE, WAIT_RSI_LOW, WAIT_RSI_HIGH, validateOpen, computeResult, summarize, nextAction, directAction, explainToday,
+  return { DEFAULT_FEE_RATE, STORAGE_KEY, LATE_ENTRY_DISTANCE, WAIT_ENTRY_DISTANCE, WAIT_RSI_LOW, WAIT_RSI_HIGH, validateOpen, computeResult, summarize, nextAction, directAction, explainToday, volLevel, volatilityChartData, ruleExposure, explainVolatility,
     emptyState, parseState, toCsv };
 });

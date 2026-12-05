@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from backend.main import app
 from services.market_services import MarketDataError
-from backend.services.market_volatility import volatility_profile
+from backend.services.market_volatility import volatility_history, volatility_profile
 
 DAY_MS = 86_400_000
 
@@ -17,6 +17,26 @@ def daily_candles(closes):
 
 def binance_rows(closes):
     return [[i * DAY_MS, str(c), str(c * 1.02), str(c * 0.98), str(c), "1"] for i, c in enumerate(closes)]
+
+
+class VolatilityHistoryTests(unittest.TestCase):
+    def test_last_point_matches_profile_and_moves(self):
+        closes = [100 * (1 + 0.03 * math.sin(i)) for i in range(400)]
+        candles = daily_candles(closes)
+        history = volatility_history(candles)
+        self.assertEqual(len(history), 365)
+        self.assertEqual(history[-1]["time"], 399)
+        self.assertEqual(history[0]["time"], 35)
+        self.assertEqual(history[-1]["vol_30d"], volatility_profile(candles)["realized_vol_30d_annual_percent"])
+        self.assertAlmostEqual(history[-1]["move"], round((closes[399] / closes[398] - 1) * 100, 2))
+        # Each point only uses closes up to its own day (no look-ahead).
+        self.assertEqual(history[10]["vol_30d"], volatility_profile(candles[:46])["realized_vol_30d_annual_percent"])
+
+    def test_short_history_starts_after_the_window(self):
+        closes = [100.0 + i for i in range(40)]
+        history = volatility_history(daily_candles(closes))
+        self.assertEqual([point["time"] for point in history], list(range(30, 40)))
+        self.assertTrue(all(point["vol_30d"] is not None for point in history))
 
 
 class VolatilityProfileTests(unittest.TestCase):
@@ -82,6 +102,8 @@ class MarketSelectorApiTests(unittest.TestCase):
         self.assertEqual(data["symbol"], "ETH/USDT")
         self.assertIn("realized_vol_30d_annual_percent", data)
         self.assertIn("no implica más ganancia", data["interpretation"])
+        self.assertTrue(data["history"])
+        self.assertEqual(data["history"][-1]["vol_30d"], data["realized_vol_30d_annual_percent"])
 
     def test_comparison_reports_each_market_and_survives_one_failure(self):
         closes = [100 * (1 + 0.03 * math.sin(i)) for i in range(401)]
@@ -97,6 +119,7 @@ class MarketSelectorApiTests(unittest.TestCase):
         self.assertEqual(set(markets), {"SOLUSDT", "BTCUSDT", "ETHUSDT"})
         self.assertEqual(markets["BTCUSDT"]["status"], "unavailable")
         self.assertEqual(markets["ETHUSDT"]["status"], "ok")
+        self.assertTrue(markets["ETHUSDT"]["history"])
         self.assertIn("No indica qué mercado será más rentable", response.json()["note"])
 
 

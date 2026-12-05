@@ -51,6 +51,26 @@ def _max_drawdown(closes):
     return worst * 100
 
 
+def volatility_history(candles: list, window: int = 30, days: int = 365) -> list:
+    """Rolling annualized volatility and daily move, one point per closed day.
+
+    For each of the last ``days`` closes: the sample standard deviation of the
+    previous ``window`` daily log returns times sqrt(365) (the same formula the
+    trend rule uses to size, here on the dashboard's spot candles), and that day's close-to-close move in percent.
+    Descriptive only: it describes the past and does not predict anything.
+    """
+    closes = _closes(candles)
+    points = []
+    for index in range(max(window, len(closes) - days), len(closes)):
+        vol = _annualized_vol(closes[: index + 1], window)
+        points.append({
+            "time": int(candles[index]["time"]),
+            "vol_30d": _round(vol),
+            "move": _round((closes[index] / closes[index - 1] - 1) * 100),
+        })
+    return points
+
+
 def _round(value, digits=2):
     return None if value is None else round(value, digits)
 

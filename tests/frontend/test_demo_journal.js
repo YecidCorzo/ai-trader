@@ -167,3 +167,32 @@ test("beginner explanations use today's numbers", () => {
   assert.ok(!noRsi.some(item => /RSI/.test(item.title)));
   assert.match(noRsi.map(i => i.text).join(" "), /tendría que BAJAR ETH/);
 });
+
+test("volatility chart data and rule exposure", () => {
+  assert.equal(J.volLevel(39.9).name, "baja");
+  assert.equal(J.volLevel(40).name, "media");
+  assert.equal(J.volLevel(80).name, "alta");
+  const data = J.volatilityChartData([
+    { time: 1, vol_30d: 35, move: -2.5 }, { time: 2, vol_30d: null, move: 1 }, { time: 3, vol_30d: 90, move: 3 }]);
+  assert.deepEqual(data.vol.map(p => [p.time, p.value, p.color]), [[1, 35, "#22c55e"], [3, 90, "#ef4444"]]);
+  assert.deepEqual(data.moves.map(p => p.value), [-2.5, 3]);
+  assert.match(data.moves[0].color, /239, 68, 68/);
+  assert.deepEqual(J.volatilityChartData(null), { vol: [], moves: [] });
+  assert.equal(J.ruleExposure(57), 20 / 57);
+  assert.equal(J.ruleExposure(10), 1);
+  assert.equal(J.ruleExposure(0), null);
+  assert.equal(J.ruleExposure(null), null);
+});
+
+test("volatility explained for a beginner", () => {
+  const items = J.explainVolatility(76.5, "BTC");
+  const text = items.map(item => item.title + " " + item.text).join("\n");
+  assert.match(text, /¿Qué significa 76,5% para BTC\?/);
+  assert.match(text, /un 4,0% arriba o abajo/);       // 76.5 / sqrt(365)
+  assert.match(text, /en un mes normal, un 22,1%/);   // 76.5 / sqrt(12)
+  assert.match(text, /Hoy BTC está en MEDIA/);
+  assert.match(text, /más riesgo, no más ganancia/);
+  assert.match(text, /usaría más o menos un 26%/);
+  assert.match(text, /una línea y no velas/);
+  assert.deepEqual(J.explainVolatility(null, "BTC"), []);
+});
