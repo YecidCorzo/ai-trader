@@ -1,0 +1,48 @@
+name: diag SOL archive gap (timestamps only)
+on:
+  push:
+    branches: ["diag/sol-vision-gap-*"]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List daily open times around 2022-02-26 (no prices printed)
+        run: |
+          set -u
+          python3 - <<'PY'
+          import io, zipfile, urllib.request, datetime as dt, collections
+          base = "https://data.binance.vision/data/futures/um"
+          def get(url):
+              try:
+                  return urllib.request.urlopen(url, timeout=30).read()
+              except Exception as e:
+                  print("ERR", url, type(e).__name__, getattr(e, "code", "")); return None
+          def times(data):
+              z = zipfile.ZipFile(io.BytesIO(data)); text = z.read(z.namelist()[0]).decode()
+              out = []
+              for line in text.splitlines():
+                  first = line.split(",")[0]
+                  if first.isdigit(): out.append(int(first))
+              return out
+          for month in ("2022-01", "2022-02", "2022-03"):
+              d = get(f"{base}/monthly/klines/SOLUSDT/1d/SOLUSDT-1d-{month}.zip")
+              if d is None: continue
+              t = times(d)
+              days = [dt.datetime.utcfromtimestamp(x/1000) for x in t]
+              c = collections.Counter(x.date() for x in days)
+              print(month, "rows", len(t), "dups", [str(k) for k, v in c.items() if v > 1],
+                    "non-midnight", [str(x) for x in days if (x.hour, x.minute, x.second) != (0, 0, 0)])
+              start = dt.date.fromisoformat(month + "-01")
+              have = set(c)
+              missing = [str(start + dt.timedelta(i)) for i in range(31) if (start + dt.timedelta(i)).month == start.month and (start + dt.timedelta(i)) not in have]
+              print(month, "missing", missing)
+          for day in ("2022-02-25", "2022-02-26", "2022-02-27"):
+              d = get(f"{base}/daily/klines/SOLUSDT/1d/SOLUSDT-1d-{day}.zip")
+              if d is not None:
+                  print("daily", day, [str(dt.datetime.utcfromtimestamp(x/1000)) for x in times(d)])
+          for sym in ("BTCUSDT", "ETHUSDT"):
+              d = get(f"{base}/monthly/klines/{sym}/1d/{sym}-1d-2022-02.zip")
+              if d is not None: print(sym, "2022-02 rows", len(times(d)))
+          PY
