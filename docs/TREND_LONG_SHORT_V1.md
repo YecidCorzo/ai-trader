@@ -221,4 +221,4 @@ pre-registers a single exam of the unchanged v1 rule on SOLUSDT (one sleeve,
 listing + 200 days to 2026-11-27, same gates). It runs only via
 `trend-ls-v1-sol-exam.yml`, dispatched from main with
 `EVALUATE_SOL_EXAM_ONCE`, and refuses to run again after a completed exam.
-Until a GO, the dashboard keeps showing "sin señal" for SOL.
+Result (run 47545438536): **NO_GO**, 4/7 gates (`docs/research/trend-long-short-v1-sol-transfer-result.md`). SOL keeps showing "sin señal".
