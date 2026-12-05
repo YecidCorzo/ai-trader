@@ -1,0 +1,68 @@
+name: Trend long/short v1 - SOLUSDT transfer exam (single evaluation)
+
+# Pre-registration: docs/research/trend-long-short-v1-sol-transfer-preregistration.md
+# Manual dispatch from main only, evaluated once, with explicit confirmation.
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type EVALUATE_SOL_EXAM_ONCE to run the single SOL exam"
+        required: true
+
+permissions:
+  contents: read
+  actions: read  # to check for an earlier completed exam
+
+concurrency:
+  group: trend-ls-v1-sol-exam
+  cancel-in-progress: false
+
+jobs:
+  sol-exam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse invalid or repeated dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIRMATION: ${{ github.event.inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "The SOL exam may only be evaluated from main." >&2; exit 1
+          fi
+          if [ "$CONFIRMATION" != "EVALUATE_SOL_EXAM_ONCE" ]; then
+            echo "Confirmation text does not match." >&2; exit 1
+          fi
+          if [ "$GITHUB_RUN_ATTEMPT" != "1" ]; then
+            echo "Re-running the exam is not allowed." >&2; exit 1
+          fi
+          # A successful run means a completed exam (BLOCKED runs exit 1 and may be retried
+          # only after the data problem is fixed, as the pre-registration says).
+          previous=$(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/trend-ls-v1-sol-exam.yml/runs?status=success&per_page=100" \
+            --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)] | length")
+          if [ "$previous" != "0" ]; then
+            echo "The SOL exam already completed; it is evaluated once." >&2; exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Run the single SOL exam
+        env:
+          PYTHONPATH: backend
+          AI_TRADER_SOL_EXAM_CONFIRMED: "YES"
+        run: |
+          python scripts/run_trend_ls_v1_sol_exam.py --confirm-single-evaluation \
+            --output artifacts/trend_ls_v1_sol_exam.json
+      - name: Publish full report (GO, NO_GO or BLOCKED)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trend-ls-v1-sol-exam-${{ github.run_number }}
+          path: artifacts/trend_ls_v1_sol_exam.json
+          if-no-files-found: warn
+          retention-days: 90
