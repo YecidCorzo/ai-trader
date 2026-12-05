@@ -106,3 +106,37 @@ test("late entry by distance alone, and normal entry when close enough", () => {
   assert.match(sw.title, /8\.?992,36 USDT/);
   assert.equal(J.directAction({ ...base, exitDistance: 0.3, openTrade: { direction: "SHORT" } }).kind, "hold");
 });
+
+test("too late: only wait, no half-size option", () => {
+  const base = { ruleDirection: "SHORT", coin: "BTC", cost: 1000, exitLevel: 71025.89 };
+  // Exit 56% away and RSI 12.5, as on 5-dec-2026.
+  const wait = J.directAction({ ...base, exitDistance: 0.562, rsi: 12.5, caution: true });
+  assert.equal(wait.kind, "wait");
+  assert.equal(wait.size, 0);
+  assert.match(wait.title, /^ESPERA: hoy no abras nada en BTC$/);
+  assert.match(wait.detail, /56,2%/);
+  assert.match(wait.detail, /RSI está en 13/);
+  assert.doesNotMatch(wait.title + wait.detail, /MITAD|500/);
+  // Far exit alone (40%+) is enough, even without a typed capital.
+  assert.equal(J.directAction({ ...base, cost: 0, exitDistance: 0.41 }).kind, "wait");
+  // RSI alone below 20 is enough.
+  assert.equal(J.directAction({ ...base, exitDistance: 0.1, rsi: 19, caution: true }).kind, "wait");
+  // Between 25% and 40%, RSI 20+: still half or wait.
+  assert.equal(J.directAction({ ...base, exitDistance: 0.39, rsi: 25, caution: true }).kind, "careful");
+  // LONG mirror: RSI above 80.
+  assert.equal(J.directAction({ ...base, ruleDirection: "LONG", exitDistance: 0.1, rsi: 81, caution: true }).kind, "wait");
+  assert.equal(J.directAction({ ...base, ruleDirection: "LONG", exitDistance: 0.1, rsi: 79, caution: true }).kind, "careful");
+  // Holding the rule's direction is never touched.
+  assert.equal(J.directAction({ ...base, exitDistance: 0.6, rsi: 10, openTrade: { direction: "SHORT" } }).kind, "hold");
+  // Opposite trade open: close it, but do not open the new side yet.
+  const sw = J.directAction({ ...base, exitDistance: 0.6, rsi: 10, openTrade: { direction: "LONG" } });
+  assert.equal(sw.kind, "switch");
+  assert.equal(sw.size, 0);
+  assert.match(sw.title, /^CIERRA tu LONG de BTC\. No abras SHORT todavía: ESPERA$/);
+});
+
+test("rsi missing does not count as extreme", () => {
+  const base = { ruleDirection: "SHORT", coin: "BTC", cost: 1000, exitLevel: 71025.89, exitDistance: 0.1 };
+  assert.equal(J.directAction({ ...base, rsi: null }).kind, "enter");
+  assert.equal(J.directAction({ ...base }).kind, "enter");
+});

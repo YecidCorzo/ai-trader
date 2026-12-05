@@ -148,7 +148,7 @@ class DashboardTrendPanelTests(unittest.TestCase):
         self.assertIn('id="trend-tp-entry"', self.markup)
         self.assertIn('id="trend-tp-pct"', self.markup)
         self.assertIn("no forma parte de la regla y no está probada en el backtest", self.markup)
-        self.assertIn("Deja \", { b: \"Stop Loss\" }, \" vacío", self.markup)
+        self.assertIn('Deja ", { b: "Stop Loss" }, " vacío', self.markup)
 
     def test_market_context_is_labelled_informational(self):
         self.assertIn('id="trend-context"', self.markup)
@@ -178,3 +178,30 @@ class DashboardTrendPanelTests(unittest.TestCase):
     def test_chart_shows_position_bands_and_trade_lines(self):
         for snippet in ("drawPositionBands(data);", "function updateTradeLines()", "Entrada regla", "Tu entrada", "Take Profit"):
             self.assertIn(snippet, self.markup)
+
+
+class DashboardSimpleLayoutTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.markup = FRONTEND_PATH.read_text(encoding="utf-8")
+
+    def test_decision_and_three_facts_come_first(self):
+        hero = self.markup.split('id="trend-heading"')[1]
+        order = [hero.index(marker) for marker in (
+            'id="action-banner"', 'id="simple-facts"', 'id="bitunix-howto"', 'id="demo-journal"', 'id="more-details"')]
+        self.assertEqual(order, sorted(order))
+        for fact in ("fact-now", "fact-exit", "fact-mine"):
+            self.assertIn(f'id="{fact}"', self.markup)
+
+    def test_details_and_chart_are_collapsed(self):
+        more = self.markup.split('id="more-details"')[1].split("</details>\n    </section>")[0]
+        for inner in ('id="trend-chart"', 'id="trend-tp-box"', 'id="trend-context"', "Cuánto podrías perder"):
+            self.assertIn(inner, more)
+        self.assertNotIn('<details class="simple-more" id="more-details" open', self.markup)
+        self.assertIn('id="market-tools"', self.markup)
+        self.assertIn('more.addEventListener("toggle"', self.markup)
+
+    def test_steps_follow_the_action(self):
+        self.assertIn("function renderSteps(action, coin)", self.markup)
+        self.assertIn("No uses la barra deslizante", self.markup)
+        self.assertIn('cámbialo a ", { b: "Market" }', self.markup)

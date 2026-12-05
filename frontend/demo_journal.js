@@ -10,6 +10,11 @@
   const DEFAULT_FEE_RATE = 0.0006; // Bitunix VIP 0 taker, per side
   const STORAGE_KEY = "aiTraderDemoJournal.v1";
   const LATE_ENTRY_DISTANCE = 0.25; // exit 25% or more away from the last close
+  // Beyond these the panel says only "wait" (no half-size option): the exit is so far away,
+  // or the move so stretched, that even half the size risks a large loss before the rule exits.
+  const WAIT_ENTRY_DISTANCE = 0.40;
+  const WAIT_RSI_LOW = 20;   // SHORT: RSI below this = fall too extreme to chase
+  const WAIT_RSI_HIGH = 80;  // LONG: RSI above this = rise too extreme to chase
 
   function positive(value, label) {
     const number = Number(value);
@@ -115,38 +120,56 @@
       return { kind: "wait", title: "ESPERA",
         detail: "El último cierre ya está al otro lado del nivel de salida: la regla puede cambiar mañana. Mira después de la 01:00." };
     }
-    if (!Number.isFinite(cost) || cost <= 0) {
-      return { kind: "wait", title: "Escribe cuánto dinero tienes en tu demo", detail: "Así te digo cuánto poner." };
-    }
     // Late-entry guard (display guidance, not part of the tested rule): if the
     // move is already extended (RSI extreme in the rule's direction) or the
-    // exit is far away (>= LATE_ENTRY_DISTANCE), suggest half size or waiting.
+    // exit is far away (>= LATE_ENTRY_DISTANCE), suggest half size or waiting;
+    // if it is very extended (>= WAIT_ENTRY_DISTANCE or RSI beyond 20/80), say only wait.
     const distance = Number(input.exitDistance);
     const farExit = Number.isFinite(distance) && distance >= LATE_ENTRY_DISTANCE;
     const rsi = Number(input.rsi);
-    const rsiExtreme = Boolean(input.caution);
+    const rsiVeryExtreme = input.rsi != null && Number.isFinite(rsi) &&
+      (rule === "SHORT" ? rsi < WAIT_RSI_LOW : rsi > WAIT_RSI_HIGH);
+    const rsiExtreme = Boolean(input.caution) || rsiVeryExtreme;
     const late = rsiExtreme || farExit;
+    const tooLate = (Number.isFinite(distance) && distance >= WAIT_ENTRY_DISTANCE) || rsiVeryExtreme;
     const reasons = [];
     if (farExit) reasons.push("la salida está a un " + (distance * 100).toFixed(1).replace(".", ",") + "% del precio");
-    if (rsiExtreme && Number.isFinite(rsi)) reasons.push("el RSI está en " + Math.round(rsi) + " (el precio ya se movió mucho)");
+    if (rsiExtreme && Number.isFinite(rsi) && input.rsi != null) reasons.push("el RSI está en " + Math.round(rsi) + " (el precio ya se movió mucho)");
     else if (rsiExtreme) reasons.push("el precio ya se movió mucho (RSI extremo)");
+    const wentWord = rule === "SHORT" ? "rebota" : "corrige";
+    const comeBack = " El panel te volverá a proponer entrar cuando la salida quede a menos de un " + (WAIT_ENTRY_DISTANCE * 100).toFixed(0) +
+      "% y el RSI vuelva " + (rule === "SHORT" ? "por encima de " + WAIT_RSI_LOW : "por debajo de " + WAIT_RSI_HIGH) +
+      ". Vuelve a mirar mañana después de la 01:00. (Consejo de prudencia, no forma parte de la regla probada.)";
+    if (tooLate && open && open.direction !== rule) {
+      return { kind: "switch", size: 0, title: "CIERRA tu " + open.direction + " de " + coin + ". No abras " + rule + " todavía: ESPERA",
+        detail: "La regla ya está en " + rule + ", pero " + reasons.join(" y ") + ". Si entras ahora y " + coin + " " + wentWord +
+          ", perderías mucho antes de que la regla diga «sal»." + comeBack };
+    }
+    if (tooLate && !open) {
+      return { kind: "wait", size: 0, title: "ESPERA: hoy no abras nada en " + coin,
+        detail: "La regla sigue en " + rule + ", pero " + reasons.join(" y ") + ". Si entras ahora y " + coin + " " + wentWord +
+          ", perderías mucho antes de que la regla diga «sal»." + comeBack };
+    }
+    if (!Number.isFinite(cost) || cost <= 0) {
+      return { kind: "wait", title: "Escribe cuánto dinero tienes en tu demo", detail: "Así te digo cuánto poner." };
+    }
     const waitHint = rsiExtreme
       ? " Si prefieres esperar, entra cuando el RSI vuelva " + (rule === "SHORT" ? "por encima de 30." : "por debajo de 70.")
       : " Si prefieres esperar, entra cuando el precio rebote y la salida quede más cerca.";
     const button = "botón «" + (rule === "LONG" ? "Open Long" : "Open Short") + "»";
     if (open && open.direction !== rule) {
       const size = late ? cost / 2 : cost;
-      return { kind: "switch", title: "CIERRA tu " + open.direction + " y ABRE " + rule + " de " + coin + " con " +
+      return { kind: "switch", size, title: "CIERRA tu " + open.direction + " y ABRE " + rule + " de " + coin + " con " +
         money(size) + " USDT", detail: "Isolated · 1X · Market." +
         (late ? " Mitad del tamaño porque " + reasons.join(" y ") + "." : "") + exitText };
     }
     if (late) {
-      return { kind: "careful", title: "ENTRA CON LA MITAD: " + rule + " " + coin + " con " + money(cost / 2) + " USDT, o ESPERA",
+      return { kind: "careful", size: cost / 2, title: "ENTRA CON LA MITAD: " + rule + " " + coin + " con " + money(cost / 2) + " USDT, o ESPERA",
         detail: "Entrada tardía: " + reasons.join(" y ") + ". Con todo el tamaño (" + money(cost) +
           " USDT) arriesgas demasiado." + waitHint + " Isolated · 1X · Market · " + button + "." + exitText +
           " (Consejo de prudencia, no forma parte de la regla probada.)" };
     }
-    return { kind: "enter", title: "ENTRA YA: " + rule + " " + coin + " con " + money(cost) + " USDT",
+    return { kind: "enter", size: cost, title: "ENTRA YA: " + rule + " " + coin + " con " + money(cost) + " USDT",
       detail: "Isolated · 1X · Market · " + button + "." + exitText };
   }
 
@@ -179,6 +202,6 @@
     return [header.join(",")].concat(rows).join("\n") + "\n";
   }
 
-  return { DEFAULT_FEE_RATE, STORAGE_KEY, LATE_ENTRY_DISTANCE, validateOpen, computeResult, summarize, nextAction, directAction,
+  return { DEFAULT_FEE_RATE, STORAGE_KEY, LATE_ENTRY_DISTANCE, WAIT_ENTRY_DISTANCE, WAIT_RSI_LOW, WAIT_RSI_HIGH, validateOpen, computeResult, summarize, nextAction, directAction,
     emptyState, parseState, toCsv };
 });
