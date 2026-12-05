@@ -173,7 +173,7 @@ def main(argv=None, fetch=None) -> int:
             "github_run_id": os.environ.get("GITHUB_RUN_ID"), "git_commit": os.environ.get("GITHUB_SHA"),
             "safety": {"exchange_credentials_used": False, "exchange_orders_submitted": False,
                        "live_trading_authorized": False,
-                       "data_source": "data.binance.vision public monthly files (checksummed)"}}
+                       "data_source": "data.binance.vision public monthly files, plus daily files only for days missing from a monthly file (all checksummed)"}}
     exit_code = 0
     try:
         history = load_sol_history(fetch or default_fetch)
