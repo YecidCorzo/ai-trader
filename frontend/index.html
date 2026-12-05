@@ -178,6 +178,8 @@
     .health-banner.grey { border-color: #94a3b8; background: rgba(148, 163, 184, .08); }
     .health-title { font-size: 22px; font-weight: 800; }
     .health-detail { margin-top: 6px; font-size: 16px; color: #c9d3e6; }
+    .streaks-body h3 { margin: 14px 0 6px; }
+    .streaks-message { margin: 10px 0 4px; line-height: 1.5; color: #c9d3e6; }
     .simple-more { margin: 12px 0; }
     .simple-more > summary { cursor: pointer; list-style: none; padding: 12px 16px; border: 1px solid #33476b;
       border-radius: 10px; font-size: 16px; font-weight: 700; color: #c9d3e6; background: #0d1526; }
@@ -299,6 +301,24 @@
         <summary>📘 Aprende: qué significa todo esto (con los números de hoy)</summary>
         <div id="learn-items"><p class="muted">Cargando…</p></div>
         <p class="muted small">Explicaciones para aprender. No son una recomendación de inversión.</p>
+      </details>
+      <details class="simple-more learn-box" id="streaks-box" data-trend-only>
+        <summary>📉 Rachas y tamaño: ¿cuánto puede durar una mala racha?</summary>
+        <div class="streaks-body">
+          <p id="streaks-intro">Cargando…</p>
+          <div class="simple-facts">
+            <div class="simple-fact"><div class="muted">Peor racha reciente</div><div class="value" id="streaks-worst">…</div><p id="streaks-worst-note"></p></div>
+            <div class="simple-fact"><div class="muted">Aciertos recientes</div><div class="value" id="streaks-winrate">…</div><p id="streaks-winrate-note"></p></div>
+            <div class="simple-fact"><div class="muted">En 100 operaciones</div><div class="value" id="streaks-prob">…</div><p id="streaks-prob-note"></p></div>
+          </div>
+          <h3>Qué haría una racha así a tu cuenta demo de <span id="streaks-capital">…</span></h3>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Pérdidas seguidas</th><th>Arriesgando 1 %</th><th>Arriesgando 3 %</th><th>Arriesgando 5 %</th></tr></thead>
+            <tbody id="streaks-rows"></tbody>
+          </table></div>
+          <p class="streaks-message"><strong>El tamaño de la regla está fijado de antemano</strong> (se ajusta a la volatilidad y nunca pasa de 1x, sin apalancamiento extra). Arriesgar más no está probado: con un 3 % o un 5 %, una racha normal se come gran parte de la cuenta.</p>
+          <p class="muted small" id="streaks-note"></p>
+        </div>
       </details>
       <details class="simple-more" id="bitunix-howto" data-trend-only>
         <summary>¿Cómo lo hago en Bitunix?</summary>
@@ -1776,6 +1796,48 @@ function renderContext(context) {
   caution.textContent = context.caution ? "⚠ " + context.caution : "";
 }
 
+let lastStreaks = null;
+
+function renderStreaks(streaks) {
+  if (streaks) lastStreaks = streaks;
+  const data = lastStreaks;
+  if (!data) return;
+  const pctText = (v, d = 0) => v == null ? "N/D" : (Number(v) * 100).toFixed(d) + "%";
+  const recent = data.recent;
+  const worst = recent.longest_losing_streak;
+  document.getElementById("streaks-intro").textContent =
+    "Esta estrategia gana con pocas operaciones grandes y muchas pérdidas pequeñas. En su historia acertó solo el " +
+    pctText(data.reference.win_rate) + " de las veces (" + data.reference.trades + " operaciones " + data.reference.source +
+    "). Por eso las rachas de pérdidas seguidas son normales: no significan que la regla esté rota.";
+  document.getElementById("streaks-worst").textContent = worst.length + " pérdidas";
+  document.getElementById("streaks-worst-note").textContent = worst.length
+    ? "Del " + worst.from + " al " + worst.to + ". Con el tamaño de la regla, la cuenta bajó " + pctText(worst.account_drop, 1) + "."
+    : "No hubo pérdidas seguidas en este periodo.";
+  document.getElementById("streaks-winrate").textContent = pctText(recent.win_rate);
+  document.getElementById("streaks-winrate-note").textContent =
+    recent.winners + " de " + recent.trades + " operaciones cerradas desde el " + (recent.from || "N/D") + ".";
+  const prob = data.probabilities.at_least;
+  document.getElementById("streaks-prob").textContent = pctText(prob["10"]);
+  document.getElementById("streaks-prob-note").textContent =
+    "Probabilidad de tener al menos 10 pérdidas seguidas en " + data.probabilities.trades +
+    " operaciones (" + pctText(prob["5"]) + " de 5 seguidas, " + pctText(prob["15"]) + " de 15 seguidas).";
+  const capital = Math.max(0, Number(document.getElementById("trend-capital").value) || 0);
+  document.getElementById("streaks-capital").textContent = capital.toFixed(0) + " USDT";
+  document.getElementById("streaks-rows").replaceChildren(...data.streak_lengths.map(k => {
+    const row = document.createElement("tr");
+    const first = document.createElement("td");
+    first.textContent = k + " seguidas";
+    row.append(first, ...data.risk_levels.map(risk => {
+      const left = capital * Math.pow(1 - Number(risk), k);
+      const cell = document.createElement("td");
+      cell.textContent = left.toFixed(0) + " USDT (−" + ((1 - left / (capital || 1)) * 100).toFixed(0) + "%)";
+      return cell;
+    }));
+    return row;
+  }));
+  document.getElementById("streaks-note").textContent = data.note;
+}
+
 async function loadTrend() {
   applySymbolMode();
   if (!trendSupported()) {
@@ -1800,6 +1862,7 @@ async function loadTrend() {
     document.getElementById("trend-section").dataset.direction = data.current.direction;
     lastIndicators = data.indicators || null;
     renderContext(data.context);
+    renderStreaks(data.streaks);
     renderJournal();
     document.getElementById("trend-since").textContent = data.current.since_execute_on;
     document.getElementById("trend-entry").textContent = data.current.entry_price == null
@@ -2085,7 +2148,7 @@ try {
   const savedTpPct = window.localStorage.getItem("aiTraderTpPct");
   if (savedTpPct) document.getElementById("trend-tp-pct").value = savedTpPct;
 } catch (error) { /* ignore */ }
-document.getElementById("trend-capital").addEventListener("input", () => { updateTrendSize(); renderJournal(); });
+document.getElementById("trend-capital").addEventListener("input", () => { updateTrendSize(); renderJournal(); renderStreaks(); });
 ["journal-direction", "journal-entry", "journal-cost"].forEach(id =>
   document.getElementById(id).addEventListener("input", event => { event.target.dataset.touched = "1"; }));
 document.getElementById("journal-open").addEventListener("click", journalOpen);
