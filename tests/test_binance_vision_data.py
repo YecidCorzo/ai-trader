@@ -143,7 +143,7 @@ class VisionDataTests(unittest.TestCase):
 
     def test_unregistered_symbol_is_rejected(self):
         with self.assertRaises(VisionDataError):
-            kline_url("SOLUSDT", 2024, 1)
+            kline_url("DOGEUSDT", 2024, 1)
 
 
 if __name__ == "__main__":

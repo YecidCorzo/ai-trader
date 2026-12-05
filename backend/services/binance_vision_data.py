@@ -27,7 +27,9 @@ import zipfile
 BASE_URL = "https://data.binance.vision/data/futures/um/monthly"
 DAILY_BASE_URL = "https://data.binance.vision/data/futures/um/daily"
 DAY_MS = 86_400_000
-SUPPORTED_SYMBOLS = ("BTCUSDT", "ETHUSDT")
+# SOLUSDT is loaded only by the pre-registered SOL transfer exam
+# (docs/research/trend-long-short-v1-sol-transfer-preregistration.md).
+SUPPORTED_SYMBOLS = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
 
 
 class VisionDataError(ValueError):
