@@ -1,4 +1,4 @@
-name: diag SOL archive gap (timestamps only)
+name: diag SOL exam liquidation check (no decision)
 on:
   push:
     branches: ["diag/sol-vision-gap-*"]
@@ -8,35 +8,27 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - name: Coverage of every SOLUSDT monthly archive (timestamps only, no prices)
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: python -m pip install -r requirements-dev.txt -q
+      - name: Where do liquidations happen? (diagnostic of the published run, not a new evaluation)
+        env: { PYTHONPATH: "backend:." }
         run: |
-          python3 - <<'PY'
-          import io, zipfile, urllib.request, datetime as dt, calendar
-          base = "https://data.binance.vision/data/futures/um"
-          def get(url):
-              try: return urllib.request.urlopen(url, timeout=30).read()
-              except Exception as e: return None
-          def first_col(data):
-              z = zipfile.ZipFile(io.BytesIO(data)); out = []
-              for line in z.read(z.namelist()[0]).decode().splitlines():
-                  c = line.split(",")[0]
-                  if c.isdigit(): out.append(int(c))
-              return out
-          y, m = 2020, 9
-          while (y, m) <= (2026, 11):
-              n = calendar.monthrange(y, m)[1]
-              first = 14 if (y, m) == (2020, 9) else 1
-              want = {dt.date(y, m, d) for d in range(first, n + 1)}
-              k = get(f"{base}/monthly/klines/SOLUSDT/1d/SOLUSDT-1d-{y}-{m:02d}.zip")
-              f = get(f"{base}/monthly/fundingRate/SOLUSDT/SOLUSDT-fundingRate-{y}-{m:02d}.zip")
-              kd = set() if k is None else {dt.datetime.utcfromtimestamp(t/1000).date() for t in first_col(k)}
-              fd = set() if f is None else {dt.datetime.utcfromtimestamp(t/1000).date() for t in first_col(f)}
-              km, fm = sorted(want - kd), sorted(want - fd)
-              if k is None or f is None or km or fm:
-                  missing_daily = [str(d) for d in km if get(f"{base}/daily/klines/SOLUSDT/1d/SOLUSDT-1d-{d}.zip") is None]
-                  print(f"{y}-{m:02d} klines_file={'yes' if k else 'NO'} funding_file={'yes' if f else 'NO'} "
-                        f"klines_missing={[str(d) for d in km]} not_in_daily={missing_daily} funding_missing_days={[str(d) for d in fm]}")
-              m += 1
-              if m == 13: y, m = y + 1, 1
-          print("DONE")
+          python - <<'PY'
+          from scripts import run_trend_ls_v1_sol_exam as e
+          from services.trend_long_short import simulate_sleeve, trend_decider, buy_and_hold_decider, CAPITAL
+          h = e.load_sol_history()
+          c = h["candles"]
+          low = min(c, key=lambda x: x.low)
+          print("lowest low", e._day(low.open_time), "open", low.open, "high", low.high, "low", low.low, "close", low.close)
+          for x in c:
+              if x.low <= 0 or x.low < x.close * 0.5 or x.high > x.close * 2:
+                  print("suspicious candle", e._day(x.open_time), x.open, x.high, x.low, x.close)
+          for name, f in (("long_short", lambda: trend_decider(True)), ("buy_and_hold", buy_and_hold_decider)):
+              led = simulate_sleeve(c, h["funding"], h["exam_start"], e.EXAM_END, CAPITAL, f())
+              liq = [ev for ev in led["events"] if ev["type"] == "liquidation"]
+              print(name, "liquidated", led["liquidated"], [ (ev["day"], ev.get("price")) for ev in liq ][:3])
+              first = led["events"][0] if led["events"] else None
+              print(name, "first event", first)
           PY
