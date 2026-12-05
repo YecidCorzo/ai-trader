@@ -248,3 +248,7 @@ class DashboardSimpleLayoutTests(unittest.TestCase):
         for field in ("trend-cost", "trend-exit", "trend-risk", "trend-tp", "trend-meaning", "trend-entry-flag"):
             self.assertIn(f'"{field}"', reset)
         self.assertIn("liveCrossed:", self.markup)
+
+    def test_hidden_attribute_wins_over_display_classes(self):
+        # .simple-facts sets display:grid; without this rule SOL still showed empty boxes.
+        self.assertIn("[hidden] { display: none !important; }", self.markup)

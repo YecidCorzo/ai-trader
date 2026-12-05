@@ -109,6 +109,8 @@
     .trend-badge { font-size: 30px; font-weight: 800; letter-spacing: 1px; }
     .trend-long { color: #22c55e; } .trend-short { color: #ef4444; }
     .trend-legend { font-size: 14px; color: #96a4bc; margin-top: 8px; }
+    /* Classes that set display (grid, block…) would otherwise override the hidden attribute. */
+    [hidden] { display: none !important; }
     .today-capital { display: block; margin: 12px 0; font-size: 16px; color: #c9d3e6; }
     .today-capital input { margin-left: 8px; font-size: 18px; width: 140px; background: #0b1020; color: #e8edf8; border: 1px solid #2a3a58; border-radius: 8px; padding: 8px 10px; }
     .today-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
