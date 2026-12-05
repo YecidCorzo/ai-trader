@@ -170,6 +170,14 @@
     .simple-fact .value { font-size: 20px; }
     .simple-fact p { margin: 4px 0 0; font-size: 13px; color: #96a4bc; }
     @media (max-width: 560px) { .simple-facts { grid-template-columns: 1fr; } }
+    .health-banner { border-radius: 14px; padding: 14px 18px; margin: 8px 0 12px; border: 2px solid #33476b; background: #111a2c; }
+    .health-banner.green { border-color: #22c55e; background: rgba(34, 197, 94, .08); }
+    .health-banner.yellow { border-color: #fcd34d; background: rgba(252, 211, 77, .08); }
+    .health-banner.orange { border-color: #f59e0b; background: rgba(245, 158, 11, .10); }
+    .health-banner.red { border-color: #ef4444; background: rgba(239, 68, 68, .10); }
+    .health-banner.grey { border-color: #94a3b8; background: rgba(148, 163, 184, .08); }
+    .health-title { font-size: 22px; font-weight: 800; }
+    .health-detail { margin-top: 6px; font-size: 16px; color: #c9d3e6; }
     .simple-more { margin: 12px 0; }
     .simple-more > summary { cursor: pointer; list-style: none; padding: 12px 16px; border: 1px solid #33476b;
       border-radius: 10px; font-size: 16px; font-weight: 700; color: #c9d3e6; background: #0d1526; }
@@ -409,6 +417,24 @@
         </div>
         <p class="muted">La regla compara el cierre diario con sus medias de 50, 100 y 200 días. Si al menos 2 de 3 dicen «arriba», LONG; si no, SHORT. El tamaño se reduce cuando el mercado está muy volátil.</p>
       </details>
+      </details>
+    </section>
+
+    <section class="card" id="health-section" aria-labelledby="health-heading">
+      <h2 id="health-heading">Salud de la estrategia <span class="muted">· registro PAPER desde el 1 dic 2026 · BTC + ETH</span></h2>
+      <div class="health-banner grey" id="health-banner" role="status" aria-live="polite">
+        <div class="health-title" id="health-title">Calculando… (la primera vez del día puede tardar 1–2 minutos)</div>
+        <div class="health-detail" id="health-detail"></div>
+      </div>
+      <div class="simple-facts" id="health-facts" hidden>
+        <div class="simple-fact"><div class="muted">Resultado PAPER</div><div class="value" id="health-return">…</div><p id="health-return-note"></p></div>
+        <div class="simple-fact"><div class="muted">Caída máxima ahora</div><div class="value" id="health-dd">…</div><p id="health-dd-note"></p></div>
+        <div class="simple-fact"><div class="muted">Prueba estadística</div><div class="value" id="health-z">…</div><p id="health-z-note"></p></div>
+      </div>
+      <details class="simple-more learn-box" id="health-learn">
+        <summary>📘 Aprende: cómo leer este semáforo</summary>
+        <div id="health-learn-items"><p class="muted">Cargando…</p></div>
+        <p class="muted small">Solo una recomendación para leer. No abre ni cierra operaciones y no cambia la regla.</p>
       </details>
     </section>
 
@@ -1033,6 +1059,57 @@ setInterval(loadSignal, 30000);
 
 function formatPercent(value) {
   return value == null ? "N/D" : Number(value).toFixed(1) + "%";
+}
+
+const HEALTH_LIGHT_ICONS = { green: "🟢", yellow: "🟡", orange: "🟠", red: "🔴", grey: "⚪" };
+
+function pct(value, digits = 2) {
+  return value == null ? "N/D" : (Number(value) * 100).toFixed(digits) + "%";
+}
+
+function renderHealth(data) {
+  const banner = document.getElementById("health-banner");
+  banner.className = "health-banner " + (data.light || "grey");
+  document.getElementById("health-title").textContent =
+    (HEALTH_LIGHT_ICONS[data.light] || "") + " " + data.label + ": " + data.headline;
+  const detail = [data.demo_advice];
+  if (data.data_through_close_of) detail.push("Datos hasta el cierre del " + data.data_through_close_of + ".");
+  document.getElementById("health-detail").textContent = detail.join(" ");
+  renderLearnList(document.getElementById("health-learn-items"), data.learn || []);
+  const facts = document.getElementById("health-facts");
+  const forward = data.forward;
+  facts.hidden = !forward;
+  if (!forward) return;
+  const ret = Number(forward.net_return);
+  document.getElementById("health-return").textContent = (ret >= 0 ? "+" : "") + pct(forward.net_return);
+  document.getElementById("health-return-note").textContent = data.band
+    ? forward.days + " días · " + forward.trades + " operaciones. Lo normal tras " + forward.days +
+      " días: entre " + pct(data.band.low, 1) + " y " + pct(data.band.high, 1) + " (aprox.)."
+    : forward.days + " días · " + forward.trades + " operaciones.";
+  document.getElementById("health-dd").textContent = pct(forward.max_drawdown);
+  document.getElementById("health-dd-note").textContent =
+    "Peor caída de la historia: " + pct(forward.reference_max_drawdown, 1) + ". Naranja si se supera; rojo por encima de " +
+    pct(forward.halt_drawdown, 1) + ".";
+  document.getElementById("health-z").textContent = data.z_score == null ? "Aún no" : Number(data.z_score).toFixed(2);
+  document.getElementById("health-z-note").textContent = data.z_score == null
+    ? "Empieza el día " + data.z_minimum_days + " (faltan " + data.days_until_z + "). Antes, el resultado es casi todo suerte."
+    : "Por encima de −1 es normal; por debajo de −1 atención, −2 reducir, −3 parar.";
+}
+
+async function loadHealth() {
+  try {
+    const response = await fetch("/api/strategy-health");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Error al calcular");
+    renderHealth(data);
+  } catch (error) {
+    const banner = document.getElementById("health-banner");
+    banner.className = "health-banner grey";
+    document.getElementById("health-title").textContent = "⚪ No se pudo calcular la salud de la estrategia ahora.";
+    document.getElementById("health-detail").textContent = String(error.message || error) +
+      " Se volverá a intentar automáticamente.";
+    document.getElementById("health-facts").hidden = true;
+  }
 }
 
 const VOL_CHART_OPTIONS = {
@@ -2020,6 +2097,8 @@ document.getElementById("trend-tp-entry").addEventListener("input", updateTrendS
 document.getElementById("trend-tp-pct").addEventListener("input", updateTrendSize);
 loadTrend();
 setInterval(loadTrend, 600000);
+loadHealth();
+setInterval(loadHealth, 3600000);
 loadVolatility();
 loadComparison();
 setInterval(loadVolatility, 300000);

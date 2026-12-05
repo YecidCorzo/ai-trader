@@ -163,6 +163,21 @@ The runner adds a `learning` section to every completed report and writes
 Lessons from the journal are **not** applied to v1. A candidate change becomes
 a new pre-registered version that is evaluated only on data it has not seen.
 
+### "Salud de la estrategia" panel (display only)
+
+`GET /api/strategy-health` shows the forward PAPER degradation monitor on the
+dashboard as a traffic light with beginner explanations (issue #176). The
+forward record logic lives in `backend/services/trend_forward_record.py`,
+shared unchanged with `scripts/run_trend_ls_v1_forward.py`; its only addition
+is `reference_daily` (mean and standard deviation of the reference daily
+returns) for the ±2σ "normal band". Before 30 forward days an `OK` is shown as
+"aún pocos datos" (grey); drawdown alarms are shown whenever they fire.
+
+The first call of each UTC day rebuilds the record from verified archives
+(1–2 minutes) and is then cached in memory; a `BLOCKED` record is not cached
+and returns 503. The panel opens or closes nothing and changes no rule,
+parameter or threshold.
+
 ## Dashboard panel (entries and exits) and the hold-out
 
 `GET /api/trend-signals` and the dashboard panel show the v1 direction changes
