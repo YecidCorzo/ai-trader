@@ -1,0 +1,42 @@
+name: Trend long/short v1 forward PAPER record
+
+# Daily at 14:30 UTC (15:30 Stockholm in winter): data.binance.vision publishes
+# the previous day's daily futures klines about 12-14 h after the close.
+on:
+  schedule:
+    - cron: "30 14 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - "research/trend-ls-v1-forward-run-*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trend-ls-v1-forward
+  cancel-in-progress: false
+
+jobs:
+  forward-record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Rebuild forward PAPER record from verified public data
+        env:
+          PYTHONPATH: backend
+        run: python scripts/run_trend_ls_v1_forward.py --output artifacts/trend_ls_v1_forward.json
+      - name: Publish report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trend-ls-v1-forward-${{ github.run_number }}
+          path: artifacts/trend_ls_v1_forward.json
+          if-no-files-found: error
+          retention-days: 90
