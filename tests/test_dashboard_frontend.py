@@ -227,3 +227,18 @@ class DashboardSimpleLayoutTests(unittest.TestCase):
         self.assertIn('node.tagName !== "DETAILS"', self.markup)
         self.assertIn("Journal.volatilityChartData(", self.markup)
         self.assertIn("menos dinero pone", self.markup)
+
+    def test_switching_coin_never_shows_the_previous_coin(self):
+        # Every block that shows BTC/ETH strategy numbers is hidden for SOL.
+        for block in ('id="simple-facts"', 'id="learn-box"', 'id="bitunix-howto"', 'id="demo-journal"', 'id="more-details"'):
+            tag = self.markup.split(block)[1].split(">")[0]
+            self.assertIn("data-trend-only", tag, block)
+        self.assertIn("sin señal. No abras nada en", self.markup)
+        self.assertNotIn("se muestra BTC", self.markup)
+        # The coin switch forgets the old signal before loading the new one.
+        switch = self.markup.split("function changeSymbol(symbol) {")[1].split("\n}\n")[0]
+        self.assertLess(switch.index("resetTrendView();"), switch.index("loadTrend]"))
+        self.assertIn("trendCurrentSymbol === trendSymbol()", self.markup)
+        self.assertNotIn("!trendCurrent)", self.markup)
+        # A failed volatility load clears the previous coin's chart.
+        self.assertIn("if (volLine) volLine.setData([]);", self.markup)

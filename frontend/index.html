@@ -273,24 +273,24 @@
       <h2 id="trend-heading">Qué hacer hoy <span class="muted">· <span id="trend-symbol-label">BTC / USDT</span> · estrategia de tendencia (1 decisión al día)</span></h2>
       <p class="muted" id="trend-symbol-note"></p>
       <p class="muted small">Solo para practicar en tu cuenta demo de Bitunix: nunca con dinero real.</p>
-      <label class="today-capital">¿Cuánto dinero tienes en tu cuenta demo? (USDT)
+      <label class="today-capital" data-trend-only>¿Cuánto dinero tienes en tu cuenta demo? (USDT)
         <input id="trend-capital" type="number" min="10" step="10" value="1000">
       </label>
       <div class="action-banner" id="action-banner" role="status" aria-live="polite">
         <div class="action-title" id="action-title">Calculando…</div>
         <div class="action-detail" id="action-detail"></div>
       </div>
-      <div class="simple-facts" id="simple-facts">
+      <div class="simple-facts" id="simple-facts" data-trend-only>
         <div class="simple-fact"><div class="muted">Precio ahora</div><div class="value" id="fact-now">…</div><p id="fact-now-note"></p></div>
         <div class="simple-fact"><div class="muted">Salida de la regla</div><div class="value" id="fact-exit">…</div><p id="fact-exit-note"></p></div>
         <div class="simple-fact"><div class="muted">Tu operación</div><div class="value" id="fact-mine">…</div><p id="fact-mine-note"></p></div>
       </div>
-      <details class="simple-more learn-box" id="learn-box">
+      <details class="simple-more learn-box" id="learn-box" data-trend-only>
         <summary>📘 Aprende: qué significa todo esto (con los números de hoy)</summary>
         <div id="learn-items"><p class="muted">Cargando…</p></div>
         <p class="muted small">Explicaciones para aprender. No son una recomendación de inversión.</p>
       </details>
-      <details class="simple-more" id="bitunix-howto">
+      <details class="simple-more" id="bitunix-howto" data-trend-only>
         <summary>¿Cómo lo hago en Bitunix?</summary>
       <div class="manual-box">
         <h3>Cómo hacerlo en Bitunix (Futures)</h3>
@@ -298,7 +298,7 @@
         <p><strong>Vuelve a mirar mañana después de las <span id="trend-next">…</span></strong> (hora de Suecia). Si no cambia nada, no hagas nada.</p>
       </div>
       </details>
-      <div class="journal-box" id="demo-journal">
+      <div class="journal-box" id="demo-journal" data-trend-only>
         <h3>Mis operaciones en la demo <span class="muted">· se guardan solo en este navegador</span></h3>
         <div id="journal-open-form">
           <p class="muted">¿Abriste una operación en Bitunix? Apúntala aquí (se rellena con lo que dice el panel; cámbialo por tu precio real).</p>
@@ -354,7 +354,7 @@
         <button class="link-button" id="journal-export" type="button">Descargar historial (CSV / Excel)</button>
         <p class="muted small">Comisión usada: 0,06% al abrir y 0,06% al cerrar (Bitunix VIP 0). Solo es un registro: no envía ni cierra órdenes en Bitunix.</p>
       </div>
-      <details class="simple-more" id="more-details">
+      <details class="simple-more" id="more-details" data-trend-only>
         <summary>Ver más: tamaño, riesgo, Take Profit, RSI y gráfica</summary>
       <div class="analysis-warning" role="note">Examen final aprobado (GO, 3-dic-2026) por poco margen. Ahora toca 90 días de práctica en demo: nunca con dinero real.</div>
       <div class="today-grid">
@@ -736,7 +736,7 @@ async function loadPrice() {
 
     priceElement.textContent =
       Number(data.price).toFixed(2) + " USDT";
-    livePrices[requested] = Number(data.price);
+    livePrices[requested] = { price: Number(data.price), at: Date.now() };
     if (requested === trendSymbol()) renderAction();
 
   } catch (error) {
@@ -1172,6 +1172,11 @@ async function loadVolatility() {
   } catch (error) {
     summary.textContent = "Volatilidad no disponible: " + error.message;
     grid.replaceChildren();
+    // Never leave the previous coin's chart or explanation under this coin's name.
+    if (volLine) volLine.setData([]);
+    if (volMoves) volMoves.setData([]);
+    document.getElementById("volatility-learn-items").replaceChildren();
+    document.getElementById("volatility-rule-note").hidden = true;
   }
 }
 
@@ -1220,6 +1225,53 @@ let trendChart;
 let trendSeries;
 let trendMarkers;
 let trendCurrent;
+let trendCurrentSymbol = null;   // which coin trendCurrent belongs to
+
+function trendSupported() { return currentSymbol === "BTCUSDT" || currentSymbol === "ETHUSDT"; }
+
+// True only when the loaded signal belongs to the coin selected right now.
+function trendReady() {
+  return Boolean(trendCurrent) && trendSupported() && trendCurrentSymbol === trendSymbol();
+}
+
+function applySymbolMode() {
+  // SOL is not part of the tested strategy: show SOL's own message and hide everything
+  // that would otherwise show BTC numbers.
+  const supported = trendSupported();
+  document.querySelectorAll("[data-trend-only]").forEach(node => { node.hidden = !supported; });
+  document.getElementById("trend-symbol-label").textContent = symbolLabel();
+  if (!supported) delete document.getElementById("trend-section").dataset.direction;
+}
+
+function clearTrendChart() {
+  if (!trendSeries) return;
+  trendSeries.setData([]);
+  if (bandSeries) bandSeries.setData([]);
+  Object.values(trendLines).forEach(series => series.setData([]));
+  if (rsiSeries) rsiSeries.setData([]);
+  if (trendMarkers) trendMarkers.setMarkers([]);
+  if (trendSeries.__exitLine) { trendSeries.removePriceLine(trendSeries.__exitLine); trendSeries.__exitLine = null; }
+  Object.keys(tradeLines).forEach(key => setTradeLine(key, NaN));
+}
+
+function resetTrendView() {
+  // Called when the coin changes: forget the previous coin's signal so nothing
+  // from it can be shown under the new coin's name while the new one loads.
+  trendCurrent = null;
+  trendCurrentSymbol = null;
+  trendLoadError = false;
+  lastIndicators = null;
+  renderContext(null);
+  clearTrendChart();
+  const badge = document.getElementById("trend-direction");
+  badge.textContent = "…";
+  badge.className = "trend-badge";
+  delete document.getElementById("trend-section").dataset.direction;
+  ["trend-since", "trend-entry", "trend-leverage"].forEach(id => { document.getElementById(id).textContent = "…"; });
+  document.getElementById("trend-events").replaceChildren();
+  applySymbolMode();
+  renderAction();
+}
 
 function trendSymbol() {
   return currentSymbol === "ETHUSDT" ? "ETHUSDT" : "BTCUSDT";
@@ -1247,7 +1299,7 @@ function updateTrendSize() {
   const capitalInput = document.getElementById("trend-capital");
   const capital = Number(capitalInput.value);
   try { window.localStorage.setItem("aiTraderDemoCapital", capitalInput.value); } catch (error) { /* ignore */ }
-  if (!trendCurrent) return;
+  if (!trendReady()) return;
   const isLong = trendCurrent.direction === "LONG";
   const coin = trendSymbol().replace("USDT", "");
   const price = Number(trendCurrent.last_close);
@@ -1311,7 +1363,7 @@ function takeProfitPlan(direction, entry, pct, cost, fee) {
 }
 
 function updateTakeProfit(cost, capital) {
-  if (!trendCurrent) return null;
+  if (!trendReady()) return null;
   const entryInput = document.getElementById("trend-tp-entry");
   const pctInput = document.getElementById("trend-tp-pct");
   try {
@@ -1365,7 +1417,7 @@ function renderLearnList(holder, items) {
 
 function renderLearn(action) {
   const holder = document.getElementById("learn-items");
-  if (!holder || !Journal || !Journal.explainToday || !trendCurrent) return;
+  if (!holder || !Journal || !Journal.explainToday || !trendReady()) return;
   const smas = [50, 100, 200].map(days => {
     const line = lastIndicators && lastIndicators["sma" + days];
     const points = line && line.points;
@@ -1430,18 +1482,24 @@ function renderSteps(action, coin) {
   setSteps(steps);
 }
 
-function entryNow() {
+// Live price of the selected coin, only if it was fetched in the last minute.
+function freshLivePrice() {
   const live = livePrices[trendSymbol()];
-  return Number.isFinite(live) && live > 0 ? live : Number(trendCurrent.last_close);
+  return live && Number.isFinite(live.price) && live.price > 0 && Date.now() - live.at < 60000 ? live.price : NaN;
+}
+
+function entryNow() {
+  const live = freshLivePrice();
+  return Number.isFinite(live) ? live : Number(trendCurrent.last_close);
 }
 
 function renderFacts(action, openTrade) {
-  const live = livePrices[trendSymbol()];
+  const live = freshLivePrice();
   const price = entryNow();
   const exit = Number(trendCurrent.exit_level);
   const isLong = trendCurrent.direction === "LONG";
   document.getElementById("fact-now").textContent = money(price);
-  document.getElementById("fact-now-note").textContent = Number.isFinite(live) && live > 0
+  document.getElementById("fact-now-note").textContent = Number.isFinite(live)
     ? "Binance, ahora mismo." : "Último cierre diario.";
   document.getElementById("fact-exit").textContent = money(exit);
   const away = (exit - price) / price * 100;
@@ -1473,9 +1531,29 @@ function renderAction() {
   updateTradeLines();
   const banner = document.getElementById("action-banner");
   if (!Journal || !banner) return;
-  if (!trendCurrent) {
+  if (!trendSupported()) {
+    const coin = symbolLabel().split(" ")[0];
+    banner.className = "action-banner wait";
+    document.getElementById("action-title").textContent = coin + ": sin señal. No abras nada en " + coin + " con esta estrategia";
+    document.getElementById("action-detail").textContent = "La estrategia de tendencia solo está probada en BTC y ETH. " +
+      "Para " + coin + " no hay ninguna regla validada, así que el panel no te da entradas ni salidas. " +
+      "Elige BTC o ETH arriba. Abajo puedes ver la volatilidad de " + coin + ".";
+    return;
+  }
+  if (!trendReady()) {
+    // Nothing from a previous coin may stay on screen while this one loads (or fails).
+    ["fact-now", "fact-exit", "fact-mine"].forEach(id => {
+      document.getElementById(id).textContent = "…";
+      document.getElementById(id).className = "value";
+    });
+    ["fact-now-note", "fact-exit-note", "fact-mine-note"].forEach(id => { document.getElementById(id).textContent = ""; });
+    const learn = document.getElementById("learn-items");
+    if (learn) learn.replaceChildren();
+    setSteps([["Esperando la señal de " + trendSymbol().replace("USDT", "") + "…"]]);
     banner.className = "action-banner";
-    document.getElementById("action-title").textContent = trendLoadError ? "Señal no disponible ahora" : "Calculando…";
+    document.getElementById("action-title").textContent = trendLoadError
+      ? "Señal de " + trendSymbol().replace("USDT", "") + " no disponible ahora"
+      : "Cargando " + trendSymbol().replace("USDT", "") + "…";
     document.getElementById("action-detail").textContent = trendLoadError ? "Recarga la página en un momento." : "";
     return;
   }
@@ -1542,7 +1620,7 @@ function setTradeLine(key, price, options) {
 
 function updateTradeLines() {
   // Lines for the current trade as AI Trader analyses it.
-  if (!trendSeries || !trendCurrent) return;
+  if (!trendSeries || !trendReady()) return;
   const isLong = trendCurrent.direction === "LONG";
   let open = null;
   try { open = journalLoad().open[trendSymbol()] || null; } catch (error) { open = null; }
@@ -1613,17 +1691,21 @@ function renderContext(context) {
 }
 
 async function loadTrend() {
+  applySymbolMode();
+  if (!trendSupported()) {
+    document.getElementById("trend-symbol-note").textContent = "";
+    renderAction();
+    return;
+  }
   const symbol = trendSymbol();
-  document.getElementById("trend-symbol-label").textContent = SYMBOL_LABELS[symbol];
-  document.getElementById("trend-symbol-note").textContent = currentSymbol === "SOLUSDT"
-    ? "SOL no forma parte de esta estrategia; se muestra BTC. Elige BTC o ETH arriba." : "";
   const body = document.getElementById("trend-events");
   try {
     const response = await fetch("/api/trend-signals?symbol=" + encodeURIComponent(symbol));
     const data = await response.json();
-    if (symbol !== trendSymbol()) return;
+    if (symbol !== trendSymbol() || !trendSupported()) return;
     if (!response.ok || !data.current) throw new Error(data.detail || "Señales no disponibles");
     trendCurrent = data.current;
+    trendCurrentSymbol = symbol;
     trendLoadError = false;
     const badge = document.getElementById("trend-direction");
     badge.textContent = data.current.direction;
@@ -1644,7 +1726,6 @@ async function loadTrend() {
 
     const recent = data.events.slice(-8).reverse();
     document.getElementById("trend-symbol-note").textContent =
-      (currentSymbol === "SOLUSDT" ? "SOL no forma parte de esta estrategia; se muestra BTC. " : "") +
       (data.holdout_evaluated ? "" : "Las entradas y salidas hasta el 27-11-2026 están ocultas hasta el examen final (2 dic). " +
         "Desde el 28-11-2026 se muestran todas: úsalas para practicar en tu cuenta demo.");
     body.replaceChildren(...(recent.length ? recent : []).map(event => {
@@ -1717,8 +1798,12 @@ async function loadTrend() {
     updateTradeLines();
     trendChart.timeScale().fitContent();
   } catch (error) {
+    if (symbol !== trendSymbol() || !trendSupported()) return;
     trendCurrent = null;
+    trendCurrentSymbol = null;
     trendLoadError = true;
+    clearTrendChart();
+    renderContext(null);
     renderAction();
     document.getElementById("trend-direction").textContent = "N/D";
     body.replaceChildren();
@@ -1752,7 +1837,7 @@ function showJournalError(text) {
 
 function suggestedCost() {
   const capital = Number(document.getElementById("trend-capital").value);
-  if (!trendCurrent || !Number.isFinite(capital) || capital <= 0) return null;
+  if (!trendReady() || !Number.isFinite(capital) || capital <= 0) return null;
   return Math.round(capital * Number(trendCurrent.leverage) * 100) / 100;
 }
 
@@ -1768,7 +1853,7 @@ function renderJournal() {
     document.getElementById("journal-open-line").textContent = "Abierta: " + open.direction + " " +
       symbol.replace("USDT", "") + " · " + money(open.cost) + " USDT desde " + money(open.entryPrice) +
       " (" + new Date(open.openedAt).toLocaleDateString("es-ES") + ")";
-  } else if (trendCurrent) {
+  } else if (trendReady()) {
     const direction = document.getElementById("journal-direction");
     const entry = document.getElementById("journal-entry");
     const cost = document.getElementById("journal-cost");
@@ -1876,6 +1961,7 @@ function changeSymbol(symbol) {
   currentSymbol = symbol;
   try { window.localStorage.setItem("aiTraderSymbol", symbol); } catch (error) { /* ignore */ }
   updateSymbolLabels();
+  resetTrendView();
   const backtest = document.getElementById("backtest-result");
   if (backtest) backtest.textContent = "Mercado cambiado a " + symbolLabel() + ". Ejecuta el backtest de nuevo.";
   const walkForward = document.getElementById("walk-forward-result");
