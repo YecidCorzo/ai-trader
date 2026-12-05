@@ -29,7 +29,7 @@ class DeflatedSharpeTests(unittest.TestCase):
 
     def test_invalid_inputs(self):
         with self.assertRaises(ValueError):
-            moments([0.1, 0.1, 0.1])
+            moments([0.25, 0.25, 0.25])
         with self.assertRaises(ValueError):
             moments([0.1])
         with self.assertRaises(ValueError):
