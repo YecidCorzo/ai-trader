@@ -205,3 +205,11 @@ with the day's numbers, why the panel says what it says, why the rule is LONG
 or SHORT (the three moving-average votes), the RSI, the distance to the exit
 as a possible loss, how to read the chart, 1X leverage and the daily close.
 Each topic is its own collapsed dropdown. It is educational text only.
+
+The "Volatilidad y comparar mercados" section draws the rolling 30-day
+annualized volatility (`volatility_history` in
+`backend/services/market_volatility.py`, same formula as the rule's sizing,
+on the dashboard's spot candles; no look-ahead) for the last year, with each
+day's move as bars, and one dropdown chart per coin on a shared scale. A
+beginner dropdown explains what high or low volatility means using the coin's
+own number. Descriptive only.

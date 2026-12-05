@@ -214,3 +214,16 @@ class DashboardSimpleLayoutTests(unittest.TestCase):
         self.assertIn("Journal.explainToday(", self.markup)
         self.assertIn('document.createElement("details")', self.markup)
         self.assertIn("No son una recomendación de inversión", self.markup)
+
+    def test_volatility_charts_live_in_the_collapsed_market_section(self):
+        section = self.markup.split('id="market-tools"')[1].split('id="advanced-tools"')[0]
+        self.assertIn('id="volatility-chart"', section)
+        self.assertIn('id="comparison-charts"', section)
+        self.assertIn("moneda por moneda", section)
+        self.assertIn('id="volatility-learn"', section)
+        self.assertIn('id="volatility-chart-box"', section)
+        self.assertIn('box.className = "learn-item coin-chart"', self.markup)
+        self.assertIn('section.addEventListener("toggle"', self.markup)
+        self.assertIn('node.tagName !== "DETAILS"', self.markup)
+        self.assertIn("Journal.volatilityChartData(", self.markup)
+        self.assertIn("menos dinero pone", self.markup)

@@ -174,6 +174,10 @@
     .simple-more > summary::before { content: "▸ "; color: #7da7ff; }
     .simple-more[open] > summary::before { content: "▾ "; }
     .simple-more[open] > summary { margin-bottom: 12px; }
+    .vol-chart { width: 100%; height: 320px; margin: 8px 0; }
+    .vol-chart.small-chart { height: 200px; margin: 4px 0 14px; }
+    .chart-title { margin: 16px 0 4px; font-size: 16px; color: #e8edf8; }
+    .coin-chart > .vol-chart { margin: 0 10px 10px; width: auto; }
     .learn-box > summary { border-color: #3156a5; color: #bfdbfe; }
     .learn-item { background: #0d1526; border: 1px solid #293953; border-radius: 10px; margin-bottom: 8px; }
     .learn-item > summary { cursor: pointer; list-style: none; padding: 11px 14px; font-size: 15px; font-weight: 700; color: #e8edf8; }
@@ -415,6 +419,18 @@
       <h2 id="volatility-heading">Volatilidad <span class="muted">· <span class="symbol-label">SOL / USDT</span> · velas diarias</span></h2>
       <div id="volatility-summary" class="status" aria-live="polite">Calculando volatilidad…</div>
       <div id="volatility-grid" class="vol-grid"></div>
+      <details class="simple-more learn-box" id="volatility-learn">
+        <summary>📘 ¿Qué significa volatilidad alta o baja?</summary>
+        <div id="volatility-learn-items"><p class="muted">Cargando…</p></div>
+      </details>
+      <details class="simple-more vol-dropdown" id="volatility-chart-box">
+        <summary>📈 Gráfico de volatilidad del último año</summary>
+      <div id="volatility-chart" class="vol-chart"></div>
+      <p class="muted small">Línea = volatilidad de 30 días (anualizada): <strong style="color:#22c55e">verde</strong> = baja (&lt;40%) ·
+        <strong style="color:#f59e0b">naranja</strong> = media (40–80%) · <strong style="color:#ef4444">roja</strong> = alta (80% o más).
+        Abajo, barras = cuánto subió (<strong style="color:#22c55e">verde</strong>) o bajó (<strong style="color:#ef4444">rojo</strong>) cada día, en %.</p>
+      </details>
+      <p class="muted" id="volatility-rule-note" hidden></p>
       <p class="muted">Más volatilidad significa movimientos más grandes en ambos sentidos y stops más amplios. No significa más ganancia.</p>
     </section>
 
@@ -429,6 +445,9 @@
           <tbody id="comparison-rows"><tr><td colspan="7" class="muted">Cargando comparación…</td></tr></tbody>
         </table>
       </div>
+      <h3 class="chart-title">Volatilidad de 30 días, moneda por moneda</h3>
+      <p class="muted small">Toca una moneda para ver su gráfico. Los tres usan la misma escala, para que puedas comparar la altura de las líneas.</p>
+      <div id="comparison-charts"></div>
       <p class="muted" id="comparison-note">Describe el pasado. No dice qué mercado será más rentable: eso solo se sabe con una estrategia probada en datos no vistos.</p>
     </section>
 
@@ -1014,6 +1033,90 @@ function formatPercent(value) {
   return value == null ? "N/D" : Number(value).toFixed(1) + "%";
 }
 
+const VOL_CHART_OPTIONS = {
+  layout: { background: { color: "#111827" }, textColor: "#d1d5db" },
+  grid: { vertLines: { color: "#273244" }, horzLines: { color: "#273244" } },
+  rightPriceScale: { borderColor: "#273244" }, timeScale: { borderColor: "#273244" }
+};
+const percentFormat = { type: "custom", formatter: value => value.toFixed(0) + "%" };
+let volChart = null, volLine = null, volMoves = null;
+const compareCharts = {};
+
+function makeVolChart(container) {
+  const chart = LightweightCharts.createChart(container, {
+    ...VOL_CHART_OPTIONS, width: container.clientWidth || 600, height: container.clientHeight || 300 });
+  window.addEventListener("resize", () => chart.applyOptions({ width: container.clientWidth || 600 }));
+  // The charts sit inside collapsed dropdowns: size them whenever one of those opens.
+  for (let node = container.parentElement; node; node = node.parentElement) {
+    if (node.tagName !== "DETAILS") continue;
+    const section = node;
+    section.addEventListener("toggle", () => {
+      if (!section.open || !container.clientWidth) return;
+      chart.applyOptions({ width: container.clientWidth });
+      chart.timeScale().fitContent();
+    });
+  }
+  return chart;
+}
+
+function renderVolatilityChart(history) {
+  const container = document.getElementById("volatility-chart");
+  if (!window.LightweightCharts || !container || !LightweightCharts.LineSeries) return;
+  const data = Journal.volatilityChartData(history);
+  if (!volChart) {
+    volChart = makeVolChart(container);
+    volLine = volChart.addSeries(LightweightCharts.LineSeries, {
+      lineWidth: 3, priceLineVisible: false, title: "Volatilidad 30d", priceFormat: percentFormat });
+    [[40, "media"], [80, "alta"]].forEach(([level, name]) => volLine.createPriceLine({
+      price: level, color: "#64748b", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: name }));
+    try {
+      volMoves = volChart.addSeries(LightweightCharts.HistogramSeries, {
+        priceLineVisible: false, title: "Movimiento diario", priceFormat: percentFormat }, 1);
+      const panes = volChart.panes ? volChart.panes() : [];
+      if (panes[1] && panes[1].setHeight) panes[1].setHeight(90);
+    } catch (error) { volMoves = null; }
+  }
+  volLine.setData(data.vol);
+  if (volMoves) volMoves.setData(data.moves);
+  volChart.timeScale().fitContent();
+}
+
+function renderComparisonChart(markets) {
+  // One small chart per coin, all on the same 0–max scale so heights compare fairly.
+  const holder = document.getElementById("comparison-charts");
+  if (!window.LightweightCharts || !holder || !LightweightCharts.LineSeries) return;
+  const ready = markets.filter(market => market.status === "ok" && Array.isArray(market.history))
+    .map(market => ({ market, data: Journal.volatilityChartData(market.history).vol }));
+  const top = Math.max(100, ...ready.flatMap(item => item.data.map(point => point.value))) * 1.05;
+  ready.forEach(({ market, data }) => {
+    let entry = compareCharts[market.code];
+    if (!entry) {
+      const box = document.createElement("details");
+      box.className = "learn-item coin-chart";
+      const title = document.createElement("summary");
+      const container = document.createElement("div");
+      container.className = "vol-chart small-chart";
+      box.append(title, container);
+      holder.append(box);
+      const chart = makeVolChart(container);
+      const line = chart.addSeries(LightweightCharts.LineSeries, {
+        lineWidth: 2, priceLineVisible: false, priceFormat: percentFormat });
+      [[40, "media"], [80, "alta"]].forEach(([level, name]) => line.createPriceLine({
+        price: level, color: "#64748b", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: name }));
+      entry = compareCharts[market.code] = { title, chart, line, top };
+      line.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: entry.top } }) });
+    }
+    entry.top = top;
+    const name = market.symbol.replace("/USDT", "");
+    const level = Journal.volLevel(market.realized_vol_30d_annual_percent);
+    entry.title.textContent = name + " · hoy " + formatPercent(market.realized_vol_30d_annual_percent) + " (" + level.name + ")";
+    entry.title.style.color = level.color;
+    entry.title.textContent = "📈 " + entry.title.textContent;
+    entry.line.setData(data);
+    entry.chart.timeScale().fitContent();
+  });
+}
+
 async function loadVolatility() {
   const summary = document.getElementById("volatility-summary");
   const grid = document.getElementById("volatility-grid");
@@ -1052,6 +1155,20 @@ async function loadVolatility() {
       box.append(name, number);
       return box;
     }));
+    renderVolatilityChart(data.history);
+    renderLearnList(document.getElementById("volatility-learn-items"),
+      Journal.explainVolatility(data.realized_vol_30d_annual_percent, symbolLabel().split(" ")[0]));
+    const note = document.getElementById("volatility-rule-note");
+    const exposure = Journal.ruleExposure(data.realized_vol_30d_annual_percent);
+    if (["BTCUSDT", "ETHUSDT"].includes(requested) && exposure != null) {
+      note.hidden = false;
+      note.textContent = "¿Para qué sirve? La regla de tendencia apunta a una volatilidad del 20%: cuanto más se mueve " +
+        "la moneda, menos dinero pone. Con " + formatPercent(data.realized_vol_30d_annual_percent) + " usaría más o menos un " +
+        Math.round(exposure * 100) + "% de tu dinero (20 ÷ " + Number(data.realized_vol_30d_annual_percent).toFixed(0) +
+        "). Aproximado: la regla lo calcula con los precios de futuros.";
+    } else {
+      note.hidden = true;
+    }
   } catch (error) {
     summary.textContent = "Volatilidad no disponible: " + error.message;
     grid.replaceChildren();
@@ -1085,6 +1202,7 @@ async function loadComparison() {
       if (market.code === currentSymbol) row.style.fontWeight = "700";
       return row;
     }));
+    renderComparisonChart(data.markets);
   } catch (error) {
     body.replaceChildren();
     const row = document.createElement("tr");
@@ -1228,6 +1346,22 @@ let lastContext = null;
 let trendLoadError = false;
 let lastTakeProfit = null;
 let lastIndicators = null;
+
+function renderLearnList(holder, items) {
+  if (!holder) return;
+  const wasOpen = Array.from(holder.querySelectorAll("details.learn-item")).map(node => node.open);
+  holder.replaceChildren(...items.map((item, index) => {
+    const box = document.createElement("details");
+    box.className = "learn-item";
+    box.open = Boolean(wasOpen[index]);
+    const title = document.createElement("summary");
+    title.textContent = item.title;
+    const text = document.createElement("p");
+    text.textContent = item.text;
+    box.append(title, text);
+    return box;
+  }));
+}
 
 function renderLearn(action) {
   const holder = document.getElementById("learn-items");

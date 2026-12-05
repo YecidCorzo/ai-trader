@@ -24,7 +24,7 @@ from services.strategy_acceptance import (
     ADVANCED_STRATEGY_ACCEPTANCE_CONFIG,
 )
 from services.multi_timeframe_analysis import MultiTimeframeAnalysisService
-from services.market_volatility import volatility_profile
+from services.market_volatility import volatility_history, volatility_profile
 from services.trend_signal_history import fetch_perp_daily_candles, signal_history
 from services.market_context import fetch_funding_rate, market_context
 from services.binance_vision_data import VisionDataError
@@ -300,6 +300,7 @@ def _daily_profile(service):
     ]
     profile = volatility_profile(candles)
     profile["history_end"] = candles[-1]["time"] if candles else None
+    profile["history"] = volatility_history(candles)
     return profile
 
 
