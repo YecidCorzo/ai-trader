@@ -242,3 +242,9 @@ class DashboardSimpleLayoutTests(unittest.TestCase):
         self.assertNotIn("!trendCurrent)", self.markup)
         # A failed volatility load clears the previous coin's chart.
         self.assertIn("if (volLine) volLine.setData([]);", self.markup)
+
+    def test_coin_switch_clears_size_risk_and_take_profit(self):
+        reset = self.markup.split("function resetTrendView() {")[1].split("\n}\n")[0]
+        for field in ("trend-cost", "trend-exit", "trend-risk", "trend-tp", "trend-meaning", "trend-entry-flag"):
+            self.assertIn(f'"{field}"', reset)
+        self.assertIn("liveCrossed:", self.markup)

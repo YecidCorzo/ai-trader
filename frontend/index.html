@@ -1267,7 +1267,10 @@ function resetTrendView() {
   badge.textContent = "…";
   badge.className = "trend-badge";
   delete document.getElementById("trend-section").dataset.direction;
-  ["trend-since", "trend-entry", "trend-leverage"].forEach(id => { document.getElementById(id).textContent = "…"; });
+  ["trend-since", "trend-entry", "trend-leverage", "trend-cost", "trend-exit", "trend-risk", "trend-tp"]
+    .forEach(id => { document.getElementById(id).textContent = "…"; });
+  ["trend-cost-detail", "trend-exit-detail", "trend-risk-detail", "trend-meaning", "trend-entry-flag", "trend-tp-detail"]
+    .forEach(id => { document.getElementById(id).textContent = ""; });
   document.getElementById("trend-events").replaceChildren();
   applySymbolMode();
   renderAction();
@@ -1573,6 +1576,9 @@ function renderAction() {
     exitLevel: trendCurrent && Number(trendCurrent.exit_level),
     openTrade,
     exitAlreadyCrossed,
+    // The live price on the wrong side of the exit counts too (the distance below is unsigned).
+    liveCrossed: trendCurrent.direction === "LONG"
+      ? entryNow() <= Number(trendCurrent.exit_level) : entryNow() >= Number(trendCurrent.exit_level),
     caution: Boolean(lastContext && lastContext.caution),
     rsi: lastContext ? lastContext.rsi_14 : null,
     // Distance from the price you would enter at now (live when available, else the last close).
@@ -1804,6 +1810,10 @@ async function loadTrend() {
     trendLoadError = true;
     clearTrendChart();
     renderContext(null);
+    ["trend-cost", "trend-exit", "trend-risk", "trend-tp", "trend-since", "trend-entry", "trend-leverage"]
+      .forEach(id => { document.getElementById(id).textContent = "…"; });
+    ["trend-cost-detail", "trend-exit-detail", "trend-risk-detail", "trend-meaning", "trend-entry-flag", "trend-tp-detail"]
+      .forEach(id => { document.getElementById(id).textContent = ""; });
     renderAction();
     document.getElementById("trend-direction").textContent = "N/D";
     body.replaceChildren();

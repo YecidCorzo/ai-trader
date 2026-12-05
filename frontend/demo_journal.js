@@ -117,8 +117,14 @@
       return { kind: "hold", title: "MANTÉN tu " + rule + " de " + coin + ". No hagas nada.", detail: exitText.trim() };
     }
     if (input.exitAlreadyCrossed) {
-      return { kind: "wait", title: "ESPERA",
+      return { kind: "wait", reason: "exit_crossed", title: "ESPERA",
         detail: "El último cierre ya está al otro lado del nivel de salida: la regla puede cambiar mañana. Mira después de la 01:00." };
+    }
+    if (input.liveCrossed) {
+      // The live price is already past the exit: if the day closes there, the rule exits or flips.
+      return { kind: "wait", size: 0, reason: "exit_crossed", title: "ESPERA: hoy no abras nada en " + coin,
+        detail: "El precio de ahora ya está " + (rule === "LONG" ? "por debajo" : "por encima") + " de la salida (" +
+          money(exit) + "). Si el día cierra así, la regla cambia a la 01:00. Vuelve a mirar después de la 01:00." };
     }
     // Late-entry guard (display guidance, not part of the tested rule): if the
     // move is already extended (RSI extreme in the rule's direction) or the
@@ -209,7 +215,11 @@
         "Tu operación va en contra de lo que dice ahora la regla (" + rule + "). Cuando la tendencia cambia, la regla " +
         "sale de la operación antigua para no seguir perdiendo."]
     }[action.kind];
-    if (verdict) items.push({ title: verdict[0], text: verdict[1] });
+    if (action.kind === "wait" && action.reason === "exit_crossed") {
+      items.push({ title: "¿Por qué hoy dice ESPERA?",
+        text: "El precio ya ha cruzado la salida de la regla. Si el día cierra así, a la 01:00 la regla sale o cambia de " +
+          "dirección. Entrar ahora sería apostar justo cuando la tendencia puede estar terminando." });
+    } else if (verdict) items.push({ title: verdict[0], text: verdict[1] });
     items.push({ title: "LONG y SHORT",
       text: "LONG = ganas si el precio SUBE. SHORT = ganas si el precio BAJA. Hoy la regla dice " + rule +
         ": apuesta a que " + coin + (isLong ? " sube." : " baja.") });
