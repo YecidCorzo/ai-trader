@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 
 from services.binance_vision_data import (
-    VisionDataError, _verified_csv, default_fetch, funding_url, kline_url,
+    VisionDataError, _verified_csv, daily_kline_url, default_fetch, funding_url, kline_url,
     parse_funding_csv, parse_kline_csv, validate_daily_series, validate_funding_coverage,
 )
 from services.trend_long_short import (
@@ -67,6 +67,19 @@ def load_sol_history(fetch=default_fetch) -> dict:
     exam_start = data_start + timedelta(days=WARM_UP_DAYS)
     end_ms = (EXAM_END - date(1970, 1, 1)).days * DAY_MS + DAY_MS
     candles = [c for c in candles if c.open_time < end_ms]
+    # Amendment 1 (pre-registration): a day absent from its monthly archive is taken
+    # from the official checksummed daily archive of the same day, never interpolated.
+    present = {_day(c.open_time) for c in candles}
+    filled_days = []
+    day = data_start
+    while day <= EXAM_END:
+        if day not in present:
+            url = daily_kline_url(SYMBOL, day)
+            rows = parse_kline_csv(_verified_csv(url, fetch, provenance), url)
+            candles.extend(c for c in rows if _day(c.open_time) == day)
+            filled_days.append(str(day))
+        day += timedelta(days=1)
+    candles.sort(key=lambda candle: candle.open_time)
     validate_daily_series(candles, data_start, EXAM_END, SYMBOL)
 
     funding = []
@@ -77,7 +90,7 @@ def load_sol_history(fetch=default_fetch) -> dict:
     funding = sorted((e for e in funding if start_ms <= e.time < end_ms), key=lambda e: e.time)
     validate_funding_coverage(funding, exam_start, EXAM_END, SYMBOL)
     return {"candles": candles, "funding": funding, "provenance": provenance,
-            "data_start": data_start, "exam_start": exam_start}
+            "data_start": data_start, "exam_start": exam_start, "daily_archive_days": filled_days}
 
 
 def _run(candles, funding, start, end, factory) -> dict:
@@ -121,8 +134,11 @@ def markdown(report: dict) -> str:
     lines = [f"# {EXAM_ID}", "", f"Rule: `{CONFIG_ID}` (unchanged). Status: **{report['status']}**.", ""]
     if report["status"] == "BLOCKED":
         return "\n".join(lines + [f"BLOCKED (not an evaluation): {report.get('error')}", ""])
+    filled = report.get("daily_archive_days") or []
     lines += [f"Exam period: {report['exam_period'][0]} to {report['exam_period'][1]} "
-              f"(data from {report['data_start']}).", "",
+              f"(data from {report['data_start']}).",
+              "Days missing from monthly archives, taken from official daily archives (amendment 1): "
+              + (", ".join(filled) if filled else "none") + ".", "",
               f"## Decision: **{report['decision']['decision']}** "
               f"({report['decision']['criteria_passed']}/{report['decision']['criteria_total']} gates)", "",
               "| Gate | Actual | Required | Passed |", "|---|---|---|---|"]
@@ -157,7 +173,7 @@ def main(argv=None, fetch=None) -> int:
             "github_run_id": os.environ.get("GITHUB_RUN_ID"), "git_commit": os.environ.get("GITHUB_SHA"),
             "safety": {"exchange_credentials_used": False, "exchange_orders_submitted": False,
                        "live_trading_authorized": False,
-                       "data_source": "data.binance.vision public monthly files (checksummed)"}}
+                       "data_source": "data.binance.vision public monthly files, plus daily files only for days missing from a monthly file (all checksummed)"}}
     exit_code = 0
     try:
         history = load_sol_history(fetch or default_fetch)
@@ -167,6 +183,7 @@ def main(argv=None, fetch=None) -> int:
                   "exam_period": [str(history["exam_start"]), str(EXAM_END)],
                   "decision": exam["decision"], "results": exam["results"],
                   "informational_2024_2026": exam["informational_2024_2026"],
+                  "daily_archive_days": history["daily_archive_days"],
                   "provenance": history["provenance"]}
         if not exam["reconciled"]:
             report["error"] = "Ledger no reconciliado: " + json.dumps(

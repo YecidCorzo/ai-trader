@@ -88,6 +88,25 @@ Missing or non-finite metrics fail closed.
 - **BLOCKED** (data problem): not an evaluation. It may be re-run only after
   the data problem is fixed, and the report must say so.
 
+## Amendment 1 (2026-12-05, before any evaluation)
+
+The first dispatch (run 47531671379) stopped at data validation, before any
+simulation or metric was computed: BLOCKED with "falta o se duplica la vela
+del 2022-02-26". A timestamps-only diagnostic (no prices, run 47531838849)
+found that Binance's **monthly** `SOLUSDT-1d-2022-02` archive has 25 rows and
+lacks 2022-02-26, 27 and 28. Binance's official **daily** archives for those
+days exist. BTC and ETH have all 28 rows. A second timestamps-only check of every month
+(run 47532040399) found one more gap, 2022-04-01 and 2022-04-02 in the April monthly
+archive, also present as daily archives. Funding archives cover every day.
+
+Data fix, decided without seeing any result: a day that is absent from its
+monthly klines archive is taken from the official daily klines archive for
+that day (`futures/um/daily/klines/SOLUSDT/1d/`), verified against its own
+`.CHECKSUM`. Days present in the monthly archive are never replaced. Nothing
+is interpolated, and a day missing from both archives is still BLOCKED. The
+report lists every day taken from a daily archive. The rule, period, costs,
+capital and gates are unchanged, and the exam is still evaluated once.
+
 ## Single evaluation
 
 The exam runs only via the `trend-ls-v1-sol-exam.yml` workflow. It is
