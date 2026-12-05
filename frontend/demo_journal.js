@@ -173,6 +173,98 @@
       detail: "Isolated · 1X · Market · " + button + "." + exitText };
   }
 
+  // Beginner explanations with today's numbers. Pure text, for the "Aprende" box.
+  function explainToday(input) {
+    const coin = (input && input.coin) || "la moneda";
+    const rule = input && input.direction;
+    if (!["LONG", "SHORT"].includes(rule)) return [];
+    const isLong = rule === "LONG";
+    const num = (value, digits) => Number(value).toLocaleString("es-ES",
+      { minimumFractionDigits: digits == null ? 2 : digits, maximumFractionDigits: digits == null ? 2 : digits });
+    const price = Number(input.price);
+    const exit = Number(input.exit);
+    const rsi = input.rsi == null ? NaN : Number(input.rsi);
+    const items = [];
+    const action = input.action || {};
+    const away = Number.isFinite(price) && price > 0 && Number.isFinite(exit) && exit > 0
+      ? Math.abs(exit - price) / price * 100 : NaN;
+    const verdict = {
+      wait: ["¿Por qué hoy dice ESPERA?",
+        "La tendencia sigue siendo " + rule + ", pero el precio ya se movió tanto que entrar ahora es arriesgado" +
+        (Number.isFinite(away) ? ": la salida está a un " + num(away, 1) + "%" : "") +
+        (Number.isFinite(rsi) ? " y el RSI está en " + num(rsi, 0) : "") +
+        ". Es como subirse a un tren que ya ha salido: puedes, pero si frena de golpe te caes. Esperar puede hacerte " +
+        "perder parte del movimiento, pero evita la peor entrada."],
+      careful: ["¿Por qué hoy dice ENTRA CON LA MITAD?",
+        "La tendencia es " + rule + ", pero el precio ya se ha movido bastante" +
+        (Number.isFinite(away) ? " (la salida está a un " + num(away, 1) + "%)" : "") +
+        ". Con la mitad del dinero participas, pero si el precio se da la vuelta pierdes la mitad."],
+      enter: ["¿Por qué hoy dice ENTRA YA?",
+        "La tendencia es " + rule + " y la salida está cerca" + (Number.isFinite(away) ? " (" + num(away, 1) + "%)" : "") +
+        ": si la regla se equivoca, sabes cuánto perderías y no es mucho. Es el tipo de entrada que se probó en el backtest."],
+      hold: ["¿Por qué hoy dice MANTÉN?",
+        "Ya tienes una operación en la misma dirección que la regla. Mientras el cierre diario no cruce la salida, " +
+        "la tendencia sigue y no hay nada que hacer. Lo más difícil en trading es no tocar lo que funciona."],
+      switch: ["¿Por qué hoy dice CIERRA?",
+        "Tu operación va en contra de lo que dice ahora la regla (" + rule + "). Cuando la tendencia cambia, la regla " +
+        "sale de la operación antigua para no seguir perdiendo."]
+    }[action.kind];
+    if (verdict) items.push({ title: verdict[0], text: verdict[1] });
+    items.push({ title: "LONG y SHORT",
+      text: "LONG = ganas si el precio SUBE. SHORT = ganas si el precio BAJA. Hoy la regla dice " + rule +
+        ": apuesta a que " + coin + (isLong ? " sube." : " baja.") });
+    const smas = (input.smas || []).filter(item => Number.isFinite(Number(item.value)));
+    if (smas.length) {
+      const below = smas.filter(item => item.vote === "SHORT").length;
+      const lines = smas.map(item => "media de " + item.days + " días = " + num(item.value) + " → el precio está " +
+        (item.vote === "SHORT" ? "por DEBAJO (vota SHORT)" : "por ENCIMA (vota LONG)"));
+      items.push({ title: "¿Por qué " + rule + " y no " + (isLong ? "SHORT" : "LONG") + "? Las medias móviles",
+        text: "Una media de 50 días es el precio promedio de los últimos 50 cierres diarios. Suaviza los saltos y enseña " +
+          "hacia dónde va el precio a medio plazo: si el precio está por debajo de su media, la tendencia de ese plazo es " +
+          "bajista; si está por encima, alcista. Hoy, con " + coin + " a " + num(price) + ": " + lines.join("; ") + ". " +
+          (smas.length - below) + " votan LONG y " + below + " votan SHORT, y gana la mayoría (2 de 3): " + rule + ". " +
+          "Quizá has oído hablar de la EMA: es parecida, pero da más peso a los últimos días. Esta regla usa la media " +
+          "simple (SMA), que es la que se probó en el backtest." });
+    }
+    if (Number.isFinite(rsi)) {
+      const state = rsi < 30 ? "BAJÓ muy rápido (se llama «sobrevendido»)"
+        : rsi > 70 ? "SUBIÓ muy rápido (se llama «sobrecomprado»)" : "no se ha movido de forma extrema";
+      const against = (isLong && rsi > 70) || (!isLong && rsi < 30);
+      items.push({ title: "El RSI (la línea morada de abajo en la gráfica)",
+        text: "Es un número de 0 a 100 que mide lo fuerte y rápido que se ha movido el precio en los últimos 14 días. " +
+          "Por debajo de 30: ha bajado muy rápido. Por encima de 70: ha subido muy rápido. No dice hacia dónde irá, " +
+          "pero después de un movimiento extremo a menudo hay un respiro o un rebote, aunque no siempre. Hoy está en " +
+          num(rsi, 0) + ": " + coin + " " + state + "." +
+          (against ? " Entrar ahora en " + rule + " sería «perseguir» un movimiento que ya ocurrió; por eso el panel " +
+            "pide prudencia." : "") +
+          " La regla no usa el RSI para decidir LONG o SHORT; el panel solo lo usa para aconsejarte cuándo entrar." });
+    }
+    if (Number.isFinite(away)) {
+      const loss = away + 0.12;
+      items.push({ title: "El % hasta la salida = cuánto podrías perder",
+        text: "Es cuánto tendría que " + (isLong ? "BAJAR" : "SUBIR") + " " + coin + " para que la regla diga «sal». Hoy: " +
+          num(away, 1) + "%. Ejemplo: si entras con 100 USDT en " + rule + " a 1X y el precio llega a la salida, pierdes " +
+          "unos " + num(loss, 0) + " USDT (con comisiones). Cuanto más lejos esté la salida, más arriesgas. Por eso, con " +
+          "más de un 40%, el panel te dice ESPERA. La salida está lejos cuando el precio se ha alejado mucho de sus medias, " +
+          "porque las medias van «detrás» del precio." });
+    }
+    const since = /^\d{4}-\d{2}-\d{2}$/.test(input.since || "") ? input.since.slice(8, 10) + "/" + input.since.slice(5, 7) : null;
+    items.push({ title: "Cómo leer la gráfica de hoy",
+      text: "Cada vela es un día: verde si cerró más alto que abrió, roja si cerró más bajo. El fondo " +
+        (isLong ? "verde" : "rojo") + " indica que la regla está en " + rule + (since ? " desde el " + since : "") + ". " +
+        "La flecha " + (isLong ? "verde ▲" : "roja ▼") + " marca el día en que cambió. La línea azul es el precio al que " +
+        "entró la regla ese día (no es tu entrada si no tienes nada abierto). La línea naranja discontinua es la salida" +
+        (Number.isFinite(exit) && exit > 0 ? " (" + num(exit) + ")" : "") + ". Las tres líneas de medias se pintan " +
+        "de rojo si votan SHORT y de verde si votan LONG. Abajo, la línea morada es el RSI, con dos rayas en 30 y 70." });
+    items.push({ title: "¿Por qué 1X y no 10X?",
+      text: "Con 1X solo arriesgas el dinero que pones. Con 10X mueves 10 veces más dinero: un movimiento de cerca " +
+        "del 10% en tu contra te liquida, es decir, pierdes todo lo que pusiste en esa operación." });
+    items.push({ title: "El cierre diario (la 01:00)",
+      text: "La regla solo mira el precio una vez al día, al cierre de la vela diaria (01:00 hora de Suecia). Lo que " +
+        "pase durante el día no cuenta. Así evitas reaccionar a cada subida o bajada." });
+    return items;
+  }
+
   function emptyState() {
     return { version: 1, open: {}, history: [] };
   }
@@ -202,6 +294,6 @@
     return [header.join(",")].concat(rows).join("\n") + "\n";
   }
 
-  return { DEFAULT_FEE_RATE, STORAGE_KEY, LATE_ENTRY_DISTANCE, WAIT_ENTRY_DISTANCE, WAIT_RSI_LOW, WAIT_RSI_HIGH, validateOpen, computeResult, summarize, nextAction, directAction,
+  return { DEFAULT_FEE_RATE, STORAGE_KEY, LATE_ENTRY_DISTANCE, WAIT_ENTRY_DISTANCE, WAIT_RSI_LOW, WAIT_RSI_HIGH, validateOpen, computeResult, summarize, nextAction, directAction, explainToday,
     emptyState, parseState, toCsv };
 });
