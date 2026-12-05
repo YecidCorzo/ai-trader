@@ -2061,6 +2061,11 @@ function renderAdherence(history) {
       item.append(strong, amount);
       return item;
     }));
+    if (data.eventsMissing) {
+      const item = document.createElement("li");
+      item.textContent = data.eventsMissing + " salida(s) sin comparar: cambia a esa moneda (BTC/ETH) para cargar las señales de la regla.";
+      effects.append(item);
+    }
     if (data.pending) {
       const item = document.createElement("li");
       item.textContent = data.pending + " salida(s) pendiente(s): la regla aún no ha salido, así que todavía no se puede comparar.";
@@ -2084,7 +2089,7 @@ function renderAdherence(history) {
       return row;
     }
     row.append(date, market, verdict, effectCell(comparison.entryEffect, "N/D"),
-      effectCell(comparison.exitEffect, comparison.pending ? "pendiente" : "N/D"), effectCell(comparison.costEffect, "N/D"));
+      effectCell(comparison.exitEffect, comparison.pending ? "pendiente" : comparison.eventsMissing ? "sin datos" : "N/D"), effectCell(comparison.costEffect, "N/D"));
     return row;
   }));
   renderLearnList(document.getElementById("adherence-learn"), Journal.explainAdherence());

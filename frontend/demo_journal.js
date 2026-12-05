@@ -403,11 +403,13 @@
       const modelFees = cost * MODEL_COST_PER_SIDE + quantity * exitPrice * MODEL_COST_PER_SIDE;
       const costEffect = round2(modelFees - trade.result.fees);
       if (trade.reason !== "rule_changed") flags.push(trade.reason === "liquidation" ? "liquidated" : "early_exit");
-      ruleExitInfo = ruleExit(rule, events);
+      // Without this coin's rule events loaded, the exit is unknown (not "pending").
+      const eventsMissing = !Array.isArray(events);
+      ruleExitInfo = eventsMissing ? null : ruleExit(rule, events);
       if (ruleExitInfo) exitEffect = round2(sign * quantity * (exitPrice - ruleExitInfo.price));
-      else pending = true;
+      else if (!eventsMissing) pending = true;
       return { status: "closed", flags, lateDays, sizeRatio, entryEffect, exitEffect, costEffect,
-        funding: trade.result.funding, ruleExit: ruleExitInfo, pending };
+        funding: trade.result.funding, ruleExit: ruleExitInfo, pending, eventsMissing };
     }
     return { status: "open", flags, lateDays, sizeRatio, entryEffect };
   }
@@ -429,6 +431,7 @@
       late: tracked.filter(row => row.comparison.flags.includes("late")).length,
       earlyExits: tracked.filter(row => row.comparison.flags.includes("early_exit")).length,
       pending: tracked.filter(row => row.comparison.pending).length,
+      eventsMissing: tracked.filter(row => row.comparison.eventsMissing).length,
       entryEffect: sum("entryEffect"),
       exitEffect: sum("exitEffect"),
       costEffect: sum("costEffect"),

@@ -278,3 +278,16 @@ test("adherence summary counts deviations and skips old trades without rule data
   assert.ok(J.explainAdherence().length >= 4);
   assert.match(J.toCsv(history), /rule_direction/);
 });
+
+test("missing rule events for a coin are not reported as pending", () => {
+  const rule = J.ruleSnapshot(current, 1000);
+  const trade = { symbol: "ETHUSDT", direction: "LONG", entryPrice: 100, cost: 1000, openedAt: "2026-12-02T01:00:00Z",
+    exitPrice: 110, closedAt: "2026-12-04T01:00:00Z", reason: "manual", rule, result: { fees: 1, funding: 0, net: 99 } };
+  const c = J.ruleComparison(trade, undefined);
+  assert.equal(c.pending, false);
+  assert.equal(c.eventsMissing, true);
+  assert.equal(c.exitEffect, null);
+  const s = J.adherenceSummary([trade], { BTCUSDT: events });
+  assert.equal(s.pending, 0);
+  assert.equal(s.eventsMissing, 1);
+});
