@@ -174,6 +174,12 @@
     .simple-more > summary::before { content: "▸ "; color: #7da7ff; }
     .simple-more[open] > summary::before { content: "▾ "; }
     .simple-more[open] > summary { margin-bottom: 12px; }
+    .learn-box > summary { border-color: #3156a5; color: #bfdbfe; }
+    .learn-item { background: #0d1526; border: 1px solid #293953; border-radius: 10px; margin-bottom: 8px; }
+    .learn-item > summary { cursor: pointer; list-style: none; padding: 11px 14px; font-size: 15px; font-weight: 700; color: #e8edf8; }
+    .learn-item > summary::before { content: "＋ "; color: #7da7ff; }
+    .learn-item[open] > summary::before { content: "－ "; }
+    .learn-item p { margin: 0; padding: 0 14px 12px; font-size: 15px; line-height: 1.55; color: #c9d3e6; }
     .action-title { font-size: 26px; font-weight: 800; line-height: 1.25; }
     .action-detail { margin-top: 6px; font-size: 16px; color: #c9d3e6; }
     @media (max-width: 560px) { .action-title { font-size: 21px; } }
@@ -275,6 +281,11 @@
         <div class="simple-fact"><div class="muted">Salida de la regla</div><div class="value" id="fact-exit">…</div><p id="fact-exit-note"></p></div>
         <div class="simple-fact"><div class="muted">Tu operación</div><div class="value" id="fact-mine">…</div><p id="fact-mine-note"></p></div>
       </div>
+      <details class="simple-more learn-box" id="learn-box">
+        <summary>📘 Aprende: qué significa todo esto (con los números de hoy)</summary>
+        <div id="learn-items"><p class="muted">Cargando…</p></div>
+        <p class="muted small">Explicaciones para aprender. No son una recomendación de inversión.</p>
+      </details>
       <details class="simple-more" id="bitunix-howto">
         <summary>¿Cómo lo hago en Bitunix?</summary>
       <div class="manual-box">
@@ -1216,6 +1227,35 @@ function updateTakeProfit(cost, capital) {
 let lastContext = null;
 let trendLoadError = false;
 let lastTakeProfit = null;
+let lastIndicators = null;
+
+function renderLearn(action) {
+  const holder = document.getElementById("learn-items");
+  if (!holder || !Journal || !Journal.explainToday || !trendCurrent) return;
+  const smas = [50, 100, 200].map(days => {
+    const line = lastIndicators && lastIndicators["sma" + days];
+    const points = line && line.points;
+    return { days, value: points && points.length ? points[points.length - 1].value : NaN, vote: line && line.vote };
+  });
+  const items = Journal.explainToday({
+    coin: trendSymbol().replace("USDT", ""), direction: trendCurrent.direction, price: entryNow(),
+    exit: Number(trendCurrent.exit_level), rsi: lastContext ? lastContext.rsi_14 : null, smas,
+    action, since: trendCurrent.since_execute_on
+  });
+  // Keep open whichever topics the person had open (by position) when the numbers refresh.
+  const wasOpen = Array.from(holder.querySelectorAll("details.learn-item")).map(node => node.open);
+  holder.replaceChildren(...items.map((item, index) => {
+    const box = document.createElement("details");
+    box.className = "learn-item";
+    box.open = Boolean(wasOpen[index]);
+    const title = document.createElement("summary");
+    title.textContent = item.title;
+    const text = document.createElement("p");
+    text.textContent = item.text;
+    box.append(title, text);
+    return box;
+  }));
+}
 
 function renderSteps(action, coin) {
   // Bitunix steps that match the owner's phone screen, for today's action only.
@@ -1331,6 +1371,7 @@ function renderAction() {
   document.getElementById("action-detail").textContent = action.detail;
   renderFacts(action, openTrade);
   renderSteps(action, symbol.replace("USDT", ""));
+  renderLearn(action);
 }
 
 let trendLines = {};
@@ -1455,6 +1496,7 @@ async function loadTrend() {
     badge.className = "trend-badge " + (data.current.direction === "LONG" ? "trend-long" : "trend-short");
     badge.textContent = data.current.direction === "LONG" ? "LONG ▲" : "SHORT ▼";
     document.getElementById("trend-section").dataset.direction = data.current.direction;
+    lastIndicators = data.indicators || null;
     renderContext(data.context);
     renderJournal();
     document.getElementById("trend-since").textContent = data.current.since_execute_on;

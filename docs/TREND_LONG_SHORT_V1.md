@@ -199,3 +199,9 @@ Since 2026-12-05 the panel is laid out as one decision box, three facts (price
 now, the rule's exit with its distance, and the person's own open trade), the
 Bitunix steps for today's action only, and the journal. Size, risk, Take
 Profit, RSI/MACD context and the chart are collapsed under "Ver más".
+
+The "📘 Aprende" box (`explainToday` in `frontend/demo_journal.js`) explains,
+with the day's numbers, why the panel says what it says, why the rule is LONG
+or SHORT (the three moving-average votes), the RSI, the distance to the exit
+as a possible loss, how to read the chart, 1X leverage and the daily close.
+Each topic is its own collapsed dropdown. It is educational text only.

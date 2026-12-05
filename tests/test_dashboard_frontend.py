@@ -205,3 +205,12 @@ class DashboardSimpleLayoutTests(unittest.TestCase):
         self.assertIn("function renderSteps(action, coin)", self.markup)
         self.assertIn("No uses la barra deslizante", self.markup)
         self.assertIn('cámbialo a ", { b: "Market" }', self.markup)
+
+    def test_learn_box_is_collapsed_topic_by_topic(self):
+        hero = self.markup.split('id="trend-heading"')[1]
+        self.assertLess(hero.index('id="simple-facts"'), hero.index('id="learn-box"'))
+        self.assertLess(hero.index('id="learn-box"'), hero.index('id="bitunix-howto"'))
+        self.assertNotIn('id="learn-box" open', self.markup)
+        self.assertIn("Journal.explainToday(", self.markup)
+        self.assertIn('document.createElement("details")', self.markup)
+        self.assertIn("No son una recomendación de inversión", self.markup)

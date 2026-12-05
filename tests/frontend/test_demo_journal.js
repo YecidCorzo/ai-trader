@@ -140,3 +140,30 @@ test("rsi missing does not count as extreme", () => {
   assert.equal(J.directAction({ ...base, rsi: null }).kind, "enter");
   assert.equal(J.directAction({ ...base }).kind, "enter");
 });
+
+test("beginner explanations use today's numbers", () => {
+  const items = J.explainToday({ coin: "BTC", direction: "SHORT", price: 45474.3, exit: 71025.89, rsi: 12.5,
+    action: { kind: "wait" }, since: "2026-11-16",
+    smas: [{ days: 50, value: 70663.85, vote: "SHORT" }, { days: 100, value: 75940.83, vote: "SHORT" },
+           { days: 200, value: 71054.76, vote: "SHORT" }] });
+  const text = items.map(item => item.title + " " + item.text).join("\n");
+  assert.match(text, /ganas si el precio BAJA/);
+  assert.match(text, /0 votan LONG y 3 votan SHORT/);
+  assert.match(text, /EMA/);
+  assert.match(text, /Hoy está en 13: BTC BAJÓ muy rápido/);
+  assert.match(text, /56,2%/);
+  assert.match(text, /pierdes unos 56 USDT/);
+  assert.match(text, /1X/);
+  assert.equal(items[0].title, "¿Por qué hoy dice ESPERA?");
+  assert.match(items[0].text, /56,2%.*RSI está en 13/);
+  assert.match(text, /¿Por qué SHORT y no LONG\?/);
+  assert.match(text, /fondo rojo indica que la regla está en SHORT desde el 16\/11/);
+  assert.match(text, /salida \(71\.?025,89\)/);
+  const enter = J.explainToday({ coin: "ETH", direction: "LONG", price: 100, exit: 90, action: { kind: "enter" } });
+  assert.equal(enter[0].title, "¿Por qué hoy dice ENTRA YA?");
+  assert.match(enter[0].text, /salida está cerca \(10,0%\)/);
+  assert.deepEqual(J.explainToday({ direction: null }), []);
+  const noRsi = J.explainToday({ coin: "ETH", direction: "LONG", price: 100, exit: 90, rsi: null, smas: [] });
+  assert.ok(!noRsi.some(item => /RSI/.test(item.title)));
+  assert.match(noRsi.map(i => i.text).join(" "), /tendría que BAJAR ETH/);
+});
