@@ -189,6 +189,22 @@ of runs of 5, 10 or 15 losses in 100 trades at the development-run win rate
 at 1%, 3% and 5% risk per trade. It changes nothing in v1 sizing (20% volatility
 target, capped at 1.0x).
 
+### Demo journal: plan adherence (display only)
+
+Each demo trade opened in the journal now stores what the rule said that day:
+direction, entry day, the rule's entry price and the suggested cost (issue #178).
+After closing, `ruleComparison` in `frontend/demo_journal.js` splits the
+difference from the rule into:
+
+- **Entry:** the price difference against the rule's open, including days of delay.
+- **Exit:** the price difference against the rule's own exit, which is the next
+  direction change. While the rule has not exited, it is shown as "pendiente".
+- **Fees:** the difference against the backtest model of 0.15% per side.
+  Funding is shown separately.
+
+Trades against the rule are counted as a whole. Older trades without rule data
+are not compared. This is local to the browser and changes no rule.
+
 ## Dashboard panel (entries and exits) and the hold-out
 
 `GET /api/trend-signals` and the dashboard panel show the v1 direction changes

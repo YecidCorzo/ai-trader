@@ -339,6 +339,129 @@
     ];
   }
 
+  // ---- Plan adherence (issue #178): my result versus the v1 rule ----
+  // v1 cost model per side (0.10% fee + 0.05% slippage), used only for comparison.
+  const MODEL_COST_PER_SIDE = 0.0015;
+
+  function dayOf(iso) {
+    return typeof iso === "string" ? iso.slice(0, 10) : null;
+  }
+
+  function daysBetween(fromDay, toDay) {
+    const a = Date.parse(fromDay + "T00:00:00Z");
+    const b = Date.parse(toDay + "T00:00:00Z");
+    return Number.isFinite(a) && Number.isFinite(b) ? Math.round((b - a) / 86400000) : null;
+  }
+
+  // What the rule said when the trade was opened (stored with the trade).
+  function ruleSnapshot(current, suggestedCost) {
+    if (!current || !["LONG", "SHORT"].includes(current.direction)) return null;
+    const since = /^\d{4}-\d{2}-\d{2}$/.test(current.since_execute_on || "") ? current.since_execute_on : null;
+    const entry = Number(current.entry_price);
+    return {
+      direction: current.direction,
+      since,
+      entryPrice: Number.isFinite(entry) && entry > 0 ? entry : null,
+      suggestedCost: Number.isFinite(Number(suggestedCost)) && Number(suggestedCost) > 0 ? Number(suggestedCost) : null
+    };
+  }
+
+  // The rule's own exit: the first direction change after the rule's entry day.
+  function ruleExit(rule, events) {
+    if (!rule || !rule.since || !Array.isArray(events)) return null;
+    const next = events.find(event => event && event.execute_on > rule.since && event.direction !== rule.direction);
+    if (!next || next.execution_open == null) return null;
+    const price = Number(next.execution_open);
+    return Number.isFinite(price) && price > 0 ? { day: next.execute_on, price } : null;
+  }
+
+  // Splits "my result - the rule's result" into entry, exit and cost effects (USDT, same size as mine).
+  // Positive = better than the rule. Informational only.
+  function ruleComparison(trade, events) {
+    const rule = trade && trade.rule;
+    if (!rule) return { status: "no_rule", flags: [] };
+    const entry = Number(trade.entryPrice);
+    const cost = Number(trade.cost);
+    const quantity = cost / entry;
+    const sign = trade.direction === "LONG" ? 1 : -1;
+    const flags = [];
+    if (trade.direction !== rule.direction) {
+      flags.push("against_rule");
+      return { status: "against_rule", flags, deviation: trade.result ? trade.result.net : null };
+    }
+    const openedDay = dayOf(trade.openedAt);
+    const lateDays = rule.since && openedDay ? daysBetween(rule.since, openedDay) : null;
+    if (lateDays != null && lateDays > 0) flags.push("late");
+    const sizeRatio = rule.suggestedCost ? cost / rule.suggestedCost : null;
+    if (sizeRatio != null && (sizeRatio > 1.1 || sizeRatio < 0.9)) flags.push("size");
+    const entryEffect = rule.entryPrice ? round2(sign * quantity * (rule.entryPrice - entry)) : null;
+    let exitEffect = null;
+    let ruleExitInfo = null;
+    let pending = false;
+    if (trade.result && trade.exitPrice != null) {
+      const exitPrice = Number(trade.exitPrice);
+      const modelFees = cost * MODEL_COST_PER_SIDE + quantity * exitPrice * MODEL_COST_PER_SIDE;
+      const costEffect = round2(modelFees - trade.result.fees);
+      if (trade.reason !== "rule_changed") flags.push(trade.reason === "liquidation" ? "liquidated" : "early_exit");
+      // Without this coin's rule events loaded, the exit is unknown (not "pending").
+      const eventsMissing = !Array.isArray(events);
+      ruleExitInfo = eventsMissing ? null : ruleExit(rule, events);
+      if (ruleExitInfo) exitEffect = round2(sign * quantity * (exitPrice - ruleExitInfo.price));
+      else if (!eventsMissing) pending = true;
+      return { status: "closed", flags, lateDays, sizeRatio, entryEffect, exitEffect, costEffect,
+        funding: trade.result.funding, ruleExit: ruleExitInfo, pending, eventsMissing };
+    }
+    return { status: "open", flags, lateDays, sizeRatio, entryEffect };
+  }
+
+  function adherenceSummary(history, eventsBySymbol) {
+    const rows = (Array.isArray(history) ? history : []).map(trade => ({
+      trade, comparison: ruleComparison(trade, (eventsBySymbol || {})[trade.symbol])
+    }));
+    const tracked = rows.filter(row => row.comparison.status !== "no_rule");
+    const sum = key => round2(tracked.reduce((total, row) => total + (Number(row.comparison[key]) || 0), 0));
+    const followed = tracked.filter(row => !row.comparison.flags.some(flag =>
+      ["against_rule", "late", "early_exit", "liquidated"].includes(flag))).length;
+    return {
+      rows,
+      tracked: tracked.length,
+      untracked: rows.length - tracked.length,
+      followed,
+      against: tracked.filter(row => row.comparison.flags.includes("against_rule")).length,
+      late: tracked.filter(row => row.comparison.flags.includes("late")).length,
+      earlyExits: tracked.filter(row => row.comparison.flags.includes("early_exit")).length,
+      pending: tracked.filter(row => row.comparison.pending).length,
+      eventsMissing: tracked.filter(row => row.comparison.eventsMissing).length,
+      entryEffect: sum("entryEffect"),
+      exitEffect: sum("exitEffect"),
+      costEffect: sum("costEffect"),
+      againstResult: round2(tracked.filter(row => row.comparison.status === "against_rule")
+        .reduce((total, row) => total + (Number(row.comparison.deviation) || 0), 0))
+    };
+  }
+
+  function explainAdherence() {
+    return [
+      { title: "¿Para qué sirve comparar con la regla?",
+        text: "Si tu resultado es distinto del de la regla, puede ser por dos cosas: la ejecución (comisiones, entrar a " +
+          "otro precio, entrar días tarde) o la disciplina (cerrar antes, ir en contra, cambiar el tamaño). Separarlas " +
+          "te dice si lo que falla es la estrategia o cómo la sigues." },
+      { title: "Entrada: tu precio frente al de la regla",
+        text: "La regla entra a la apertura del día después de la señal. Si tú entras más tarde o a otro precio, ganas " +
+          "o pierdes la diferencia. En verde: entraste a mejor precio que la regla; en rojo, a peor." },
+      { title: "Salida: cerrar antes de la señal",
+        text: "La regla solo sale cuando cambia de dirección. Si cerraste antes (Take Profit o a mano), se compara tu " +
+          "precio de cierre con el precio al que salió la regla. Si la regla todavía no ha salido, queda «pendiente»." },
+      { title: "El efecto disposición: por qué cerramos pronto lo que gana",
+        text: "A casi todo el mundo le pasa: cuando una operación gana, da miedo perder esa ganancia y se cierra pronto; " +
+          "cuando pierde, se aguanta esperando que vuelva. En una estrategia de tendencia, que gana con pocas " +
+          "operaciones grandes, cerrar pronto las ganadoras es justo lo que más daño hace." },
+      { title: "Comisiones frente al modelo",
+        text: "El backtest supone un 0,10% de comisión más un 0,05% de deslizamiento por lado. Si tus comisiones reales " +
+          "son menores, sale en verde. El funding se muestra aparte porque el modelo usa el funding real de Binance." }
+    ];
+  }
+
   function emptyState() {
     return { version: 1, open: {}, history: [] };
   }
@@ -357,17 +480,20 @@
 
   function toCsv(history) {
     const header = ["symbol", "direction", "opened_at", "entry_price", "cost_usdt", "closed_at", "exit_price",
-      "reason", "gross_usdt", "fees_usdt", "funding_usdt", "net_usdt", "net_percent_of_cost"];
+      "reason", "gross_usdt", "fees_usdt", "funding_usdt", "net_usdt", "net_percent_of_cost",
+      "rule_direction", "rule_since", "rule_entry_price", "rule_suggested_cost"];
     const escape = value => {
       const text = String(value == null ? "" : value);
       return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
     };
     const rows = (history || []).map(t => [t.symbol, t.direction, t.openedAt, t.entryPrice, t.cost, t.closedAt,
       t.exitPrice, t.reason, t.result.gross, t.result.fees, t.result.funding, t.result.net,
-      t.result.percentOfCost].map(escape).join(","));
+      t.result.percentOfCost, t.rule && t.rule.direction, t.rule && t.rule.since, t.rule && t.rule.entryPrice,
+      t.rule && t.rule.suggestedCost].map(escape).join(","));
     return [header.join(",")].concat(rows).join("\n") + "\n";
   }
 
   return { DEFAULT_FEE_RATE, STORAGE_KEY, LATE_ENTRY_DISTANCE, WAIT_ENTRY_DISTANCE, WAIT_RSI_LOW, WAIT_RSI_HIGH, validateOpen, computeResult, summarize, nextAction, directAction, explainToday, volLevel, volatilityChartData, ruleExposure, explainVolatility,
+    ruleSnapshot, ruleExit, ruleComparison, adherenceSummary, explainAdherence, MODEL_COST_PER_SIDE,
     emptyState, parseState, toCsv };
 });
