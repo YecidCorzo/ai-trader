@@ -150,8 +150,73 @@
     }
   }
 
+  // ---------- plans of three staggered entries ----------
+  const LADDER_KEY = "aiTraderLadders.v1";
+
+  function createLadder(info, ladder, now) {
+    if (!info || typeof info.ticker !== "string" || !info.ticker) throw new Error("Plan sin ticker");
+    if (!ladder || !Array.isArray(ladder.entries) || ladder.entries.length !== 3) throw new Error("Plan sin 3 entradas");
+    const stop = positiveOrNull(ladder.stop && ladder.stop.price);
+    const entries = ladder.entries.map(function (e) {
+      return { price: positiveOrNull(e.price), units: Math.max(0, Number(e.units) || 0) };
+    });
+    if (stop === null || entries.some(function (e) { return e.price === null || e.price <= stop; })) {
+      throw new Error("Las entradas deben estar por encima del stop");
+    }
+    if (!entries.some(function (e) { return e.units > 0; })) throw new Error("El plan no compra nada");
+    const at = (now || new Date()).toISOString();
+    return {
+      id: info.ticker + "-" + at, createdAt: at, ticker: info.ticker, market: info.market === "crypto" ? "crypto" : "stock",
+      currency: info.currency || "", entries: entries, stop: stop,
+      filled: [true, false, false], stopped: false, lastPrice: entries[0].price, lastPriceAt: at
+    };
+  }
+
+  // A new close fills every entry at or above it and, at or below the stop, closes the plan for good.
+  function updateLadder(plan, price, now) {
+    const p = positiveOrNull(price);
+    if (p === null || plan.stopped) return plan;
+    const filled = plan.filled.map(function (f, i) { return f || p <= plan.entries[i].price; });
+    return Object.assign({}, plan, { filled: filled, stopped: p <= plan.stop, lastPrice: p,
+      lastPriceAt: (now || new Date()).toISOString() });
+  }
+
+  function ladderResult(plan) {
+    let units = 0, cost = 0;
+    plan.entries.forEach(function (e, i) {
+      if (plan.filled[i]) { units += e.units; cost += e.units * e.price; }
+    });
+    const exit = plan.stopped ? plan.stop : plan.lastPrice;
+    if (units <= 0) return { units: 0, average: null, pnl: 0, pnlPct: null, entriesFilled: 0, status: "Esperando" };
+    const average = cost / units;
+    return {
+      units: units, average: Math.round(average * 100) / 100,
+      pnl: Math.round((units * exit - cost) * 100) / 100,
+      pnlPct: Math.round((exit / average - 1) * 10000) / 100,
+      entriesFilled: plan.filled.filter(Boolean).length,
+      status: plan.stopped ? "Cerrado en el stop" : "Abierto"
+    };
+  }
+
+  function parseLadders(text) {
+    try {
+      const value = JSON.parse(text || "[]");
+      return Array.isArray(value) ? value.filter(function (p) {
+        return p && typeof p.ticker === "string" && Array.isArray(p.entries) && p.entries.length === 3 &&
+          Array.isArray(p.filled) && positiveOrNull(p.stop) !== null;
+      }) : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
   return {
     STORAGE_KEY: STORAGE_KEY,
+    LADDER_KEY: LADDER_KEY,
+    createLadder: createLadder,
+    updateLadder: updateLadder,
+    ladderResult: ladderResult,
+    parseLadders: parseLadders,
     REJECT_REASONS: REJECT_REASONS,
     isActionable: isActionable,
     isContrarian: isContrarian,

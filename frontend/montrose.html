@@ -199,6 +199,12 @@
         <thead><tr><th>Fecha</th><th>Mercado</th><th>IA dijo</th><th>Tú</th><th>Entrada</th><th>Último</th><th>Movimiento</th></tr></thead>
         <tbody id="journal-rows"></tbody>
       </table></div>
+      <h3>Mis planes de 3 entradas</h3>
+      <p class="muted small">Con «Actualizar precios» se marca cada entrada que el precio de cierre ya alcanzó; si cierra en el stop o por debajo, el plan se cierra.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Fecha</th><th>Mercado</th><th>Entradas</th><th>Precio medio</th><th>Stop</th><th>Último</th><th>Resultado</th><th>Estado</th></tr></thead>
+        <tbody id="ladder-rows"></tbody>
+      </table></div>
       <p class="muted small">Tus decisiones se guardan solo en este navegador. No se envía nada a ningún bróker.</p>
     </section>
   </main>
@@ -328,7 +334,7 @@ function renderTicket(ticket) {
   }
   const history = el("div", { class: "history" });
   const historyButton = el("button", { type: "button", class: "secondary", text: "📉 Comparar con caídas históricas y fase del ciclo" });
-  historyButton.addEventListener("click", () => loadHistory(ticket.ticker, history, historyButton));
+  historyButton.addEventListener("click", () => loadHistory(ticket, history, historyButton));
   card.appendChild(historyButton);
   card.appendChild(history);
   box.appendChild(card);
@@ -487,6 +493,7 @@ function buildChart(data, hidden) {
   const maxWeeks = Math.min(260, Math.max(156, data.current.weeks_since_peak + 26));
   const visible = lines.filter((l) => !hidden.has(l.id));
   const values = visible.flatMap((l) => l.path.filter((p) => p.w <= maxWeeks).map((p) => p.pct));
+  if (data.ladder && !hidden.has("entradas")) values.push(data.ladder.stop.drawdown_pct);
   const yMin = Math.min(-25, Math.floor(Math.min(...values, 0) / 25) * 25);
   const yMax = Math.max(25, Math.min(100, Math.ceil(Math.max(...values, 0) / 25) * 25));
   const W = 820, H = 360, L = 52, R = 16, T = 14, B = 34;
@@ -517,6 +524,18 @@ function buildChart(data, hidden) {
     poly.appendChild(title);
     svg.appendChild(poly);
   });
+  if (data.ladder && !hidden.has("entradas")) {
+    data.ladder.entries.map((e) => [e.drawdown_pct, e.n + ".ª entrada", "#22c55e"])
+      .concat([[data.ladder.stop.drawdown_pct, "Stop", "#ef4444"]])
+      .forEach(([dd, name, color]) => {
+        if (dd < yMin || dd > yMax) return;
+        svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(dd), y2: y(dd), stroke: color, "stroke-width": 1.2, "stroke-dasharray": "4 4", opacity: 0.9 }));
+        const below = name === "Stop";  // the stop label goes under its line so it never covers the 3rd entry
+        const label = svgEl("text", { x: W - R - 4, y: y(dd) + (below ? 13 : -4), "text-anchor": "end", fill: color, "font-size": 11, "font-weight": 700 });
+        label.textContent = name + " " + fmt(dd, 0) + "%";
+        svg.appendChild(label);
+      });
+  }
   if (!hidden.has("hoy")) {
     const last = data.current.path[data.current.path.length - 1];
     svg.appendChild(svgEl("circle", { cx: x(Math.min(last.w, maxWeeks)), cy: y(last.pct), r: 5, fill: "#ffffff" }));
@@ -531,7 +550,8 @@ function renderChart(holder, legend, data, hidden) {
   const built = buildChart(data, hidden);
   holder.replaceChildren(built.svg);
   legend.replaceChildren();
-  built.lines.forEach((line) => {
+  const legendLines = data.ladder ? built.lines.concat([{ id: "entradas", name: "Mis 3 entradas y stop", color: "#22c55e" }]) : built.lines;
+  legendLines.forEach((line) => {
     const button = el("button", { type: "button", "aria-pressed": String(!hidden.has(line.id)) },
       [el("span", { class: "swatch", style: "background:" + line.color }), el("span", { text: line.name })]);
     button.addEventListener("click", () => {
@@ -685,6 +705,7 @@ function renderHistory(container, data) {
   renderChart(holder, legend, data, new Set());
   container.appendChild(el("p", { class: "muted small", text: "Cada línea empieza en el máximo antes de la caída (0%) y sigue semana a semana hasta 5 años. Pulsa un nombre para ocultar o mostrar su línea." }));
   container.appendChild(historyTable(data));
+  container.appendChild(renderLadder(data));
 
   const stories = el("details", {}, [el("summary", { text: "¿Qué pasó en cada crisis? (noticias de entonces)" })]);
   stories.appendChild(el("ul", {}, data.episodes.map((e) => el("li", {}, [
@@ -706,11 +727,15 @@ function renderHistory(container, data) {
   (data.notes || []).forEach((note) => container.appendChild(el("p", { class: "muted small", text: note })));
 }
 
-async function loadHistory(symbol, container, button) {
+async function loadHistory(ticket, container, button) {
+  const symbol = ticket.ticker;
+  const capital = Number(document.getElementById(ticket.market === "crypto" ? "crypto-capital" : "stock-capital").value);
   button.disabled = true;
   container.replaceChildren(el("p", { class: "muted", role: "status", text: "Buscando caídas históricas y noticias…" }));
   try {
-    const data = await getJson("/api/history/compare?symbol=" + encodeURIComponent(symbol));
+    const data = await getJson("/api/history/compare?symbol=" + encodeURIComponent(symbol) +
+      "&capital=" + encodeURIComponent(capital > 0 ? capital : 1000));
+    data.ticketInfo = { ticker: ticket.ticker, market: ticket.market, currency: data.currency || ticket.currency };
     renderHistory(container, data);
     button.hidden = true;
   } catch (error) {
@@ -720,12 +745,103 @@ async function loadHistory(symbol, container, button) {
   }
 }
 
+// ---------- plan of three entries ----------
+function loadLadders() {
+  try { return A.parseLadders(window.localStorage.getItem(A.LADDER_KEY)); } catch (error) { return []; }
+}
+
+function saveLadders(plans) {
+  try { window.localStorage.setItem(A.LADDER_KEY, JSON.stringify(plans)); return true; } catch (error) { return false; }
+}
+
+function unitsText(units, unitName) {
+  if (unitName === "monedas") return fmt(units, 6) + " monedas";
+  return units + (units === 1 ? " acción" : " acciones");
+}
+
+function renderLadder(data) {
+  const box = el("div", {}, [el("h3", { text: "Plan de 3 entradas y stop" })]);
+  const ladder = data.ladder;
+  if (!ladder) {
+    box.appendChild(el("p", { class: "muted", text: "No se pudo calcular el plan: " + (data.ladder_error || "faltan datos") + "." }));
+    return box;
+  }
+  const cur = data.currency ? " " + data.currency : "";
+  box.appendChild(el("p", { class: "explain", text: ladder.explanation }));
+  const head = el("tr", {}, ["Entrada", "Precio", "Desde el máximo", "Dinero", "Cantidad", "Coste", "De dónde sale"].map((h) => el("th", { text: h })));
+  const rows = ladder.entries.map((e) => el("tr", {}, [
+    el("td", { text: e.n + ".ª" }), el("td", { text: fmt(e.price) + cur }), el("td", { text: fmt(e.drawdown_pct, 0) + "%" }),
+    el("td", { text: e.weight_pct + "%" }),
+    el("td", { text: e.units > 0 ? unitsText(e.units, ladder.unit_name) : "0 (no alcanza)" }),
+    el("td", { text: fmt(e.cost) + cur }), el("td", { class: "small", text: e.source })
+  ])).concat([el("tr", {}, [
+    el("td", { class: "neg", text: "Stop" }), el("td", { class: "neg", text: fmt(ladder.stop.price) + cur }),
+    el("td", { text: fmt(ladder.stop.drawdown_pct, 0) + "%" }), el("td", { text: "–" }), el("td", { text: "Vender todo" }),
+    el("td", { text: "–" }), el("td", { class: "small", text: ladder.stop.source })
+  ])]);
+  box.appendChild(el("div", { class: "table-wrap" }, [el("table", {}, [el("thead", {}, [head]), el("tbody", {}, rows)])]));
+
+  const sHead = el("tr", {}, ["Si entran…", "Cantidad", "Precio medio", "Dinero usado", "Pérdida si salta el stop", "Ganancia si vuelve a la 1.ª entrada"].map((h) => el("th", { text: h })));
+  const sRows = ladder.scenarios.map((sc) => el("tr", {}, [
+    el("td", { text: sc.filled === 1 ? "solo la 1.ª" : sc.filled === 2 ? "la 1.ª y la 2.ª" : "las 3" }),
+    el("td", { text: unitsText(sc.units, ladder.unit_name) }), el("td", { text: fmt(sc.average) + cur }),
+    el("td", { text: fmt(sc.cost) + cur }), el("td", { class: "neg", text: "−" + fmt(sc.loss_at_stop) + cur }),
+    el("td", { class: "pos", text: (sc.gain_if_back_to_first >= 0 ? "+" : "") + fmt(sc.gain_if_back_to_first) + cur })
+  ]));
+  box.appendChild(el("div", { class: "table-wrap" }, [el("table", {}, [el("thead", {}, [sHead]), el("tbody", {}, sRows)])]));
+  const used = ladder.scenarios.length ? ladder.scenarios[ladder.scenarios.length - 1].cost : 0;
+  box.appendChild(el("p", { class: "muted small", text:
+    "Usarías " + fmt(used) + cur + " de " + fmt(ladder.capital) + cur + ". Cuanto más lejos está el stop, menos dinero se puede usar para no perder más del " +
+    fmt(ladder.risk_percent, 1) + "% del capital." }));
+  box.appendChild(el("p", { class: "muted small", text: ladder.warning }));
+
+  const save = el("button", { type: "button", class: "contrarian", text: "📌 Guardar este plan en papel" });
+  const message = el("p", { class: "muted", role: "status" });
+  save.addEventListener("click", () => {
+    try {
+      const plans = loadLadders();
+      const info = data.ticketInfo || { ticker: data.symbol, market: data.is_crypto ? "crypto" : "stock" };
+      if (plans.some((p) => p.ticker === info.ticker && !p.stopped)) throw new Error("Ya tienes un plan abierto para " + info.ticker + ".");
+      const plan = A.createLadder(info, ladder, new Date());
+      if (!saveLadders(plans.concat([plan]))) throw new Error("No se pudo guardar en este navegador");
+      message.className = "ok";
+      message.textContent = "Plan guardado. En tu cuenta demo: compra la 1.ª entrada ahora y deja órdenes límite para la 2.ª (" +
+        fmt(ladder.entries[1].price) + ") y la 3.ª (" + fmt(ladder.entries[2].price) + "), con stop en " + fmt(ladder.stop.price) + ".";
+      renderScore();
+    } catch (error) {
+      message.className = "error";
+      message.textContent = error.message;
+    }
+  });
+  box.appendChild(el("div", { class: "decide" }, [save]));
+  box.appendChild(message);
+  return box;
+}
+
+function renderLadderRows() {
+  const rows = document.getElementById("ladder-rows");
+  if (!rows) return;
+  rows.replaceChildren();
+  loadLadders().slice().reverse().slice(0, 30).forEach((plan) => {
+    const r = A.ladderResult(plan);
+    const result = el("td", { text: r.pnlPct === null ? "–" : (r.pnlPct > 0 ? "+" : "") + fmt(r.pnlPct) + " % (" + fmt(r.pnl) + ")" });
+    if (r.pnlPct !== null) result.className = r.pnlPct > 0 ? "pos" : r.pnlPct < 0 ? "neg" : "";
+    rows.appendChild(el("tr", {}, [
+      el("td", { text: plan.createdAt.slice(0, 10) }), el("td", { text: plan.ticker }),
+      el("td", { text: plan.filled.map((f) => (f ? "●" : "○")).join(" ") + "  (" + r.entriesFilled + "/3)" }),
+      el("td", { text: r.average === null ? "–" : fmt(r.average) }), el("td", { text: fmt(plan.stop) }),
+      el("td", { text: fmt(plan.lastPrice) }), result, el("td", { text: r.status })
+    ]));
+  });
+}
+
 // ---------- scoreboard ----------
 function signed(value) {
   return (value > 0 ? "+" : "") + fmt(value) + " %";
 }
 
 function renderScore() {
+  renderLadderRows();
   const records = loadRecords();
   const s = A.scoreboard(records);
   const ai = document.getElementById("score-ai");
@@ -763,22 +879,26 @@ async function refreshPrices() {
   const button = document.getElementById("refresh-prices");
   let records = loadRecords();
   const tickers = [...new Map(records.map((r) => [r.ticker, r.market])).entries()].slice(0, 15);
-  if (!tickers.length) { status.textContent = "No hay fichas todavía."; return; }
+  if (!tickers.length && !loadLadders().some((p) => !p.stopped)) { status.textContent = "No hay fichas todavía."; return; }
   button.disabled = true;
   let ok = 0, failed = 0;
-  for (const [ticker, market] of tickers) {
+  let ladders = loadLadders();
+  ladders.forEach((plan) => { if (!plan.stopped && !tickers.some(([t]) => t === plan.ticker)) tickers.push([plan.ticker, plan.market]); });
+  for (const [ticker, market] of tickers.slice(0, 20)) {
     status.textContent = "Actualizando " + ticker + "…";
     try {
       const price = market === "crypto"
         ? Number((await getJson("/api/trend-signals?symbol=" + encodeURIComponent(ticker))).current.last_close)
         : Number((await getJson("/api/stocks/plan?ticker=" + encodeURIComponent(ticker))).indicators.last_close);
       records = A.withPrice(records, ticker, price, new Date());
+      ladders = ladders.map((plan) => plan.ticker === ticker ? A.updateLadder(plan, price, new Date()) : plan);
       ok += 1;
     } catch (error) {
       failed += 1;
     }
   }
   saveRecords(records);
+  saveLadders(ladders);
   status.textContent = "Precios actualizados: " + ok + (failed ? " · sin datos: " + failed : "") + ".";
   button.disabled = false;
   renderScore();
@@ -795,6 +915,7 @@ document.getElementById("clear-journal").addEventListener("click", () => {
     return;
   }
   saveRecords([]);
+  saveLadders([]);
   button.dataset.confirm = "";
   button.textContent = "Borrar mi registro";
   status.textContent = "Registro borrado.";

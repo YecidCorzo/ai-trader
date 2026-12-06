@@ -9,7 +9,9 @@ try:
     from backend.services.stock_market_service import StockDataError, fetch_by_ticker_or_name
     from backend.services.stock_plan import StockPlanError, build_stock_plan
     from backend.services.market_history import compare_history
+    from backend.services.entry_ladder import LadderError, build_ladder
 except ImportError:
+    from services.entry_ladder import LadderError, build_ladder
     from services.market_history import compare_history
     from services.stock_market_service import StockDataError, fetch_by_ticker_or_name
     from services.stock_plan import StockPlanError, build_stock_plan
@@ -79,20 +81,30 @@ def get_stock_plan(
 
 
 @router.get("/api/history/compare")
-def get_history_compare(symbol: str = Query(..., min_length=1, max_length=15)):
-    """Today's fall next to famous past falls, the cycle phase and the latest headlines (read-only)."""
+def get_history_compare(
+    symbol: str = Query(..., min_length=1, max_length=15),
+    capital: float = Query(1000.0, gt=0, le=1e9),
+    risk_percent: float = Query(1.0, gt=0, le=1.0),
+):
+    """Today's fall next to famous past falls, the cycle phase, the headlines and a 3-entry plan (read-only)."""
     key = symbol.strip().upper()
     now = time.monotonic()
     hit = _history_cache.get(key)
     if hit and now - hit[0] < HISTORY_CACHE_SECONDS:
-        return hit[1]
-    if now - _reference_cache["at"] > REFERENCE_CACHE_SECONDS:
-        _reference_cache.update(at=now, series={})
+        result = hit[1]
+    else:
+        if now - _reference_cache["at"] > REFERENCE_CACHE_SECONDS:
+            _reference_cache.update(at=now, series={})
+        try:
+            result = compare_history(key, reference_cache=_reference_cache["series"])
+        except StockDataError as error:
+            raise HTTPException(status_code=error.status_code, detail=str(error)) from None
+        if len(_history_cache) >= CACHE_MAX:
+            _history_cache.pop(min(_history_cache, key=lambda k: _history_cache[k][0]))
+        _history_cache[key] = (now, result)
+    # The ladder depends on the person's capital, so it is computed on every request (never cached).
     try:
-        result = compare_history(key, reference_cache=_reference_cache["series"])
-    except StockDataError as error:
-        raise HTTPException(status_code=error.status_code, detail=str(error)) from None
-    if len(_history_cache) >= CACHE_MAX:
-        _history_cache.pop(min(_history_cache, key=lambda k: _history_cache[k][0]))
-    _history_cache[key] = (now, result)
-    return result
+        ladder, ladder_error = build_ladder(result, capital=capital, risk=risk_percent / 100), None
+    except LadderError as error:
+        ladder, ladder_error = None, str(error)
+    return {**result, "ladder": ladder, "ladder_error": ladder_error}
