@@ -36,6 +36,11 @@ MIN_STOP_DRAWDOWN = -97.0
 
 
 
+def _pct1(fraction):
+    """A fraction as a percentage with one decimal and a decimal comma (0.01 -> "1,0")."""
+    return f"{fraction * 100:.1f}".replace(".", ",")
+
+
 def _es(value):
     """Number with two decimals and a decimal comma, as the page shows it in Spanish."""
     return f"{value:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
@@ -152,12 +157,12 @@ def build_ladder(history: dict, *, capital: float, risk: float = DEFAULT_RISK,
     if total_units <= 0:
         explanation = (f"Las 3 entradas y el stop salen de las crisis históricas, pero con {_es(capital)} no alcanza "
                        f"para comprar ni una {'unidad' if fractional else 'acción'} sin perder más del "
-                       f"{f"{risk * 100:.1f}".replace(".", ",")}% de tu capital si salta el stop.")
+                       f"{_pct1(risk)}% de tu capital si salta el stop.")
     else:
         explanation = (
             f"Compra en 3 partes ({', '.join(str(round(w * 100)) for w in weights)}% del dinero). "
             f"Si entran las 3 y cae hasta el stop ({_es(stop)}), pierdes como máximo {_es(worst)}, "
-            f"el {f"{risk * 100:.1f}".replace(".", ",")}% de tu capital. No se planifica ninguna entrada por debajo del stop.")
+            f"el {_pct1(risk)}% de tu capital. No se planifica ninguna entrada por debajo del stop.")
     if not enough and min_capital is not None:
         explanation += (f" Para comprar al menos 1 acción en cada entrada necesitarías unos "
                         f"{_es(math.ceil(min_capital))} en la cuenta demo.")
