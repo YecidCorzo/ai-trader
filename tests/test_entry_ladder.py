@@ -65,6 +65,12 @@ class LadderTests(unittest.TestCase):
         self.assertAlmostEqual(ladder["entries"][1]["price"], round(level2 * 1.02 * 1.005, 2), places=1)
         self.assertIn("soporte", ladder["entries"][1]["source"])
 
+    def test_cheap_assets_keep_distinct_levels(self):
+        ladder = build_ladder(history(last=0.12, peak=0.40, crypto=True), capital=10000)
+        prices = [e["price"] for e in ladder["entries"]] + [ladder["stop"]["price"]]
+        self.assertEqual(prices, sorted(set(prices), reverse=True))
+        self.assertTrue(all(p < 1 for p in prices))
+
     def test_invalid_inputs_fail_closed(self):
         for kwargs in ({"capital": 0}, {"capital": 1000, "risk": 0.02}):
             with self.assertRaises(LadderError):

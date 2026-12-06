@@ -47,6 +47,11 @@ def _drawdown(peak, price):
     return (price / peak - 1) * 100
 
 
+def _rp(price):
+    """Round a price: 2 decimals from 1 upwards, 6 below 1, so cheap assets keep distinct levels."""
+    return round(price, 2 if price >= 1 else 6)
+
+
 def _floor_units(value, fractional):
     if fractional:
         return math.floor(value * 1e6) / 1e6
@@ -120,7 +125,7 @@ def build_ladder(history: dict, *, capital: float, risk: float = DEFAULT_RISK,
         total_units += unit
         total_cost += unit * price
         entries.append({
-            "n": i + 1, "price": round(price, 2), "drawdown_pct": round(_drawdown(peak, price), 1),
+            "n": i + 1, "price": _rp(price), "drawdown_pct": round(_drawdown(peak, price), 1),
             "weight_pct": round(weights[i] * 100), "units": unit, "cost": round(unit * price, 2),
             "source": sources[i],
         })
@@ -129,7 +134,7 @@ def build_ladder(history: dict, *, capital: float, risk: float = DEFAULT_RISK,
             loss = total_cost - total_units * stop + fee_rate * (total_cost + total_units * stop)
             back_to_first = total_units * levels[0] - total_cost - fee_rate * (total_cost + total_units * levels[0])
             scenarios.append({
-                "filled": i + 1, "units": round(total_units, 6), "average": round(average, 2),
+                "filled": i + 1, "units": round(total_units, 6), "average": _rp(average),
                 "cost": round(total_cost, 2), "loss_at_stop": round(loss, 2),
                 "gain_if_back_to_first": round(back_to_first, 2),
             })
@@ -138,7 +143,7 @@ def build_ladder(history: dict, *, capital: float, risk: float = DEFAULT_RISK,
     worst = scenarios[-1]["loss_at_stop"]
     return {
         "entries": entries,
-        "stop": {"price": round(stop, 2), "drawdown_pct": round(stop_dd, 1),
+        "stop": {"price": _rp(stop), "drawdown_pct": round(stop_dd, 1),
                  "source": "Justo por debajo de la 3.ª entrada. Si cierra por debajo, se vende todo."},
         "scenarios": scenarios,
         "capital": capital, "risk_percent": round(risk * 100, 2), "max_loss": worst,
