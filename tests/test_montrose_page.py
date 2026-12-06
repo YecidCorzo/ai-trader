@@ -33,6 +33,7 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIn("/api/trend-signals", self.page)
         self.assertIn("/api/history/compare", self.page)
         self.assertIn("Yo compraría igual", self.page)
+        self.assertIn("renderStructure", self.page)
 
     def test_page_never_sends_orders_or_injects_html(self):
         self.assertIn("NO SE ENVÍAN ÓRDENES", self.page)

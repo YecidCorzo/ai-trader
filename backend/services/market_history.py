@@ -218,6 +218,70 @@ def cycle_phase(closes, *, year_days=252):
     }
 
 
+SWING_WINDOW = 5  # a candle is a swing high/low if it is the highest/lowest of the 5 candles on each side
+
+STRUCTURE_TEXT = {
+    "Alcista": "Máximos más altos y mínimos más altos: tendencia alcista.",
+    "Bajista": "Máximos más bajos y mínimos más bajos: tendencia bajista.",
+    "Comprimiéndose": "Máximos más bajos y mínimos más altos: el precio se comprime y está decidiendo hacia dónde romper.",
+    "Sin dirección": "Máximos más altos y mínimos más bajos: se mueve mucho pero sin dirección clara.",
+}
+
+
+def swing_points(candles, window=SWING_WINDOW):
+    """Swing highs and lows labelled HH/LH and HL/LL against the previous one of the same kind."""
+    points = []
+    last_high = last_low = None
+    for i in range(window, len(candles) - window):
+        left, right = candles[i - window:i], candles[i + 1:i + window + 1]
+        c = candles[i]
+        if c.high > max(x.high for x in left) and c.high >= max(x.high for x in right):
+            label = None if last_high is None else ("HH" if c.high > last_high else "LH")
+            points.append({"date": c.day.isoformat(), "kind": "high", "price": round(c.high, 2), "label": label})
+            last_high = c.high
+        if c.low < min(x.low for x in left) and c.low <= min(x.low for x in right):
+            label = None if last_low is None else ("HL" if c.low > last_low else "LL")
+            points.append({"date": c.day.isoformat(), "kind": "low", "price": round(c.low, 2), "label": label})
+            last_low = c.low
+    return points
+
+
+def market_structure(candles, *, lookback=126, window=SWING_WINDOW):
+    """Structure of the last ``lookback`` daily candles: swing points, verdict and key levels."""
+    recent = candles[-lookback:]
+    points = swing_points(recent, window)
+    highs = [p for p in points if p["kind"] == "high" and p["label"]]
+    lows = [p for p in points if p["kind"] == "low" and p["label"]]
+    result = {
+        "candles": [{"date": c.day.isoformat(), "open": round(c.open, 2), "high": round(c.high, 2),
+                     "low": round(c.low, 2), "close": round(c.close, 2)} for c in recent],
+        "points": points, "verdict": None, "text": "Aún no hay suficientes máximos y mínimos para leer la estructura.",
+        "upper": None, "lower": None, "key_text": None, "last_low_label": lows[-1]["label"] if lows else None,
+    }
+    if not highs or not lows:
+        return result
+    high, low = highs[-1], lows[-1]
+    verdict = {("HH", "HL"): "Alcista", ("LH", "LL"): "Bajista",
+               ("LH", "HL"): "Comprimiéndose", ("HH", "LL"): "Sin dirección"}[(high["label"], low["label"])]
+    last = recent[-1].close
+    upper, lower = high["price"], low["price"]
+    if verdict == "Bajista":
+        key = f"Si cierra por encima de {upper:.2f} (último máximo más bajo), rompe la estructura bajista."
+    elif verdict == "Alcista":
+        key = f"Si cierra por debajo de {lower:.2f} (último mínimo más alto), rompe la estructura alcista."
+    else:
+        key = f"Una ruptura por encima de {upper:.2f} sería señal alcista; por debajo de {lower:.2f}, bajista."
+    if last > upper:
+        key += f" Ahora mismo ({last:.2f}) ya está por encima del último máximo importante."
+    elif last < lower:
+        key += f" Ahora mismo ({last:.2f}) ya está por debajo del último mínimo importante."
+    text = STRUCTURE_TEXT[verdict]
+    if verdict == "Comprimiéndose" and len(lows) >= 2 and lows[-2]["label"] == "LL":
+        text += " Tras una bajada, este primer mínimo más alto suele ser la primera señal de suelo."
+    result.update(verdict=verdict, text=text, upper=upper, lower=lower, key_text=key)
+    return result
+
+
 # ---------- orchestration ----------
 
 def resolve_symbol(symbol: str):
@@ -270,17 +334,20 @@ def compare_history(symbol: str, *, http_get=None, now: datetime | None = None, 
                         | episode_stats(reference, peak_index))
 
     try:
-        daily, _ = fetch_weekly_closes(yahoo, http_get=http_get, now=now, range_="2y", interval="1d")
+        daily, daily_meta = fetch_weekly_closes(yahoo, http_get=http_get, now=now, range_="2y", interval="1d")
         phase = cycle_phase([close for _, close in daily], year_days=365 if is_crypto else 252)
+        structure = market_structure(daily_meta["candles"], lookback=180 if is_crypto else 126)
+        if phase["phase"] == "Posible suelo" and structure["last_low_label"] == "HL":
+            phase["text"] += " Además ya marcó un mínimo más alto (HL): la señal de suelo es más firme."
     except (StockDataError, ValueError):
-        phase = None
+        phase = structure = None
         notes.append("No se pudo calcular la fase del ciclo (faltan precios diarios).")
 
     current.pop("peak_index")
     return {
         "symbol": yahoo, "label": label, "name": meta.get("name") or label,
         "currency": meta.get("currency"), "is_crypto": is_crypto,
-        "current": current, "episodes": episodes, "phase": phase,
+        "current": current, "episodes": episodes, "phase": phase, "structure": structure,
         "news": fetch_news(label, http_get=http_get),
         "notes": notes, "mode": "paper", "live_trading_authorized": False,
     }
