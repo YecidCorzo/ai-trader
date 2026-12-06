@@ -87,3 +87,31 @@ test("contrarian buy: the person buys although the AI said no", () => {
   assert.equal(s.contrarian, 1);
   assert.equal(A.parseStored(JSON.stringify(records)).length, 2);
 });
+
+test("plan of three entries fills step by step and stops for good", () => {
+  const ladder = { entries: [{ price: 100, units: 3 }, { price: 80, units: 4 }, { price: 60, units: 6 }], stop: { price: 50 } };
+  let plan = A.createLadder({ ticker: "COIN", market: "stock", currency: "USD" }, ladder, NOW);
+  assert.deepEqual(plan.filled, [true, false, false]);
+  plan = A.updateLadder(plan, 79, NOW);
+  assert.deepEqual(plan.filled, [true, true, false]);
+  let r = A.ladderResult(plan);
+  assert.equal(r.entriesFilled, 2);
+  assert.equal(r.average, 88.57);                  // (300 + 320) / 7
+  plan = A.updateLadder(plan, 90, NOW);           // a bounce never "unfills"
+  assert.deepEqual(plan.filled, [true, true, false]);
+  plan = A.updateLadder(plan, 45, NOW);
+  assert.equal(plan.stopped, true);
+  r = A.ladderResult(plan);
+  assert.equal(r.status, "Cerrado en el stop");
+  assert.equal(r.pnl, 13 * 50 - (300 + 320 + 360));   // exits at the stop, not at 45
+  assert.equal(A.updateLadder(plan, 120, NOW), plan);  // closed plans do not change
+});
+
+test("invalid plans are refused and stored data is filtered", () => {
+  const bad = { entries: [{ price: 100, units: 1 }, { price: 40, units: 1 }, { price: 30, units: 1 }], stop: { price: 50 } };
+  assert.throws(() => A.createLadder({ ticker: "X" }, bad, NOW), /stop/);
+  const empty = { entries: [{ price: 100, units: 0 }, { price: 80, units: 0 }, { price: 60, units: 0 }], stop: { price: 50 } };
+  assert.throws(() => A.createLadder({ ticker: "X" }, empty, NOW), /nada/);
+  assert.deepEqual(A.parseLadders("nope"), []);
+  assert.deepEqual(A.parseLadders('[{"ticker":"X"}]'), []);
+});
