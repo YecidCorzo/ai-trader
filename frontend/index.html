@@ -247,9 +247,32 @@
       #candles-chart { height: 320px !important; }
       .actions { flex-direction: column; }
     }
+    /* Left icon bar shared with /dashboard/montrose.html */
+    body.has-side-nav { padding-left: 64px; }
+    .side-nav { position: fixed; left: 0; top: 0; bottom: 0; width: 64px; display: flex; flex-direction: column;
+                align-items: center; gap: 10px; padding: 18px 0; background: rgba(9, 13, 26, .92);
+                border-right: 1px solid #263047; z-index: 50; }
+    .side-nav a { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+                  border-radius: 12px; color: #96a4bc; text-decoration: none; font-size: 21px; border: 1px solid transparent; }
+    .side-nav a:hover, .side-nav a:focus-visible { background: #17233a; color: #e8edf8; outline: none; }
+    .side-nav a[aria-current="page"] { background: #1c2f55; color: #fff; border-color: #3156a5; }
+    .side-nav .tip { position: absolute; left: 54px; white-space: nowrap; background: #0d1526; border: 1px solid #293953;
+                     padding: 6px 10px; border-radius: 8px; font-size: 13px; color: #e8edf8; opacity: 0; pointer-events: none;
+                     transition: opacity .15s; }
+    .side-nav a:hover .tip, .side-nav a:focus-visible .tip { opacity: 1; }
+    @media (max-width: 760px) {
+      body.has-side-nav { padding-left: 0; padding-bottom: 64px; }
+      .side-nav { top: auto; width: 100%; height: 60px; flex-direction: row; justify-content: center; padding: 0;
+                  border-right: 0; border-top: 1px solid #263047; }
+      .side-nav .tip { display: none; }
+    }
   </style>
 </head>
-<body>
+<body class="has-side-nav">
+  <nav class="side-nav" aria-label="Secciones">
+    <a href="/dashboard/" aria-current="page" aria-label="Panel principal"><span aria-hidden="true">◈</span><span class="tip">Panel principal</span></a>
+    <a href="/dashboard/montrose.html" aria-label="Modo Montrose: tú apruebas"><span aria-hidden="true">✓</span><span class="tip">Modo Montrose: tú apruebas</span></a>
+  </nav>
   <header>
     <h1>◈ AI TRADER</h1>
     <div class="countdown" title="Cierre diario de Binance (00:00 UTC)">

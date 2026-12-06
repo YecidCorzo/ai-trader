@@ -1,0 +1,68 @@
+"""Read-only stock plan route for the "Modo Montrose" page (PAPER only)."""
+from __future__ import annotations
+
+import time
+
+from fastapi import APIRouter, HTTPException, Query
+
+try:
+    from backend.services.stock_market_service import StockDataError, fetch_daily_stock_candles
+    from backend.services.stock_plan import StockPlanError, build_stock_plan
+except ImportError:
+    from services.stock_market_service import StockDataError, fetch_daily_stock_candles
+    from services.stock_plan import StockPlanError, build_stock_plan
+
+router = APIRouter()
+
+CACHE_SECONDS = 600
+CACHE_MAX = 50
+_cache: dict = {}
+
+
+def _candles(ticker: str) -> dict:
+    key = ticker.strip().upper()
+    now = time.monotonic()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < CACHE_SECONDS:
+        return hit[1]
+    data = fetch_daily_stock_candles(key)
+    if len(_cache) >= CACHE_MAX:
+        _cache.pop(min(_cache, key=lambda k: _cache[k][0]))
+    _cache[key] = (now, data)
+    return data
+
+
+@router.get("/api/stocks/plan")
+def get_stock_plan(
+    ticker: str = Query(..., min_length=1, max_length=15),
+    capital: float = Query(1000.0, gt=0, le=1e9),
+    risk_percent: float = Query(1.0, gt=0, le=1.0),
+):
+    """Ticket prepared by the AI for one US or European stock. Nothing is sent to any broker."""
+    try:
+        data = _candles(ticker)
+        plan = build_stock_plan(data["candles"], capital=capital, risk=risk_percent / 100)
+    except StockDataError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from None
+    except StockPlanError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    notes = ["Solo PAPER: no se envía ninguna orden a ningún bróker.",
+             "Se decide con el último cierre diario; la entrada es una referencia para la próxima sesión."]
+    if data["market_open"] is None:
+        notes.append("Fuente de respaldo (Stooq): no se sabe si la bolsa está abierta; "
+                     "el último precio puede ser de hoy y aún moverse.")
+    return {
+        "ticker": data["ticker"],
+        "name": data["name"],
+        "region": data["region"],
+        "exchange": data["exchange_name"] or data["exchange"],
+        "currency": data["currency"],
+        "market_open": data["market_open"],
+        "as_of_close": str(data["candles"][-1].day),
+        "source": data["source"],
+        "capital": capital,
+        **plan,
+        "notes": notes,
+        "mode": "paper",
+        "live_trading_authorized": False,
+    }
