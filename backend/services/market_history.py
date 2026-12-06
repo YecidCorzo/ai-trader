@@ -335,13 +335,17 @@ def compare_history(symbol: str, *, http_get=None, now: datetime | None = None, 
 
     try:
         daily, daily_meta = fetch_weekly_closes(yahoo, http_get=http_get, now=now, range_="2y", interval="1d")
+    except StockDataError:
+        daily, daily_meta = [], {"candles": []}
+    # The candle structure needs only a few months, so it is shown even when the phase cannot be computed.
+    structure = market_structure(daily_meta["candles"], lookback=180 if is_crypto else 126) if daily else None
+    try:
         phase = cycle_phase([close for _, close in daily], year_days=365 if is_crypto else 252)
-        structure = market_structure(daily_meta["candles"], lookback=180 if is_crypto else 126)
-        if phase["phase"] == "Posible suelo" and structure["last_low_label"] == "HL":
-            phase["text"] += " Además ya marcó un mínimo más alto (HL): la señal de suelo es más firme."
-    except (StockDataError, ValueError):
-        phase = structure = None
-        notes.append("No se pudo calcular la fase del ciclo (faltan precios diarios).")
+    except ValueError:
+        phase = None
+        notes.append("No se pudo calcular la fase del ciclo (falta al menos un año de precios diarios).")
+    if phase and structure and phase["phase"] == "Posible suelo" and structure["last_low_label"] == "HL":
+        phase["text"] += " Además ya marcó un mínimo más alto (HL): la señal de suelo es más firme."
 
     current.pop("peak_index")
     return {

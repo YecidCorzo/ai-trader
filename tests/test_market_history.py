@@ -202,9 +202,6 @@ class HistoryRouteTests(unittest.TestCase):
             self.assertEqual(self.client.get("/api/history/compare", params={"symbol": "7203.T"}).status_code, 400)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 def wave(turns, steps=8, tail=7):
     """Daily candles moving linearly between turning points (high = close + 0.5, low = close - 0.5)."""
@@ -251,3 +248,14 @@ class StructureTests(unittest.TestCase):
         result = mh.compare_history("COIN", http_get=http_get, now=NOW)
         self.assertIn("structure", result)
         self.assertEqual(len(result["structure"]["candles"]), 126)
+
+    def test_structure_is_kept_when_history_is_too_short_for_the_phase(self):
+        http_get, _ = CompareHistoryTests().make_get()
+        with mock.patch.object(mh, "cycle_phase", side_effect=ValueError("corta")):
+            result = mh.compare_history("COIN", http_get=http_get, now=NOW)
+        self.assertIsNone(result["phase"])
+        self.assertIsNotNone(result["structure"])
+
+
+if __name__ == "__main__":
+    unittest.main()
