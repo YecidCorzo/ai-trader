@@ -10,7 +10,7 @@ from backend.main import app
 from backend.api import stock_routes
 from backend.services import stock_market_service as sms
 from backend.services.stock_market_service import (
-    StockCandle, StockDataError, fetch_daily_stock_candles, normalize_ticker, parse_yahoo_chart,
+    StockCandle, StockDataError, fetch_by_ticker_or_name, fetch_daily_stock_candles, normalize_ticker, parse_yahoo_chart,
 )
 from backend.services.stock_plan import StockPlanError, build_stock_plan
 
@@ -122,6 +122,54 @@ class YahooParsingTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
 
+class NameSearchTests(unittest.TestCase):
+    def make_get(self, quotes):
+        calls = []
+        chart = yahoo_payload([date(2026, 12, 3)], 0, 0, currency="USD")
+
+        def http_get(url, **kwargs):
+            calls.append((url, kwargs.get("params")))
+            if url.endswith("/search"):
+                return Response(200, {"quotes": quotes})
+            if url.endswith("/COIN"):
+                return Response(200, chart)
+            return Response(404)
+        return http_get, calls
+
+    def test_company_name_is_resolved_to_its_ticker(self):
+        http_get, calls = self.make_get([
+            {"symbol": "COIN.MX", "quoteType": "EQUITY"},          # Mexico: not allowed, skipped
+            {"symbol": "COINBASE-USD", "quoteType": "CRYPTOCURRENCY"},
+            {"symbol": "COIN", "quoteType": "EQUITY", "longname": "Coinbase Global, Inc."},
+        ])
+        data = fetch_by_ticker_or_name("Coinbase", http_get=http_get, now=NOW)
+        self.assertEqual(data["ticker"], "COIN")
+        self.assertEqual(data["searched_for"], "Coinbase")
+        self.assertTrue(calls[0][0].endswith("/COINBASE"))   # tried as a ticker first
+        self.assertEqual(calls[1][1]["q"], "Coinbase")
+
+    def test_names_with_spaces_skip_the_ticker_attempt(self):
+        http_get, calls = self.make_get([{"symbol": "COIN", "quoteType": "EQUITY", "shortname": "Coinbase"}])
+        data = fetch_by_ticker_or_name("Coinbase Global", http_get=http_get, now=NOW)
+        self.assertEqual(data["ticker"], "COIN")
+        self.assertTrue(calls[0][0].endswith("/search"))
+
+    def test_real_ticker_does_not_search(self):
+        http_get, calls = self.make_get([])
+        data = fetch_by_ticker_or_name("coin", http_get=http_get, now=NOW)
+        self.assertIsNone(data["searched_for"])
+        self.assertEqual(len(calls), 1)
+
+    def test_nothing_found_or_bad_text_fails_closed(self):
+        http_get, _ = self.make_get([{"symbol": "7203.T", "quoteType": "EQUITY"}])
+        with self.assertRaises(StockDataError) as ctx:
+            fetch_by_ticker_or_name("Toyota", http_get=http_get, now=NOW)
+        self.assertEqual(ctx.exception.status_code, 404)
+        with self.assertRaises(StockDataError) as ctx:
+            fetch_by_ticker_or_name("<script>", http_get=http_get, now=NOW)
+        self.assertEqual(ctx.exception.status_code, 400)
+
+
 class StockPlanTests(unittest.TestCase):
     def test_uptrend_with_normal_rsi_says_buy_with_a_sized_plan(self):
         result = build_stock_plan(candles_from(zigzag_trend()), capital=10000)
@@ -171,7 +219,7 @@ class StockRouteTests(unittest.TestCase):
         data = {"ticker": "AAPL", "name": "Apple Inc.", "region": "US", "exchange": "EE. UU.",
                 "exchange_name": "NasdaqGS", "currency": "USD", "market_open": False,
                 "candles": candles_from(zigzag_trend()), "source": "Yahoo Finance"}
-        with mock.patch.object(stock_routes, "fetch_daily_stock_candles", return_value=data) as fetch:
+        with mock.patch.object(stock_routes, "fetch_by_ticker_or_name", return_value=data) as fetch:
             body = self.client.get("/api/stocks/plan", params={"ticker": "aapl", "capital": 5000}).json()
             self.client.get("/api/stocks/plan", params={"ticker": "AAPL"})
         self.assertEqual(fetch.call_count, 1)  # cached
@@ -181,7 +229,7 @@ class StockRouteTests(unittest.TestCase):
         self.assertEqual(body["currency"], "USD")
 
     def test_route_maps_errors(self):
-        with mock.patch.object(stock_routes, "fetch_daily_stock_candles",
+        with mock.patch.object(stock_routes, "fetch_by_ticker_or_name",
                                side_effect=StockDataError("Solo EE. UU. y Europa", 400)):
             response = self.client.get("/api/stocks/plan", params={"ticker": "7203.T"})
         self.assertEqual(response.status_code, 400)

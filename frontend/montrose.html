@@ -116,8 +116,8 @@
 
       <div id="panel-stock" role="tabpanel" aria-labelledby="tab-stock">
         <form class="fields" id="stock-form">
-          <label>Acción (ticker)
-            <input id="stock-ticker" autocomplete="off" placeholder="AAPL, VOLV-B.ST, SAP.DE" maxlength="15" required>
+          <label>Acción (ticker o nombre)
+            <input id="stock-ticker" autocomplete="off" placeholder="AAPL, Coinbase, Volvo" maxlength="40" required>
           </label>
           <label>Dinero en tu cuenta demo (moneda de la acción)
             <input id="stock-capital" type="number" min="10" step="10" value="1000">
@@ -134,7 +134,7 @@
           <button type="button" class="chip" data-ticker="SAP.DE">SAP</button>
           <button type="button" class="chip" data-ticker="ASML.AS">ASML</button>
         </div>
-        <p class="muted small">EE. UU.: el ticker tal cual (AAPL). Europa: con sufijo de la bolsa, por ejemplo .ST Estocolmo, .DE Alemania, .PA París, .AS Ámsterdam, .L Londres. En acciones solo se compra (LONG).</p>
+        <p class="muted small">Puedes escribir el nombre de la empresa (Coinbase) o su ticker. EE. UU.: el ticker tal cual (COIN, AAPL). Europa: con sufijo de la bolsa, por ejemplo .ST Estocolmo, .DE Alemania, .PA París, .AS Ámsterdam, .L Londres. En acciones solo se compra (LONG).</p>
       </div>
 
       <div id="panel-crypto" role="tabpanel" aria-labelledby="tab-crypto" hidden>
@@ -365,7 +365,7 @@ function cryptoTicket(data, capital) {
 
 async function runStock(event) {
   if (event) event.preventDefault();
-  const ticker = document.getElementById("stock-ticker").value.trim().toUpperCase();
+  const ticker = document.getElementById("stock-ticker").value.trim();
   const capital = Number(document.getElementById("stock-capital").value);
   const status = document.getElementById("ticket-status");
   const button = document.getElementById("stock-run");

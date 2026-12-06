@@ -6,10 +6,10 @@ import time
 from fastapi import APIRouter, HTTPException, Query
 
 try:
-    from backend.services.stock_market_service import StockDataError, fetch_daily_stock_candles
+    from backend.services.stock_market_service import StockDataError, fetch_by_ticker_or_name
     from backend.services.stock_plan import StockPlanError, build_stock_plan
 except ImportError:
-    from services.stock_market_service import StockDataError, fetch_daily_stock_candles
+    from services.stock_market_service import StockDataError, fetch_by_ticker_or_name
     from services.stock_plan import StockPlanError, build_stock_plan
 
 router = APIRouter()
@@ -20,21 +20,22 @@ _cache: dict = {}
 
 
 def _candles(ticker: str) -> dict:
-    key = ticker.strip().upper()
+    key = ticker.strip()
+    cache_key = key.upper()
     now = time.monotonic()
-    hit = _cache.get(key)
+    hit = _cache.get(cache_key)
     if hit and now - hit[0] < CACHE_SECONDS:
         return hit[1]
-    data = fetch_daily_stock_candles(key)
+    data = fetch_by_ticker_or_name(key)
     if len(_cache) >= CACHE_MAX:
         _cache.pop(min(_cache, key=lambda k: _cache[k][0]))
-    _cache[key] = (now, data)
+    _cache[cache_key] = (now, data)
     return data
 
 
 @router.get("/api/stocks/plan")
 def get_stock_plan(
-    ticker: str = Query(..., min_length=1, max_length=15),
+    ticker: str = Query(..., min_length=1, max_length=40),
     capital: float = Query(1000.0, gt=0, le=1e9),
     risk_percent: float = Query(1.0, gt=0, le=1.0),
 ):
@@ -48,11 +49,14 @@ def get_stock_plan(
         raise HTTPException(status_code=422, detail=str(error)) from None
     notes = ["Solo PAPER: no se envía ninguna orden a ningún bróker.",
              "Se decide con el último cierre diario; la entrada es una referencia para la próxima sesión."]
+    if data.get("searched_for"):
+        notes.insert(0, f"Buscaste «{data['searched_for']}»: se usa el ticker {data['ticker']} ({data['name']}).")
     if data["market_open"] is None:
         notes.append("Fuente de respaldo (Stooq): no se sabe si la bolsa está abierta; "
                      "el último precio puede ser de hoy y aún moverse.")
     return {
         "ticker": data["ticker"],
+        "searched_for": data.get("searched_for"),
         "name": data["name"],
         "region": data["region"],
         "exchange": data["exchange_name"] or data["exchange"],
