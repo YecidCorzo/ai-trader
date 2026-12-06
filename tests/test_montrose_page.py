@@ -17,6 +17,14 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIsNotNone(nav)
         self.assertIn('href="/dashboard/montrose.html"', nav.group(0))
         self.assertIn("Modo Montrose", nav.group(0))
+        # Line icons: a coin for crypto and a stock chart for shares, both hidden from screen readers.
+        self.assertEqual(nav.group(0).count('class="nav-icon"'), 2)
+        self.assertIn("Cripto", nav.group(0))
+        self.assertIn("Acciones", nav.group(0))
+
+    def test_both_pages_share_the_same_icons(self):
+        icons = [re.findall(r'<svg class="nav-icon".*?</svg>', html, re.DOTALL) for html in (self.dashboard, self.page)]
+        self.assertEqual(icons[0], icons[1])
 
     def test_page_links_back_and_loads_its_logic(self):
         self.assertIn('href="/dashboard/"', self.page)
