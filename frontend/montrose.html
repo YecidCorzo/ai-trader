@@ -602,6 +602,16 @@ function buildCandles(structure) {
     label.textContent = fmt(v);
     svg.appendChild(label);
   }
+  // Support (green) and resistance (red) zones behind the candles.
+  (structure.zones || []).forEach((z) => {
+    const color = z.kind === "resistencia" ? "#ef4444" : z.kind === "soporte" ? "#22c55e" : "#f0c674";
+    const top = y(z.high), height = Math.max(4, y(z.low) - y(z.high));
+    svg.appendChild(svgEl("rect", { x: L, y: top, width: W - R - L, height: height, fill: color, opacity: 0.13 }));
+    svg.appendChild(svgEl("rect", { x: L, y: top, width: W - R - L, height: height, fill: "none", stroke: color, "stroke-opacity": 0.5, "stroke-dasharray": "3 4" }));
+    const label = svgEl("text", { x: L + 6, y: top - 4, fill: color, "font-size": 11, "font-weight": 700 });
+    label.textContent = (z.kind === "resistencia" ? "Resistencia" : z.kind === "soporte" ? "Soporte" : "Zona actual") + " · " + z.touches + " toques";
+    svg.appendChild(label);
+  });
   let lastMonth = null, lastDay = null, lastLabel = -99;
   const intraday = candles[0].date.length > 10;
   const spanDays = (Date.parse(candles[candles.length - 1].date) - Date.parse(candles[0].date)) / 86400000;
@@ -667,10 +677,20 @@ function renderStructure(structure) {
     el("span", { text: ". " + structure.text })
   ]));
   if (structure.key_text) box.appendChild(el("p", { class: "explain", text: "Nivel clave: " + structure.key_text }));
+  const zoneText = (z, name) => name + " " + fmt(z.low) + "–" + fmt(z.high) + " (" + z.touches + " toques, " +
+    (z.distance_pct > 0 ? "+" : "") + fmt(z.distance_pct, 1) + "% desde hoy)";
+  const inside = (structure.zones || []).find((z) => z.kind === "actual");
+  const parts = [];
+  if (structure.nearest_resistance) parts.push(zoneText(structure.nearest_resistance, "Próxima resistencia:"));
+  if (structure.nearest_support) parts.push(zoneText(structure.nearest_support, "Próximo soporte:"));
+  if (inside) parts.push("El precio está ahora dentro de una zona tocada " + inside.touches + " veces (" + fmt(inside.low) + "–" + fmt(inside.high) + ").");
+  box.appendChild(el("p", { class: "explain", text: parts.length ? parts.join(" · ")
+    : "No hay zonas de soporte o resistencia tocadas al menos 2 veces en estas velas." }));
   box.appendChild(el("div", { class: "chart-wrap" }, [buildCandles(structure)]));
   box.appendChild(el("p", { class: "muted small", text:
     "HH = máximo más alto · LH = máximo más bajo · HL = mínimo más alto · LL = mínimo más bajo. Verde favorece subidas, rojo favorece bajadas. " +
     "Un máximo o mínimo cuenta cuando es el más alto o más bajo de las 5 velas de cada lado, así que el último se confirma con 5 velas de retraso. " +
+    "Bandas rojas: resistencias (el precio chocó ahí 2 o más veces por arriba). Bandas verdes: soportes (rebotó ahí 2 o más veces por abajo). " +
     "Línea amarilla: último máximo importante · línea azul: último mínimo importante." }));
   return box;
 }

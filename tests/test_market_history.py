@@ -324,5 +324,27 @@ class StructureTests(unittest.TestCase):
         self.assertIsNotNone(result["structure"])
 
 
+class ZoneTests(unittest.TestCase):
+    def test_repeated_highs_and_lows_become_resistance_and_support_zones(self):
+        # Price bounces between ~80 and ~100 three times, then sits at 90.
+        candles = wave([90, 100, 80, 100.5, 80.5, 99.8, 79.6, 90])
+        result = mh.market_structure(candles)
+        kinds = {z["kind"]: z for z in result["zones"]}
+        self.assertIn("resistencia", kinds)
+        self.assertIn("soporte", kinds)
+        res, sup = result["nearest_resistance"], result["nearest_support"]
+        self.assertGreaterEqual(res["touches"], 2)
+        self.assertGreaterEqual(sup["touches"], 2)
+        self.assertTrue(99 <= res["low"] <= 101)
+        self.assertTrue(79 <= sup["high"] <= 81.5)
+        self.assertGreater(res["distance_pct"], 0)
+        self.assertLess(sup["distance_pct"], 0)
+
+    def test_single_touches_are_not_zones(self):
+        result = mh.market_structure(wave([110, 100, 85, 90, 75, 80, 65, 68]))
+        self.assertTrue(all(z["touches"] >= 2 for z in result["zones"]))
+        self.assertIsNone(mh.support_resistance_zones(wave([10, 12])[:8], [])["nearest_support"])
+
+
 if __name__ == "__main__":
     unittest.main()
