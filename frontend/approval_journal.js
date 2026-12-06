@@ -11,7 +11,7 @@
   const STORAGE_KEY = "aiTraderApproval.v1";
   const ACTIONABLE = ["COMPRAR", "LONG", "SHORT"];
   // "Yo compraría igual": the person buys (on paper) although the AI said not to.
-  const CONTRARIAN_ALLOWED = ["NO COMPRAR", "ESPERAR"];
+  const CONTRARIAN_ALLOWED = ["NO COMPRAR", "ESPERAR", "SHORT"];
   const REJECT_REASONS = {
     no_entiendo: "No entiendo la señal",
     miedo_noche: "Me da miedo dejarla abierta de noche",
@@ -69,6 +69,7 @@
       stop: positiveOrNull(ticket.stop),
       target: positiveOrNull(ticket.target),
       size: ticket.size || "",
+      tf: ticket.tfLabel || "1D",
       userAction: userAction,
       reason: userAction === "rejected" ? reason : null,
       lastPrice: null,

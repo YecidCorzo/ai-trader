@@ -77,7 +77,10 @@ test("contrarian buy: the person buys although the AI said no", () => {
   assert.equal(record.direction, "LONG");
   assert.equal(A.isContrarian(record), true);
   assert.throws(() => A.createDecision(buy, "contrarian", null, NOW), /Aprobar/);
-  assert.throws(() => A.createDecision({ ...no, aiDecision: "SHORT" }, "contrarian", null, NOW));
+  assert.throws(() => A.createDecision({ ...no, aiDecision: "LONG" }, "contrarian", null, NOW), /Aprobar/);
+  const againstShort = A.createDecision({ ...no, ticker: "SOLUSDT", aiDecision: "SHORT", tfLabel: "15m" }, "contrarian", null, NOW);
+  assert.equal(againstShort.direction, "LONG");   // buying although the AI expects a fall
+  assert.equal(againstShort.tf, "15m");
   let records = [record, A.createDecision(buy, "rejected", "otro", NOW)];
   records = A.withPrice(records, "COIN", 130, NOW);   // +30 for you, AI stayed out
   records = A.withPrice(records, "AAPL", 95, NOW);    // -5 for the AI, you rejected it

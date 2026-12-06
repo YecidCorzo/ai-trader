@@ -126,6 +126,11 @@
     .alert-legend .item { display: flex; gap: 12px; margin-bottom: 14px; }
     .alert-legend .item p { margin: 2px 0 0; color: #b6c2d6; line-height: 1.45; }
     @media (max-width: 860px) { .alert-wrap { grid-template-columns: 1fr; } }
+    .tf-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+    .tf-buttons { display: flex; gap: 4px; }
+    button.tf { background: #0b1020; border: 1px solid #33476b; padding: 6px 12px; font-size: 14px; font-weight: 700; }
+    button.tf[aria-pressed="true"] { background: #3156a5; border-color: #3156a5; }
+    #tf-style { color: #cbd5e1; }
   </style>
 </head>
 <body>
@@ -155,6 +160,18 @@
       <div class="tabs" role="tablist" aria-label="Tipo de mercado">
         <button type="button" class="tab" role="tab" id="tab-stock" aria-selected="true" aria-controls="panel-stock">Acciones</button>
         <button type="button" class="tab" role="tab" id="tab-crypto" aria-selected="false" aria-controls="panel-crypto">Cripto</button>
+      </div>
+      <div class="tf-box">
+        <span class="muted small">Temporalidad (tamaño de cada vela):</span>
+        <div class="tf-buttons" role="group" aria-label="Temporalidad">
+          <button type="button" class="tf" data-tf="5m" aria-pressed="false">5m</button>
+          <button type="button" class="tf" data-tf="15m" aria-pressed="false">15m</button>
+          <button type="button" class="tf" data-tf="1h" aria-pressed="false">1H</button>
+          <button type="button" class="tf" data-tf="4h" aria-pressed="false">4H</button>
+          <button type="button" class="tf" data-tf="1d" aria-pressed="true">1D</button>
+          <button type="button" class="tf" data-tf="1w" aria-pressed="false">1S</button>
+        </div>
+        <span id="tf-style" class="small"></span>
       </div>
 
       <div id="panel-stock" role="tabpanel" aria-labelledby="tab-stock">
@@ -186,6 +203,7 @@
             <select id="crypto-symbol">
               <option value="BTCUSDT">BTC / USDT</option>
               <option value="ETHUSDT">ETH / USDT</option>
+              <option value="SOLUSDT">SOL / USDT</option>
             </select>
           </label>
           <label>Dinero en tu cuenta demo (USDT)
@@ -237,6 +255,22 @@
 "use strict";
 const A = window.AITraderApproval;
 let currentTicket = null;
+let currentTf = "1d";
+const TF_STYLE = {
+  "5m": "Scalping: operaciones de minutos; hay que mirar la pantalla.",
+  "15m": "Day trading: de minutos a unas horas; se cierra en el día.",
+  "1h": "Intradía: operaciones de horas.",
+  "4h": "Swing corto: de 1 a varios días.",
+  "1d": "Swing: de días a semanas.",
+  "1w": "Posición: de semanas a meses."
+};
+function selectTf(tf) {
+  currentTf = tf;
+  document.querySelectorAll("button.tf").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tf === tf)));
+  document.getElementById("tf-style").textContent = TF_STYLE[tf] + (tf === "1d" || tf === "1w" ? "" : " Regla en prueba en esta temporalidad.");
+}
+document.querySelectorAll("button.tf").forEach((b) => b.addEventListener("click", () => selectTf(b.dataset.tf)));
+selectTf("1d");
 
 function el(tag, attrs, children) {
   const node = document.createElement(tag);
@@ -330,6 +364,10 @@ function renderTicket(ticket) {
   why.appendChild(list);
   why.appendChild(el("p", { class: "muted small", text: "Media de N días: el precio medio de los últimos N días. RSI: de 0 a 100, mide si subió o bajó muy rápido. ATR: cuánto se mueve el precio en un día normal." }));
   card.appendChild(why);
+  if (ticket.structure && ticket.structure.candles && ticket.structure.candles.length) {
+    card.appendChild(el("h3", { text: "Velas de " + ticket.tfLabel + ": máximos y mínimos" }));
+    card.appendChild(renderStructure(ticket.structure));
+  }
   if (ticket.validationText) card.appendChild(el("p", { class: "muted small", text: ticket.validationText }));
   (ticket.notes || []).forEach((note) => card.appendChild(el("p", { class: "muted small", text: note })));
 
@@ -342,7 +380,14 @@ function renderTicket(ticket) {
     const message = el("p", { class: "muted", role: "status" });
     approve.addEventListener("click", () => decide("approved", null, message));
     reject.addEventListener("click", () => decide("rejected", reason.value, message));
-    card.appendChild(el("div", { class: "decide" }, [approve, reason, reject]));
+    const buttons = [approve, reason, reject];
+    if (ticket.aiDecision === "SHORT" && ticket.contrarian) {
+      // The AI expects a fall; the person can still record their own LONG on paper.
+      const mine = el("button", { type: "button", class: "contrarian", text: "🛒 Yo compraría igual (LONG)" });
+      mine.addEventListener("click", () => decide("contrarian", null, message));
+      buttons.push(mine);
+    }
+    card.appendChild(el("div", { class: "decide" }, buttons));
     card.appendChild(message);
   } else if (ticket.contrarian) {
     card.appendChild(el("p", { class: "muted", text: "La IA no propone comprar hoy. Si tú crees que es una oportunidad, puedes registrar tu propia compra en papel y el marcador medirá quién acierta." }));
@@ -358,7 +403,7 @@ function renderTicket(ticket) {
     card.appendChild(el("p", { class: "muted", text: "La IA no propone ninguna operación hoy, así que no hay nada que aprobar." }));
   }
   const history = el("div", { class: "history" });
-  const historyButton = el("button", { type: "button", class: "secondary", text: "📉 Comparar con caídas históricas y fase del ciclo" });
+  const historyButton = el("button", { type: "button", class: "secondary", text: "📉 Comparar con caídas históricas y fase del ciclo (siempre en diario)" });
   historyButton.addEventListener("click", () => loadHistory(ticket, history, historyButton));
   card.appendChild(historyButton);
   card.appendChild(history);
@@ -393,12 +438,20 @@ function decide(action, reason, message) {
   }
 }
 
+function unitsLabel(data, units) {
+  if (data.market === "crypto") return fmt(units, 6) + (units === 1 ? " moneda" : " monedas");
+  return units + (units === 1 ? " acción" : " acciones");
+}
+
 function stockTicket(data) {
   const plan = data.plan;
+  const direction = data.decision === "COMPRAR" ? "LONG" : (["LONG", "SHORT"].includes(data.decision) ? data.decision : null);
   return {
-    market: "stock", ticker: data.ticker, name: data.name || data.ticker, currency: data.currency,
+    market: data.market || "stock", ticker: data.ticker, name: data.name || data.ticker, currency: data.currency,
+    tf: data.tf || "1d", tfLabel: data.tf_label || "1D", tfStyle: data.tf_style || "", bars: data.bars || "días",
+    structure: data.structure || null,
     exchange: data.exchange, asOf: data.as_of_close, source: data.source, marketOpen: data.market_open,
-    aiDecision: data.decision, direction: data.decision === "COMPRAR" ? "LONG" : null,
+    aiDecision: data.decision, direction: direction,
     headline: data.headline, reasons: data.reasons, validation: data.validation,
     validationText: data.validation_text, notes: data.notes,
     entry: plan ? plan.entry : data.indicators.last_close, stop: plan ? plan.stop : null,
@@ -407,13 +460,12 @@ function stockTicket(data) {
     comment: data.headline + " RSI " + fmt(data.indicators.rsi14, 0) + " · " + (data.indicators.votes === 0
       ? "precio por debajo de sus 3 medias." : "precio por encima de " + data.indicators.votes + " de sus 3 medias."),
     target: plan ? plan.target : null,
-    size: plan ? plan.shares + (plan.shares === 1 ? " acción (" : " acciones (") + fmt(plan.cost) + " " + data.currency + ")" : "",
+    size: plan ? unitsLabel(data, plan.shares) + " (" + fmt(plan.cost) + " " + data.currency + ")" : "",
     plan: plan ? plan.explanation + " Costes estimados: " + fmt(plan.fees_estimate) + " " + data.currency + "." : null,
     contrarianShortfall: data.contrarian_plan && data.contrarian_plan.shares === 0 ? data.contrarian_plan.explanation : null,
     contrarian: data.contrarian_plan && data.contrarian_plan.shares > 0 ? {
       entry: data.contrarian_plan.entry, stop: data.contrarian_plan.stop, target: data.contrarian_plan.target,
-      size: data.contrarian_plan.shares + (data.contrarian_plan.shares === 1 ? " acción (" : " acciones (") +
-        fmt(data.contrarian_plan.cost) + " " + data.currency + ")",
+      size: unitsLabel(data, data.contrarian_plan.shares) + " (" + fmt(data.contrarian_plan.cost) + " " + data.currency + ")",
       text: data.contrarian_plan.explanation
     } : null
   };
@@ -427,6 +479,7 @@ function cryptoTicket(data, capital) {
   const voteText = c.votes.filter((v) => v > 0).length;
   return {
     market: "crypto", ticker: symbol, name: symbol.replace("USDT", " / USDT"), currency: "USDT",
+    tf: "1d", tfLabel: "1D", tfStyle: "Swing: de días a semanas (estrategia de tendencia validada).", bars: "días",
     exchange: "Binance (futuros perpetuos)", asOf: data.as_of_close, source: "Binance", marketOpen: null,
     aiDecision: direction, direction: direction,
     headline: direction === "LONG" ? "La tendencia es alcista: la regla está en LONG." : "La tendencia es bajista: la regla está en SHORT.",
@@ -454,7 +507,7 @@ async function runStock(event) {
   status.className = "muted";
   status.textContent = "La IA está analizando " + ticker + "…";
   try {
-    const data = await getJson("/api/stocks/plan?ticker=" + encodeURIComponent(ticker) + "&capital=" + encodeURIComponent(capital));
+    const data = await getJson("/api/plan?symbol=" + encodeURIComponent(ticker) + "&tf=" + currentTf + "&capital=" + encodeURIComponent(capital));
     status.textContent = "";
     renderTicket(stockTicket(data));
   } catch (error) {
@@ -477,9 +530,16 @@ async function runCrypto() {
   status.className = "muted";
   status.textContent = "La IA está analizando " + symbol + "…";
   try {
-    const data = await getJson("/api/trend-signals?symbol=" + encodeURIComponent(symbol));
-    status.textContent = "";
-    renderTicket(cryptoTicket(data, capital));
+    // BTC and ETH on daily candles keep the validated trend strategy; everything else uses the timeframe rule.
+    if (currentTf === "1d" && (symbol === "BTCUSDT" || symbol === "ETHUSDT")) {
+      const data = await getJson("/api/trend-signals?symbol=" + encodeURIComponent(symbol));
+      status.textContent = "";
+      renderTicket(cryptoTicket(data, capital));
+    } else {
+      const data = await getJson("/api/plan?symbol=" + encodeURIComponent(symbol) + "&tf=" + currentTf + "&capital=" + encodeURIComponent(capital));
+      status.textContent = "";
+      renderTicket(stockTicket(data));
+    }
   } catch (error) {
     status.className = "error";
     status.textContent = error.message;
@@ -542,13 +602,25 @@ function buildCandles(structure) {
     label.textContent = fmt(v);
     svg.appendChild(label);
   }
-  let lastMonth = null;
+  let lastMonth = null, lastDay = null, lastLabel = -99;
+  const intraday = candles[0].date.length > 10;
+  const spanDays = (Date.parse(candles[candles.length - 1].date) - Date.parse(candles[0].date)) / 86400000;
   candles.forEach((c, i) => {
-    const month = c.date.slice(0, 7);
-    if (month !== lastMonth) {
-      lastMonth = month;
+    let text = null;
+    if (!intraday) {
+      const month = c.date.slice(0, 7);
+      if (month !== lastMonth) { lastMonth = month; text = MONTHS[Number(c.date.slice(5, 7)) - 1]; }
+    } else if (spanDays < 2) {
+      if (i - lastLabel >= 16) text = c.date.slice(11, 16);
+    } else {
+      const day = c.date.slice(0, 10);
+      if (day !== lastDay && i - lastLabel >= 8) text = Number(day.slice(8, 10)) + " " + MONTHS[Number(day.slice(5, 7)) - 1];
+      lastDay = day;
+    }
+    if (text) {
+      lastLabel = i;
       const label = svgEl("text", { x: x(i), y: H - 10, fill: "#96a4bc", "font-size": 11 });
-      label.textContent = MONTHS[Number(c.date.slice(5, 7)) - 1];
+      label.textContent = text;
       svg.appendChild(label);
     }
     const up = c.close >= c.open;
@@ -598,7 +670,7 @@ function renderStructure(structure) {
   box.appendChild(el("div", { class: "chart-wrap" }, [buildCandles(structure)]));
   box.appendChild(el("p", { class: "muted small", text:
     "HH = máximo más alto · LH = máximo más bajo · HL = mínimo más alto · LL = mínimo más bajo. Verde favorece subidas, rojo favorece bajadas. " +
-    "Un máximo o mínimo cuenta cuando es el más alto o más bajo de las 5 velas de cada lado, así que el último se confirma con unos días de retraso. " +
+    "Un máximo o mínimo cuenta cuando es el más alto o más bajo de las 5 velas de cada lado, así que el último se confirma con 5 velas de retraso. " +
     "Línea amarilla: último máximo importante · línea azul: último mínimo importante." }));
   return box;
 }
@@ -1016,7 +1088,7 @@ function renderScore() {
     if (move !== null) moveCell.className = move > 0 ? "pos" : move < 0 ? "neg" : "";
     rows.appendChild(el("tr", {}, [
       el("td", { text: r.createdAt.slice(0, 10) }),
-      el("td", { text: r.ticker }),
+      el("td", { text: r.ticker + (r.tf && r.tf !== "1D" ? " · " + r.tf : "") }),
       el("td", { text: r.aiDecision }),
       el("td", { text: r.userAction === "approved" ? "✓ Aprobada" : r.userAction === "contrarian" ? "🛒 Compré igual"
         : "✕ " + (A.REJECT_REASONS[r.reason] || "Rechazada") }),
@@ -1041,7 +1113,7 @@ async function refreshPrices() {
     status.textContent = "Actualizando " + ticker + "…";
     try {
       const price = market === "crypto"
-        ? Number((await getJson("/api/trend-signals?symbol=" + encodeURIComponent(ticker))).current.last_close)
+        ? Number((await getJson("/api/plan?symbol=" + encodeURIComponent(ticker) + "&tf=1d")).indicators.last_close)
         : Number((await getJson("/api/stocks/plan?ticker=" + encodeURIComponent(ticker))).indicators.last_close);
       records = A.withPrice(records, ticker, price, new Date());
       ladders = ladders.map((plan) => plan.ticker === ticker ? A.updateLadder(plan, price, new Date()) : plan);
