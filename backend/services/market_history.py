@@ -246,7 +246,8 @@ def compare_history(symbol: str, *, http_get=None, now: datetime | None = None, 
     episodes = []
     own_index = worst_earlier_fall(series, current["peak_index"])
     if own_index is not None and yahoo not in {e["symbol"] for e in EPISODES}:
-        stats = episode_stats(series, own_index)
+        # Stop at today's peak so the earlier fall never includes the current one.
+        stats = episode_stats(series, own_index, max_weeks=min(MAX_WEEKS, current["peak_index"] - own_index))
         episodes.append({"id": "propia", "name": f"La peor caída anterior de {label}", "measure": label,
                          "story": "La caída más fuerte que tuvo esta misma acción antes de la actual.",
                          **stats})

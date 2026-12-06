@@ -96,6 +96,28 @@ class PureAnalysisTests(unittest.TestCase):
             mh.cycle_phase([1.0] * 100)
 
 
+class OwnFallWindowTests(unittest.TestCase):
+    def test_earlier_fall_stops_at_todays_peak(self):
+        # Earlier fall 100 -> 65, recovery to 150 (today's peak), now 50: the earlier bottom must stay 65.
+        values = [100, 80, 65, 90, 120, 150, 100, 50]
+        http_points = series(values, start=date(2024, 1, 1))
+        responses = {"OLD": http_points}
+
+        def http_get(url, params=None, **kwargs):
+            if url.endswith("/search"):
+                return Response(200, {"news": []})
+            symbol = url.rsplit("/", 1)[1]
+            if symbol == "OLD":
+                return Response(200, chart(responses["OLD"]))
+            return Response(404)
+
+        result = mh.compare_history("OLD", http_get=http_get, now=NOW)
+        own = next(e for e in result["episodes"] if e["id"] == "propia")
+        self.assertEqual(own["max_drawdown_pct"], -35.0)
+        self.assertEqual(own["bottom_date"], http_points[2][0].isoformat())
+        self.assertEqual(own["weeks_to_recover"], 4)
+
+
 class CompareHistoryTests(unittest.TestCase):
     def make_get(self, fail=()):
         data = {

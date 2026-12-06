@@ -131,7 +131,7 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
     # The AI only proposes a plan when the trend is up. When it is not, the same sizing is
     # offered as the person's own plan ("Yo compraría igual"), so a contrarian buy still has a stop.
     plan = sized if up_votes >= 2 else None
-    contrarian_plan = None if up_votes >= 2 else sized
+    contrarian_plan = None if decision == "COMPRAR" else sized
 
     return {
         "decision": decision,
