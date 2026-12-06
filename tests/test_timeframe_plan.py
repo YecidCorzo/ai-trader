@@ -94,6 +94,38 @@ class TimeframeTests(unittest.TestCase):
         self.assertEqual((weekly[0].open, weekly[0].close), (0.0, 6.0))
 
 
+class FormingAndCurrencyTests(unittest.TestCase):
+    def test_london_intraday_prices_are_converted_to_pounds(self):
+        base = int(datetime(2026, 12, 4, 9, 0, tzinfo=timezone.utc).timestamp())
+        payload = intraday_payload([base, base + 900], [2500.0, 2510.0], offset=0)
+        payload["chart"]["result"][0]["meta"]["currency"] = "GBp"
+        got = tp.parse_intraday(payload, "15m", 15, NOW)
+        self.assertEqual([c.close for c in got], [25.0, 25.1])
+
+    def test_todays_4h_block_and_the_current_week_are_dropped(self):
+        # 60m bars of yesterday and today (Friday 2026-12-04 UTC, market open).
+        now = datetime(2026, 12, 4, 15, 0, tzinfo=timezone.utc)
+        stamps = [int(datetime(2026, 12, 3, 9 + i, tzinfo=timezone.utc).timestamp()) for i in range(7)] + \
+                 [int(datetime(2026, 12, 4, 9 + i, tzinfo=timezone.utc).timestamp()) for i in range(5)]
+
+        def hourly(url, params=None, **kwargs):
+            return Response(200, intraday_payload(stamps, [float(i) for i in range(12)], granularity="60m", offset=0))
+
+        four = tp.yahoo_candles("AAPL", tp.get_timeframe("4h"), http_get=hourly, now=now)
+        # Today's 12-15 h block is still forming and is dropped; finished blocks are kept.
+        self.assertFalse(any(c.day == datetime(2026, 12, 4, 12) for c in four))
+        self.assertEqual(four[-1].day, datetime(2026, 12, 4, 9))
+
+        days = [date(2026, 11, 23) + timedelta(days=i) for i in range(12)]   # ends Friday 2026-12-04
+
+        def daily(url, params=None, **kwargs):
+            st = [int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp()) for d in days]
+            return Response(200, intraday_payload(st, [float(i) for i in range(12)], granularity="1d", offset=0))
+
+        weekly = tp.yahoo_candles("AAPL", tp.get_timeframe("1w"), http_get=daily, now=now)
+        self.assertEqual(len(weekly), 1)          # only the finished week of 23-29 November
+
+
 class CryptoShortTests(unittest.TestCase):
     def test_downtrend_crypto_is_a_short_with_stop_above_and_fractional_units(self):
         result = build_stock_plan(candles(wave_closes(up=False)), capital=1000, allow_short=True, fractional=True,

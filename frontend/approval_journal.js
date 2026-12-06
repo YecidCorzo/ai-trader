@@ -103,7 +103,13 @@
       const move = movePercent(r, r.lastPrice);
       if (move === null) { pending += 1; return; }
       counted += 1;
-      if (isContrarian(r)) { contrarian += 1; you += move; return; }
+      if (isContrarian(r)) {
+        contrarian += 1;
+        you += move;
+        // Buying against an AI SHORT: the AI still gets its SHORT, which moves the other way.
+        if (r.aiDecision === "SHORT") ai -= move;
+        return;
+      }
       ai += move;
       if (r.userAction === "approved") { approved += 1; you += move; } else { rejected += 1; }
     });

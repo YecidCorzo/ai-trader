@@ -164,6 +164,8 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
     elif allow_short:
         if rsi < RSI_TOO_LOW:
             decision, headline = "ESPERAR", "Espera: la tendencia es bajista, pero cayó demasiado rápido para entrar en SHORT."
+        elif last - TARGET_R * STOP_ATR * atr <= 0:
+            decision, headline = "ESPERAR", "Espera: la volatilidad es tan alta que el objetivo del SHORT quedaría por debajo de cero."
         else:
             decision, headline = "SHORT", "Tendencia bajista: la regla está en SHORT."
     else:

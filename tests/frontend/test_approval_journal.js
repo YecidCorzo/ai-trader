@@ -118,3 +118,12 @@ test("invalid plans are refused and stored data is filtered", () => {
   assert.deepEqual(A.parseLadders("nope"), []);
   assert.deepEqual(A.parseLadders('[{"ticker":"X"}]'), []);
 });
+
+test("buying against an AI SHORT keeps the AI's SHORT in the score", () => {
+  const short = { ticker: "SOLUSDT", market: "crypto", aiDecision: "SHORT", direction: "SHORT", entry: 100, tfLabel: "15m" };
+  let records = [A.createDecision(short, "contrarian", null, NOW)];
+  records = A.withPrice(records, "SOLUSDT", 95, NOW);   // fell 5%
+  const s = A.scoreboard(records);
+  assert.equal(s.you, -5);
+  assert.equal(s.ai, 5);
+});

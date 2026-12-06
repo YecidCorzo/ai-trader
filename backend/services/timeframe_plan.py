@@ -116,14 +116,24 @@ def parse_intraday(payload, interval: str, minutes: int, now: datetime) -> list:
     if granularity is not None and granularity not in GRANULARITY_ALIASES.get(interval, {interval}):
         raise StockDataError(f"Yahoo no envió velas de {interval} (envió {granularity})")
     offset = int(meta.get("gmtoffset") or 0)
+    scale = 0.01 if meta.get("currency") == "GBp" else 1.0  # London quotes in pence; capital is in pounds
     now_s = now.timestamp()
     candles = []
     for index, stamp in enumerate(stamps):
         values = [quote.get(key, [None] * len(stamps))[index] for key in ("open", "high", "low", "close")]
         if any(value is None for value in values) or int(stamp) + minutes * 60 > now_s:
             continue
-        candles.append(StockCandle(_naive(int(stamp) + offset), *(float(v) for v in values)))
+        candles.append(StockCandle(_naive(int(stamp) + offset), *(float(v) * scale for v in values)))
     return candles
+
+
+def exchange_today(payload, now: datetime):
+    """Today's date in the exchange's own time zone."""
+    try:
+        offset = int(payload["chart"]["result"][0]["meta"].get("gmtoffset") or 0)
+    except (KeyError, IndexError, TypeError, ValueError):
+        offset = 0
+    return _naive(now.timestamp() + offset).date()
 
 
 def merge_candles(candles: list, key) -> list:
@@ -165,14 +175,22 @@ def yahoo_candles(ticker: str, tf: Timeframe, *, http_get, now: datetime, daily=
         raise
     except Exception as error:
         raise StockDataError(f"Velas no disponibles: {type(error).__name__}") from None
+    today = exchange_today(payload, now)
     if tf.code == "1w":
         data = parse_yahoo_chart(payload, now)
         if data.get("granularity") not in (None, "1d"):
             raise StockDataError("Yahoo no envió precios diarios para las velas semanales")
-        return merge_candles(data["candles"], key=lambda c: c.day.isocalendar()[:2])
+        weekly = merge_candles(data["candles"], key=lambda c: c.day.isocalendar()[:2])
+        # The current week is not over: its candle is still forming.
+        if weekly and weekly[-1].day.isocalendar()[:2] == today.isocalendar()[:2]:
+            weekly = weekly[:-1]
+        return weekly
     candles = parse_intraday(payload, tf.yahoo_interval, tf.minutes // tf.group if tf.group > 1 else tf.minutes, now)
     if tf.group > 1:
         candles = merge_candles(candles, key=lambda c: (c.day.date(), c.day.hour // 4))
+        # A 4H block from today may still receive hourly candles, so it is treated as still forming.
+        if candles and candles[-1].day.date() == today:
+            candles = candles[:-1]
     return candles
 
 
