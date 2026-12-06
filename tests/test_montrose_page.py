@@ -35,6 +35,8 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIn("Yo compraría igual", self.page)
         self.assertIn("renderStructure", self.page)
         self.assertIn("Plan de 3 entradas", self.page)
+        self.assertIn("buildPriceChart", self.page)
+        self.assertIn("buildCrisisBars", self.page)
 
     def test_page_never_sends_orders_or_injects_html(self):
         self.assertIn("NO SE ENVÍAN ÓRDENES", self.page)

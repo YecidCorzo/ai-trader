@@ -35,6 +35,12 @@ SNAP_PCT = 0.03            # snap to a swing low lying within 3% above a level
 MIN_STOP_DRAWDOWN = -97.0
 
 
+
+def _es(value):
+    """Number with two decimals and a decimal comma, as the page shows it in Spanish."""
+    return f"{value:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
+
+
 class LadderError(ValueError):
     pass
 
@@ -110,7 +116,7 @@ def build_ladder(history: dict, *, capital: float, risk: float = DEFAULT_RISK,
         if near:
             support = min(near)
             levels[i] = support * 1.005
-            sources[i] += f" Ajustada justo encima del soporte de las velas ({support:.2f})."
+            sources[i] += f" Ajustada justo encima del soporte de las velas ({_es(support)})."
     if not (levels[0] > levels[1] > levels[2] > stop > 0):
         raise LadderError("No se pudieron ordenar las entradas por encima del stop")
 
@@ -150,7 +156,7 @@ def build_ladder(history: dict, *, capital: float, risk: float = DEFAULT_RISK,
         "unit_name": "monedas" if fractional else "acciones",
         "explanation": (
             f"Compra en 3 partes ({', '.join(str(round(w * 100)) for w in weights)}% del dinero). "
-            f"Si entran las 3 y cae hasta el stop ({stop:.2f}), pierdes como máximo {worst:.2f}, "
+            f"Si entran las 3 y cae hasta el stop ({_es(stop)}), pierdes como máximo {_es(worst)}, "
             f"el {risk * 100:.1f}% de tu capital. No se planifica ninguna entrada por debajo del stop."
         ),
         "warning": ("Escalonar solo funciona con el stop decidido desde el principio. Las crisis pasadas "
