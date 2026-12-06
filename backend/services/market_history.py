@@ -295,6 +295,60 @@ def swing_points(candles, window=SWING_WINDOW):
     return points
 
 
+ZONE_MIN_TOUCHES = 2
+ZONE_MAX = 6
+
+
+def support_resistance_zones(candles, points, *, max_zones=ZONE_MAX):
+    """Price zones where swing highs and lows bunched together (touched 2 or more times).
+
+    Swing points closer than max(0.5 ATR, 0.8% of the price) are merged into one zone.
+    A zone above today's close is a resistance, one below is a support, and one that
+    contains the close is the zone the price is in now.
+    """
+    if len(candles) < 16 or not points:
+        return {"zones": [], "nearest_support": None, "nearest_resistance": None}
+    ranges = [max(c.high - c.low, abs(c.high - p.close), abs(c.low - p.close))
+              for p, c in zip(candles, candles[1:])]
+    atr = sum(ranges[-14:]) / min(14, len(ranges))
+    last = candles[-1].close
+    tolerance = max(0.5 * atr, 0.008 * last)
+
+    clusters = []
+    for point in sorted(points, key=lambda p: p["price"]):
+        if clusters and point["price"] - clusters[-1][-1]["price"] <= tolerance:
+            clusters[-1].append(point)
+        else:
+            clusters.append([point])
+
+    zones = []
+    for cluster in clusters:
+        if len(cluster) < ZONE_MIN_TOUCHES:
+            continue
+        low = min(p["price"] for p in cluster)
+        high = max(p["price"] for p in cluster)
+        if high - low < tolerance / 2:  # give a single level some width so it reads as a zone
+            middle = (high + low) / 2
+            low, high = middle - tolerance / 4, middle + tolerance / 4
+        kind = "resistencia" if low > last else "soporte" if high < last else "actual"
+        zones.append({
+            "low": round(low, 2 if low >= 1 else 6), "high": round(high, 2 if high >= 1 else 6),
+            "touches": len(cluster), "kind": kind,
+            "last_touch": max(p["date"] for p in cluster),
+            "distance_pct": round(((low if kind == "resistencia" else high) / last - 1) * 100, 1),
+        })
+    # Keep the zones touched most, then the closest ones; show them from top to bottom.
+    zones.sort(key=lambda z: (-z["touches"], abs(z["distance_pct"])))
+    zones = sorted(zones[:max_zones], key=lambda z: -z["high"])
+    supports = [z for z in zones if z["kind"] == "soporte"]
+    resistances = [z for z in zones if z["kind"] == "resistencia"]
+    return {
+        "zones": zones,
+        "nearest_support": max(supports, key=lambda z: z["high"]) if supports else None,
+        "nearest_resistance": min(resistances, key=lambda z: z["low"]) if resistances else None,
+    }
+
+
 def market_structure(candles, *, lookback=126, window=SWING_WINDOW):
     """Structure of the last ``lookback`` daily candles: swing points, verdict and key levels."""
     recent = candles[-lookback:]
@@ -306,6 +360,7 @@ def market_structure(candles, *, lookback=126, window=SWING_WINDOW):
                      "low": round(c.low, 2), "close": round(c.close, 2)} for c in recent],
         "points": points, "verdict": None, "text": "Aún no hay suficientes máximos y mínimos para leer la estructura.",
         "upper": None, "lower": None, "key_text": None, "last_low_label": lows[-1]["label"] if lows else None,
+        **support_resistance_zones(recent, points),
     }
     if not highs or not lows:
         return result

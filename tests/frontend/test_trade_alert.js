@@ -55,3 +55,17 @@ test("ladder alert: three entries, one stop and targets back towards the peak", 
   assert.equal(T.ladderStatus([{ ticker: "COIN", stopped: false }], "COIN"), "En proceso");
   assert.equal(T.LEGEND.length, 8);
 });
+
+test("targets use resistance zones first and fill the rest with risk multiples", () => {
+  const zones = [{ kind: "resistencia", low: 108, high: 110 }, { kind: "resistencia", low: 125, high: 127 },
+                 { kind: "soporte", low: 88, high: 91 }];
+  assert.deepEqual(T.zoneTargets(100, "LONG", zones, [110, 120, 130]).levels, [108, 125, 130]);
+  assert.deepEqual(T.zoneTargets(100, "SHORT", zones, [90, 80, 70]).levels, [91, 80, 70]);
+  const ticket = { ticker: "COIN", market: "stock", aiDecision: "COMPRAR", direction: "LONG", entry: 100, stop: 90, atr: 4,
+                   structure: { zones: zones, nearest_support: zones[2], nearest_resistance: zones[0] } };
+  const a = T.ticketAlert(ticket, {});
+  const tp = a.rows.find((r) => r.label === "TP1 · TP2 · TP3");
+  assert.deepEqual(tp.value, [108, 125, 130]);
+  assert.match(tp.note, /2 en resistencias/);
+  assert.match(a.rows.find((r) => r.label === "SL").note, /soporte cercano 88–91 \(/);
+});

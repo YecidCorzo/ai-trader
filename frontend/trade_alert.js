@@ -15,7 +15,7 @@
     ["Tipo (Long / Short)", "LONG: apuestas a que el precio subirá. SHORT: apuestas a que caerá. SIN SEÑAL: la IA no abriría nada; se muestra tu plan por si compras igual."],
     ["Entrada", "El rango de precio donde abrir la posición. En el plan escalonado, los 3 precios donde comprar cada parte."],
     ["SL / Stop Loss", "El precio donde se cierra todo para limitar la pérdida."],
-    ["TP1 · TP2 · TP3 / Take Profit", "Objetivos de ganancia donde ir cerrando la operación por partes."],
+    ["TP1 · TP2 · TP3 / Take Profit", "Objetivos de ganancia donde ir cerrando la operación por partes. Si hay resistencias (o soportes en un SHORT) en el camino, se usan como objetivos; si no, 1, 2 y 3 veces lo arriesgado."],
     ["Comentario", "Por qué la IA ve así la operación."]
   ];
 
@@ -31,6 +31,35 @@
     const risk = Math.abs(e - s);
     const sign = direction === "SHORT" ? -1 : 1;
     return [1, 2, 3].map(function (n) { return e + sign * n * risk; }).filter(function (v) { return v > 0; });
+  }
+
+  // Targets at the support/resistance zones in the way of the trade, completed with 1R/2R/3R.
+  function zoneTargets(entry, direction, zones, fallback) {
+    const list = zones || [];
+    const short = direction === "SHORT";
+    let levels = short
+      ? list.filter(function (z) { return z.kind === "soporte" && z.high < entry * 0.998; }).map(function (z) { return z.high; })
+          .sort(function (a, b) { return b - a; })
+      : list.filter(function (z) { return z.kind === "resistencia" && z.low > entry * 1.002; }).map(function (z) { return z.low; })
+          .sort(function (a, b) { return a - b; });
+    levels = levels.slice(0, 3);
+    const fromZones = levels.length;
+    (fallback || []).forEach(function (f) {
+      if (levels.length >= 3) return;
+      const edge = levels.length ? levels[levels.length - 1] : entry;
+      const gap = entry * 0.01;  // skip a multiple that would sit right next to a zone target
+      if (short ? f < edge - gap : f > edge + gap) levels.push(f);
+    });
+    return { levels: levels, fromZones: fromZones };
+  }
+
+  function nearestZoneText(structure, direction) {
+    if (!structure) return null;
+    const zone = direction === "SHORT" ? structure.nearest_resistance : structure.nearest_support;
+    if (!zone) return null;
+    const es = function (v) { return Number(v).toLocaleString("es-ES", { maximumFractionDigits: v >= 1 ? 2 : 6 }); };
+    return (direction === "SHORT" ? "resistencia cercana " : "soporte cercano ") + es(zone.low) + "–" + es(zone.high) +
+      " (" + zone.touches + " toques)";
   }
 
   function statusFor(records, ticker, now) {
@@ -57,7 +86,10 @@
     const entry = positive(own ? own.entry : ticket.entry);
     const stop = positive(own ? own.stop : ticket.stop);
     const band = ticket.market === "crypto" ? (entry || 0) * 0.005 : (positive(ticket.atr) || 0) * 0.25;
-    const tps = direction ? takeProfits(entry, stop, direction) : [];
+    const multiples = direction ? takeProfits(entry, stop, direction) : [];
+    const zoned = direction && entry !== null && ticket.structure
+      ? zoneTargets(entry, direction, ticket.structure.zones, multiples) : { levels: multiples, fromZones: 0 };
+    const tps = zoned.levels;
     let type, typeTone;
     if (proposes) { type = direction; typeTone = direction === "SHORT" ? "neg" : "pos"; }
     else { type = "SIN SEÑAL"; typeTone = "wait"; }
@@ -69,8 +101,11 @@
         { label: "Temporalidad", value: ticket.tfLabel || "1D", note: ticket.tfStyle || null },
         { label: "Tipo", value: type, tone: typeTone },
         { label: "Entrada", value: entry === null ? null : (band > 0 ? [entry - band, entry + band] : [entry]), note: own ? "tu plan si compras igual" : null },
-        { label: "SL", value: stop === null ? null : [stop], tone: "neg" },
-        { label: "TP1 · TP2 · TP3", value: tps.length ? tps : null, tone: "pos" },
+        { label: "SL", value: stop === null ? null : [stop], tone: "neg",
+          note: direction ? nearestZoneText(ticket.structure, direction) : null },
+        { label: "TP1 · TP2 · TP3", value: tps.length ? tps : null, tone: "pos",
+          note: zoned.fromZones ? zoned.fromZones + (direction === "SHORT" ? " en soportes" : " en resistencias") +
+            (zoned.fromZones < tps.length ? ", el resto en 1R/2R/3R" : "") : null },
         { label: "Comentario", value: ticket.comment || ticket.headline || "" }
       ]
     };
@@ -99,6 +134,6 @@
     };
   }
 
-  return { LEGEND: LEGEND, takeProfits: takeProfits, statusFor: statusFor, ladderStatus: ladderStatus,
+  return { LEGEND: LEGEND, takeProfits: takeProfits, zoneTargets: zoneTargets, statusFor: statusFor, ladderStatus: ladderStatus,
            ticketAlert: ticketAlert, ladderAlert: ladderAlert };
 });
