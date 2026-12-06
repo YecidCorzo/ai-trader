@@ -473,7 +473,6 @@ document.querySelectorAll("button.chip").forEach((chip) => chip.addEventListener
 
 // ---------- past crises and cycle phase ----------
 const SVG_NS = "http://www.w3.org/2000/svg";
-const LINE_COLORS = ["#f59e0b", "#a78bfa", "#34d399", "#f472b6", "#60a5fa", "#fb923c", "#94a3b8"];
 const PHASES = ["Caída", "Posible suelo", "Recuperación", "Alcista"];
 
 function svgEl(tag, attrs) {
@@ -493,80 +492,6 @@ function weeksText(weeks) {
   return (Number.isInteger(years) ? String(years) : fmt(years, 1)) + (years === 1 ? " año" : " años");
 }
 
-function buildChart(data, hidden) {
-  const lines = [{ id: "hoy", name: "HOY · " + data.label, path: data.current.path, color: "#ffffff", width: 3.5 }]
-    .concat(data.episodes.map((e, i) => ({ id: e.id, name: e.name, path: e.path, color: LINE_COLORS[i % LINE_COLORS.length], width: 1.8 })));
-  const maxWeeks = Math.min(260, Math.max(156, data.current.weeks_since_peak + 26));
-  const visible = lines.filter((l) => !hidden.has(l.id));
-  const values = visible.flatMap((l) => l.path.filter((p) => p.w <= maxWeeks).map((p) => p.pct));
-  if (data.ladder && !hidden.has("entradas")) values.push(data.ladder.stop.drawdown_pct);
-  const yMin = Math.min(-25, Math.floor(Math.min(...values, 0) / 25) * 25);
-  const yMax = Math.max(25, Math.min(100, Math.ceil(Math.max(...values, 0) / 25) * 25));
-  const W = 820, H = 360, L = 52, R = 16, T = 14, B = 34;
-  const x = (w) => L + (w / maxWeeks) * (W - L - R);
-  const y = (v) => T + ((yMax - Math.max(yMin, Math.min(yMax, v))) / (yMax - yMin)) * (H - T - B);
-  const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img",
-    "aria-label": "Caídas en % desde el máximo, por semanas, comparadas con la de hoy" });
-  for (let v = yMin; v <= yMax; v += 25) {
-    svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v === 0 ? "#475569" : "#1f2a40", "stroke-width": 1 }));
-    const label = svgEl("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", fill: "#96a4bc", "font-size": 11 });
-    label.textContent = v + "%";
-    svg.appendChild(label);
-  }
-  for (let w = 0; w <= maxWeeks; w += 52) {
-    svg.appendChild(svgEl("line", { x1: x(w), x2: x(w), y1: T, y2: H - B, stroke: "#1f2a40", "stroke-width": 1 }));
-    const label = svgEl("text", { x: x(w), y: H - B + 18, "text-anchor": "middle", fill: "#96a4bc", "font-size": 11 });
-    label.textContent = w === 0 ? "máximo" : (w / 52) + (w === 52 ? " año" : " años");
-    svg.appendChild(label);
-  }
-  // Paint the past first and today on top.
-  visible.slice().reverse().forEach((line) => {
-    const points = line.path.filter((p) => p.w <= maxWeeks).map((p) => x(p.w).toFixed(1) + "," + y(p.pct).toFixed(1));
-    if (points.length < 2) return;
-    const poly = svgEl("polyline", { points: points.join(" "), fill: "none", stroke: line.color,
-      "stroke-width": line.width, "stroke-linejoin": "round", opacity: line.id === "hoy" ? 1 : 0.85 });
-    const title = svgEl("title");
-    title.textContent = line.name;
-    poly.appendChild(title);
-    svg.appendChild(poly);
-  });
-  if (data.ladder && !hidden.has("entradas")) {
-    data.ladder.entries.map((e) => [e.drawdown_pct, e.n + ".ª entrada", "#22c55e"])
-      .concat([[data.ladder.stop.drawdown_pct, "Stop", "#ef4444"]])
-      .forEach(([dd, name, color]) => {
-        if (dd < yMin || dd > yMax) return;
-        svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(dd), y2: y(dd), stroke: color, "stroke-width": 1.2, "stroke-dasharray": "4 4", opacity: 0.9 }));
-        const below = name === "Stop";  // the stop label goes under its line so it never covers the 3rd entry
-        const label = svgEl("text", { x: W - R - 4, y: y(dd) + (below ? 13 : -4), "text-anchor": "end", fill: color, "font-size": 11, "font-weight": 700 });
-        label.textContent = name + " " + fmt(dd, 0) + "%";
-        svg.appendChild(label);
-      });
-  }
-  if (!hidden.has("hoy")) {
-    const last = data.current.path[data.current.path.length - 1];
-    svg.appendChild(svgEl("circle", { cx: x(Math.min(last.w, maxWeeks)), cy: y(last.pct), r: 5, fill: "#ffffff" }));
-    const tag = svgEl("text", { x: x(Math.min(last.w, maxWeeks)) + 9, y: y(last.pct) - 8, fill: "#ffffff", "font-size": 13, "font-weight": 700 });
-    tag.textContent = "HOY " + pctText(last.pct);
-    svg.appendChild(tag);
-  }
-  return { svg: svg, lines: lines };
-}
-
-function renderChart(holder, legend, data, hidden) {
-  const built = buildChart(data, hidden);
-  holder.replaceChildren(built.svg);
-  legend.replaceChildren();
-  const legendLines = data.ladder ? built.lines.concat([{ id: "entradas", name: "Mis 3 entradas y stop", color: "#22c55e" }]) : built.lines;
-  legendLines.forEach((line) => {
-    const button = el("button", { type: "button", "aria-pressed": String(!hidden.has(line.id)) },
-      [el("span", { class: "swatch", style: "background:" + line.color }), el("span", { text: line.name })]);
-    button.addEventListener("click", () => {
-      if (hidden.has(line.id)) hidden.delete(line.id); else hidden.add(line.id);
-      renderChart(holder, legend, data, hidden);
-    });
-    legend.appendChild(button);
-  });
-}
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const LABEL_TEXT = { HH: "máximo más alto", LH: "máximo más bajo", HL: "mínimo más alto", LL: "mínimo más bajo" };
@@ -861,14 +786,6 @@ function renderHistory(container, data) {
   container.appendChild(el("p", { class: "muted small", text: "Cada barra es lo máximo que cayó desde su máximo. La barra blanca es la caída de hoy. Las líneas verticales marcan dónde están tu 2.ª entrada, tu 3.ª entrada y el stop." }));
   container.appendChild(historyTable(data));
 
-  const advanced = el("details", {}, [el("summary", { text: "Ver gráfico avanzado (todas las crisis superpuestas, semana a semana)" })]);
-  const holder = el("div", { class: "chart-wrap" });
-  const legend = el("div", { class: "legend", "aria-label": "Mostrar u ocultar líneas" });
-  advanced.appendChild(holder);
-  advanced.appendChild(legend);
-  advanced.appendChild(el("p", { class: "muted small", text: "Cada línea empieza en el máximo antes de la caída (0%) y sigue semana a semana hasta 5 años. Pulsa un nombre para ocultar o mostrar su línea." }));
-  advanced.addEventListener("toggle", () => { if (advanced.open && !holder.firstChild) renderChart(holder, legend, data, new Set()); });
-  container.appendChild(advanced);
   container.appendChild(renderLadder(data));
 
   const stories = el("details", {}, [el("summary", { text: "¿Qué pasó en cada crisis? (noticias de entonces)" })]);
