@@ -17,8 +17,9 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIsNotNone(nav)
         self.assertIn('href="/dashboard/montrose.html"', nav.group(0))
         self.assertIn("Modo Montrose", nav.group(0))
-        # Line icons: a coin for crypto and a stock chart for shares, both hidden from screen readers.
-        self.assertEqual(nav.group(0).count('class="nav-icon"'), 2)
+        # Line icons: a coin for crypto, a stock chart for shares and a document for the
+        # documentation page, all hidden from screen readers.
+        self.assertEqual(nav.group(0).count('class="nav-icon"'), 3)
         self.assertIn("Cripto", nav.group(0))
         self.assertIn("Acciones", nav.group(0))
 
