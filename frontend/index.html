@@ -247,6 +247,20 @@
       #candles-chart { height: 320px !important; }
       .actions { flex-direction: column; }
     }
+    #montrose-panel .mp-tfs { display: flex; gap: 6px; margin: 4px 0 12px; }
+    #montrose-panel .mp-tfs button { flex: 0 0 auto; width: auto; background: #0b1020; color: #e8edf8; border: 1px solid #33476b; border-radius: 8px; padding: 6px 12px; font-weight: 700; cursor: pointer; }
+    #montrose-panel .mp-tfs button[aria-pressed="true"] { background: #3156a5; border-color: #3156a5; }
+    #montrose-panel .mp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    #montrose-panel .mp-card { background: #111a2c; border: 1px solid #263047; border-radius: 12px; padding: 14px; }
+    #montrose-panel .mp-head { display: flex; justify-content: space-between; align-items: center; }
+    #montrose-panel .mp-tag { font-weight: 800; padding: 2px 10px; border-radius: 999px; border: 1px solid; font-size: 13px; }
+    #montrose-panel .mp-pos { color: #4ade80; } #montrose-panel .mp-neg { color: #f87171; } #montrose-panel .mp-wait { color: #f0c674; }
+    #montrose-panel .mp-headline { margin: 8px 0; font-size: 14px; }
+    #montrose-panel .mp-line { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #1f2a40; font-size: 14px; }
+    #montrose-panel .mp-cons { font-size: 13px; color: #96a4bc; margin: 8px 0; }
+    #montrose-panel .mp-cons.on { color: #f0c674; font-weight: 700; }
+    #montrose-panel .mp-open { color: #93b4ff; font-weight: 700; text-decoration: none; }
+    @media (max-width: 760px) { #montrose-panel .mp-grid { grid-template-columns: 1fr; } }
     /* Left icon bar shared with /dashboard/montrose.html */
     body.has-side-nav { padding-left: 64px; }
     .side-nav { position: fixed; left: 0; top: 0; bottom: 0; width: 64px; display: flex; flex-direction: column;
@@ -483,6 +497,18 @@
       </details>
     </section>
 
+    <section class="card" id="montrose-panel" aria-labelledby="montrose-panel-heading">
+      <h2 id="montrose-panel-heading">Vista Montrose <span class="muted">· BTC, ETH y SOL · consolidación, soportes y resistencias</span></h2>
+      <div class="mp-tfs" role="group" aria-label="Temporalidad">
+        <button type="button" data-tf="15m" aria-pressed="false">15m</button>
+        <button type="button" data-tf="1h" aria-pressed="false">1H</button>
+        <button type="button" data-tf="4h" aria-pressed="true">4H</button>
+        <button type="button" data-tf="1d" aria-pressed="false">1D</button>
+      </div>
+      <div class="mp-grid"></div>
+      <p class="muted">Misma IA que la página Modo Montrose, con la regla de tendencia sobre las velas elegidas («en prueba» fuera de BTC/ETH en 1D). Solo PAPER: no se envía ninguna orden.</p>
+    </section>
+
     <section class="card" id="health-section" aria-labelledby="health-heading">
       <h2 id="health-heading">Salud de la estrategia <span class="muted">· registro PAPER desde el 1 dic 2026 · BTC + ETH</span></h2>
       <div class="health-banner grey" id="health-banner" role="status" aria-live="polite">
@@ -633,6 +659,7 @@
   <script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
   <script src="/dashboard/multi_timeframe.js"></script>
   <script src="/dashboard/demo_journal.js"></script>
+  <script src="/dashboard/montrose_panel.js" defer></script>
   <script>
 const SYMBOL_LABELS = { SOLUSDT: "SOL / USDT", BTCUSDT: "BTC / USDT", ETHUSDT: "ETH / USDT" };
 let currentSymbol = "BTCUSDT";
