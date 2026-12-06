@@ -118,6 +118,29 @@ class OwnFallWindowTests(unittest.TestCase):
         self.assertEqual(own["weeks_to_recover"], 4)
 
 
+class WeeklyResampleTests(unittest.TestCase):
+    def test_daily_prices_sent_for_a_weekly_request_are_resampled(self):
+        # Yahoo answered with daily prices: peak on 2026-05-11, today 2026-12-04 (about 29 weeks).
+        days = [date(2026, 5, 4) + timedelta(days=i) for i in range(215) if (date(2026, 5, 4) + timedelta(days=i)).weekday() < 5]
+        closes = [100.0 + i if day <= date(2026, 5, 11) else 131.76 - (day - date(2026, 5, 11)).days * 0.4
+                  for i, day in enumerate(days)]
+
+        def http_get(url, params=None, **kwargs):
+            if url.endswith("/search"):
+                return Response(200, {"news": []})
+            if url.rsplit("/", 1)[1] == "CRCL":
+                return Response(200, chart(list(zip(days, closes))))
+            return Response(404)
+
+        result = mh.compare_history("CRCL", http_get=http_get, now=NOW)
+        peak_day = date.fromisoformat(result["current"]["peak_date"])
+        self.assertEqual(peak_day.isocalendar()[:2], date(2026, 5, 11).isocalendar()[:2])  # weekly close of that week
+        self.assertIn(result["current"]["weeks_since_peak"], (29, 30))
+        dates = [p["date"] for p in result["price_history"]]
+        self.assertEqual(len(dates), len({date.fromisoformat(d).isocalendar()[:2] for d in dates}))
+        self.assertEqual(dates[-1], days[-1].isoformat())
+
+
 class CompareHistoryTests(unittest.TestCase):
     def make_get(self, fail=()):
         data = {

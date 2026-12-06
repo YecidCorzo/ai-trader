@@ -23,6 +23,7 @@ MAX_WEEKS = 260            # follow each fall for up to five years
 CURRENT_PEAK_WEEKS = 156   # today's fall is measured from the highest weekly close of the last 3 years
 PEAK_SEARCH_WEEKS = 10     # the hand-written peak dates are only hints; the real peak is searched around them
 OWN_MIN_DEPTH = -30.0      # an earlier fall of the same stock must be at least this deep to be shown
+PRICE_HISTORY_WEEKS = 156  # the dated price chart shows the last three years
 NEW_LOW_DAYS = 20          # "Caída" while a 1-year low was made within about the last four weeks
 
 CRYPTO_SYMBOLS = {"BTCUSDT": ("BTC-USD", "Bitcoin"), "ETHUSDT": ("ETH-USD", "Ethereum")}
@@ -58,6 +59,12 @@ EPISODES = [
 
 # ---------- fetching ----------
 
+
+def _es(value):
+    """Number with two decimals and a decimal comma, as the page shows it in Spanish."""
+    return f"{value:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
+
+
 def fetch_weekly_closes(symbol: str, *, http_get, now: datetime, range_: str = "max", interval: str = "1wk"):
     """[(date, close)] from Yahoo for an allowed symbol. Raises StockDataError."""
     try:
@@ -72,7 +79,22 @@ def fetch_weekly_closes(symbol: str, *, http_get, now: datetime, range_: str = "
         raise
     except Exception as error:
         raise StockDataError(f"Datos históricos no disponibles: {type(error).__name__}") from None
-    return [(c.day, c.close) for c in data["candles"] if c.close > 0], data
+    points = [(c.day, c.close) for c in data["candles"] if c.close > 0]
+    if interval == "1wk":
+        points = to_weekly(points)
+    return points, data
+
+
+def to_weekly(points):
+    """One point per calendar week (the last close of that week).
+
+    Yahoo sometimes answers a weekly request with daily prices for young stocks, and every
+    "weeks since the peak" figure relies on one point per week, so the series is resampled.
+    """
+    weekly = {}
+    for day, close in points:
+        weekly[day.isocalendar()[:2]] = (day, close)
+    return [weekly[key] for key in sorted(weekly)]
 
 
 def fetch_news(query: str, *, http_get, limit: int = 6) -> list:
@@ -199,15 +221,15 @@ def cycle_phase(closes, *, year_days=252):
         next_step = "Mientras siga por encima de esas medias, el ciclo es alcista."
     elif last > sma[50]:
         phase, text = "Recuperación", "Volvió por encima de su media de 50 días: los compradores están volviendo."
-        next_step = (f"Pasa a alcista si supera también sus medias de 100 ({sma[100]:.2f}) "
-                     f"y 200 días ({sma[200]:.2f}).")
+        next_step = (f"Pasa a alcista si supera también sus medias de 100 ({_es(sma[100])}) "
+                     f"y 200 días ({_es(sma[200])}).")
     elif days_since_low < NEW_LOW_DAYS:
         phase, text = "Caída", "Sigue marcando mínimos nuevos del último año: todavía no hay señal de suelo."
         next_step = "Espera a que pase unas 4 semanas sin marcar un mínimo nuevo."
     else:
         phase, text = "Posible suelo", (f"Lleva {days_since_low} sesiones sin marcar un mínimo nuevo, "
                                          "pero sigue por debajo de su media de 50 días.")
-        next_step = (f"Si cierra por encima de su media de 50 días ({sma[50]:.2f}, "
+        next_step = (f"Si cierra por encima de su media de 50 días ({_es(sma[50])}, "
                      f"un {to_sma50:+.1f}% desde aquí), entra en recuperación.")
     return {
         "phase": phase, "text": text, "next_step": next_step,
@@ -266,15 +288,15 @@ def market_structure(candles, *, lookback=126, window=SWING_WINDOW):
     last = recent[-1].close
     upper, lower = high["price"], low["price"]
     if verdict == "Bajista":
-        key = f"Si cierra por encima de {upper:.2f} (último máximo más bajo), rompe la estructura bajista."
+        key = f"Si cierra por encima de {_es(upper)} (último máximo más bajo), rompe la estructura bajista."
     elif verdict == "Alcista":
-        key = f"Si cierra por debajo de {lower:.2f} (último mínimo más alto), rompe la estructura alcista."
+        key = f"Si cierra por debajo de {_es(lower)} (último mínimo más alto), rompe la estructura alcista."
     else:
-        key = f"Una ruptura por encima de {upper:.2f} sería señal alcista; por debajo de {lower:.2f}, bajista."
+        key = f"Una ruptura por encima de {_es(upper)} sería señal alcista; por debajo de {_es(lower)}, bajista."
     if last > upper:
-        key += f" Ahora mismo ({last:.2f}) ya está por encima del último máximo importante."
+        key += f" Ahora mismo ({_es(last)}) ya está por encima del último máximo importante."
     elif last < lower:
-        key += f" Ahora mismo ({last:.2f}) ya está por debajo del último mínimo importante."
+        key += f" Ahora mismo ({_es(last)}) ya está por debajo del último mínimo importante."
     text = STRUCTURE_TEXT[verdict]
     if verdict == "Comprimiéndose" and len(lows) >= 2 and lows[-2]["label"] == "LL":
         text += " Tras una bajada, este primer mínimo más alto suele ser la primera señal de suelo."
@@ -352,6 +374,8 @@ def compare_history(symbol: str, *, http_get=None, now: datetime | None = None, 
         "symbol": yahoo, "label": label, "name": meta.get("name") or label,
         "currency": meta.get("currency"), "is_crypto": is_crypto,
         "current": current, "episodes": episodes, "phase": phase, "structure": structure,
+        "price_history": [{"date": day.isoformat(), "close": round(close, 2 if close >= 1 else 6)}
+                          for day, close in series[-PRICE_HISTORY_WEEKS:]],
         "news": fetch_news(label, http_get=http_get),
         "notes": notes, "mode": "paper", "live_trading_authorized": False,
     }

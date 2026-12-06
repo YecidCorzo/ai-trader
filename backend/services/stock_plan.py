@@ -35,6 +35,12 @@ DEFAULT_RISK = 0.01        # 1% of capital lost at the stop
 MAX_RISK = 0.01            # same limit as the PAPER backtests
 
 
+
+def _es(value):
+    """Number with two decimals and a decimal comma, as the page shows it in Spanish."""
+    return f"{value:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
+
+
 class StockPlanError(ValueError):
     pass
 
@@ -90,7 +96,7 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
         f"RSI {rsi:.0f}: " + ("ha subido muy rápido, suele venir un respiro." if rsi > RSI_TOO_HIGH
                               else "el impulso es normal, no está sobrecalentada." if rsi >= 30
                               else "ha caído mucho; en tendencia bajista eso puede seguir."),
-        f"Se mueve de media {atr:.2f} al día (ATR) y alrededor de un {vol * 100:.0f}% al año (volatilidad).",
+        f"Se mueve de media {_es(atr)} al día (ATR) y alrededor de un {vol * 100:.0f}% al año (volatilidad).",
     ]
     if up_votes < 2:
         decision, headline = "NO COMPRAR", "No compres: la tendencia no es alcista."
@@ -122,9 +128,9 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
             "risk_percent": _r(risk * 100),
             "limited_by": "capital" if by_cash < by_risk else "riesgo",
             "explanation": (
-                f"Compra {shares} {'acción' if shares == 1 else 'acciones'} cerca de {entry:.2f}. Si baja a {stop:.2f} vende "
-                f"(pierdes como máximo {shares * loss_per_share:.2f}, el {risk * 100:.1f}% de tu capital). "
-                f"Si sube a {target:.2f} vende con ganancia (2 veces lo que arriesgas)."
+                f"Compra {shares} {'acción' if shares == 1 else 'acciones'} cerca de {_es(entry)}. Si baja a {_es(stop)} vende "
+                f"(pierdes como máximo {_es(shares * loss_per_share)}, el {risk * 100:.1f}% de tu capital). "
+                f"Si sube a {_es(target)} vende con ganancia (2 veces lo que arriesgas)."
             ) if shares > 0 else "Con este capital no alcanza para una acción respetando el riesgo.",
         }
         sized = plan

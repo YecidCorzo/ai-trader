@@ -93,6 +93,10 @@
     .phase-Caída { color: #ef4444; border-color: #7f1d1d; } .phase-Posible-suelo { color: #f0c674; border-color: #a16207; }
     .phase-Recuperación { color: #60a5fa; border-color: #1e40af; } .phase-Alcista { color: #22c55e; border-color: #166534; }
     .phase-steps { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+    .phase-steps button { padding: 5px 10px; font-size: 13px; border-radius: 6px; background: #0b1020; color: #94a3b8; border: 1px solid #1f2a40; cursor: pointer; }
+    .phase-steps button.on { color: #fff; border-color: #3156a5; background: #1c2f55; }
+    .phase-steps button[aria-expanded="true"] { outline: 2px solid #7da7ff; }
+    .phase-help { background: #0b1020; border: 1px solid #293953; border-radius: 10px; padding: 10px 14px; margin-top: 10px; line-height: 1.55; }
     .phase-steps span { padding: 3px 8px; border-radius: 6px; background: #0b1020; color: #64748b; border: 1px solid #1f2a40; }
     .phase-steps span.on { color: #fff; border-color: #3156a5; background: #1c2f55; }
     .chart-wrap { background: #0b1020; border: 1px solid #263047; border-radius: 12px; padding: 8px; margin-top: 10px; }
@@ -484,7 +488,9 @@ function pctText(value) {
 
 function weeksText(weeks) {
   if (weeks === null || weeks === undefined) return "No (en 5 años)";
-  return weeks < 52 ? weeks + " sem." : fmt(weeks / 52, 1) + " años";
+  if (weeks < 52) return weeks + (weeks === 1 ? " semana" : " semanas");
+  const years = Math.round((weeks / 52) * 10) / 10;
+  return (Number.isInteger(years) ? String(years) : fmt(years, 1)) + (years === 1 ? " año" : " años");
 }
 
 function buildChart(data, hidden) {
@@ -646,14 +652,47 @@ function renderStructure(structure) {
   return box;
 }
 
-function renderPhase(phase) {
+const PHASE_HELP = {
+  "Caída": "El precio sigue marcando mínimos nuevos del último año. Todavía no hay ninguna señal de que haya tocado fondo.",
+  "Posible suelo": "Lleva unas 4 semanas (20 sesiones) sin marcar un mínimo nuevo, aunque sigue por debajo de su media de 50 días. Puede estar formando un suelo.",
+  "Recuperación": "Vuelve a cerrar por encima de su media de 50 días: los compradores están volviendo.",
+  "Alcista": "Está por encima de sus medias de 100 y 200 días: la tendencia de fondo es buena."
+};
+
+function phaseNeeds(name, phase, label) {
+  const order = PHASES.indexOf(name), now = PHASES.indexOf(phase.phase);
+  if (order === now) return label + " está en esta fase ahora mismo.";
+  if (order < now) return label + " ya pasó por esta fase.";
+  const toPrice = (target) => fmt(target) + " (un " + fmt((target / phase.last - 1) * 100, 0) + "% más que hoy, " + fmt(phase.last) + ")";
+  if (name === "Posible suelo") {
+    const left = Math.max(0, 20 - phase.days_since_year_low);
+    return "Qué le falta a " + label + ": pasar unas " + left + " sesiones más sin marcar un mínimo nuevo por debajo de " + fmt(phase.year_low) + ".";
+  }
+  if (name === "Recuperación") return "Qué le falta a " + label + ": cerrar por encima de su media de 50 días, " + toPrice(phase.sma50) + ".";
+  return "Qué le falta a " + label + ": superar sus medias de 100 y 200 días, es decir, subir por encima de " +
+    toPrice(Math.max(phase.sma100, phase.sma200)) + ".";
+}
+
+function renderPhase(phase, label) {
   if (!phase) return el("p", { class: "muted", text: "No se pudo calcular la fase del ciclo." });
-  const steps = el("div", { class: "phase-steps", "aria-label": "Fases del ciclo" },
-    PHASES.map((name) => el("span", { class: name === phase.phase ? "on" : "", text: name })));
+  const help = el("div", { class: "phase-help", role: "region", "aria-live": "polite", hidden: "" });
+  const buttons = PHASES.map((name) => el("button", { type: "button", class: name === phase.phase ? "on" : "", "aria-expanded": "false", text: name }));
+  buttons.forEach((button, i) => button.addEventListener("click", () => {
+    const open = button.getAttribute("aria-expanded") === "true";
+    buttons.forEach((b) => b.setAttribute("aria-expanded", "false"));
+    if (open) { help.hidden = true; return; }
+    button.setAttribute("aria-expanded", "true");
+    help.replaceChildren(el("strong", { text: PHASES[i] + ": " }), el("span", { text: PHASE_HELP[PHASES[i]] }),
+      el("p", { class: "explain", text: phaseNeeds(PHASES[i], phase, label) }));
+    help.hidden = false;
+  }));
+  const steps = el("div", { class: "phase-steps", "aria-label": "Fases del ciclo: pulsa una para ver qué significa" }, buttons);
   return el("div", { class: "phase" }, [
     el("div", { class: "phase-name phase-" + phase.phase.replace(" ", "-"), text: phase.phase }),
     el("div", { style: "flex:1; min-width:240px" }, [
       steps,
+      el("p", { class: "muted small", text: "Pulsa una fase para ver qué significa y qué le falta para llegar." }),
+      help,
       el("p", { class: "explain", text: phase.text }),
       el("p", { class: "explain", text: "Próxima señal: " + phase.next_step }),
       el("p", { class: "muted small", text: "Precio " + fmt(phase.last) + " · media 50 días " + fmt(phase.sma50) +
@@ -662,12 +701,128 @@ function renderPhase(phase) {
   ]);
 }
 
+// ---------- simple charts: dated price chart and crisis bars ----------
+function dateEs(iso) {
+  const d = String(iso);
+  return Number(d.slice(8, 10)) + " " + MONTHS[Number(d.slice(5, 7)) - 1] + " " + d.slice(0, 4);
+}
+
+function spreadLabels(items, minGap) {
+  // Keep right-hand labels from overlapping: push each one down if it is too close to the previous.
+  const sorted = items.slice().sort((a, b) => a.y - b.y);
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i].y - sorted[i - 1].y < minGap) sorted[i].y = sorted[i - 1].y + minGap;
+  }
+  return sorted;
+}
+
+function buildPriceChart(data) {
+  const points = (data.price_history || []).map((p) => ({ t: Date.parse(p.date), date: p.date, v: p.close }));
+  if (points.length < 2) return el("p", { class: "muted", text: "No hay suficientes precios para el gráfico." });
+  const levels = data.ladder ? data.ladder.entries.map((e) => ({ v: e.price, name: e.n + ".ª entrada", color: "#22c55e" }))
+    .concat([{ v: data.ladder.stop.price, name: "Stop", color: "#ef4444" }]) : [];
+  const W = 820, H = 360, L = 64, R = 150, T = 24, B = 40;
+  const lo = Math.min(...points.map((p) => p.v), ...levels.map((l) => l.v));
+  const hi = Math.max(...points.map((p) => p.v), ...levels.map((l) => l.v));
+  const pad = (hi - lo) * 0.06 || 1;
+  const yMin = Math.max(0, lo - pad), yMax = hi + pad;
+  const t0 = points[0].t, t1 = points[points.length - 1].t;
+  const x = (t) => L + ((t - t0) / (t1 - t0 || 1)) * (W - L - R);
+  const y = (v) => T + ((yMax - v) / (yMax - yMin)) * (H - T - B);
+  const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Precio de " + data.label + " con fechas, tus entradas y el stop" });
+  for (let k = 0; k <= 4; k += 1) {
+    const v = yMin + ((yMax - yMin) * k) / 4;
+    svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "#1f2a40" }));
+    const label = svgEl("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", fill: "#96a4bc", "font-size": 12 });
+    label.textContent = fmt(v, v >= 10 ? 0 : 2);
+    svg.appendChild(label);
+  }
+  // Date labels: every month on short charts, every quarter on long ones; the year is always shown.
+  const months = (t1 - t0) / (30.4 * 86400000);
+  const every = months > 18 ? 3 : months > 8 ? 2 : 1;
+  const first = new Date(t0);
+  for (let d = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 1)); d.getTime() <= t1; d.setUTCMonth(d.getUTCMonth() + every)) {
+    const xx = x(d.getTime());
+    svg.appendChild(svgEl("line", { x1: xx, x2: xx, y1: T, y2: H - B, stroke: "#162033" }));
+    const label = svgEl("text", { x: xx, y: H - B + 18, "text-anchor": "middle", fill: "#96a4bc", "font-size": 12 });
+    label.textContent = MONTHS[d.getUTCMonth()] + " " + String(d.getUTCFullYear()).slice(2);
+    svg.appendChild(label);
+  }
+  svg.appendChild(svgEl("polyline", { points: points.map((p) => x(p.t).toFixed(1) + "," + y(p.v).toFixed(1)).join(" "),
+    fill: "none", stroke: "#93b4ff", "stroke-width": 2.5, "stroke-linejoin": "round" }));
+  const labels = [];
+  levels.forEach((l) => {
+    svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(l.v), y2: y(l.v), stroke: l.color, "stroke-width": 1.5, "stroke-dasharray": "6 5" }));
+    labels.push({ y: y(l.v), text: l.name + " " + fmt(l.v), color: l.color });
+  });
+  spreadLabels(labels, 16).forEach((l) => {
+    const text = svgEl("text", { x: W - R + 8, y: l.y + 4, fill: l.color, "font-size": 12, "font-weight": 700 });
+    text.textContent = l.text;
+    svg.appendChild(text);
+  });
+  const peak = points.reduce((a, b) => (b.v > a.v ? b : a));
+  const last = points[points.length - 1];
+  [[peak, "Máximo " + fmt(peak.v) + " · " + dateEs(peak.date), "#f0c674", -12], [last, "Hoy " + fmt(last.v), "#ffffff", -12]].forEach(([p, text, color, dy]) => {
+    svg.appendChild(svgEl("circle", { cx: x(p.t), cy: y(p.v), r: 5, fill: color }));
+    const anchor = x(p.t) > W - R - 120 ? "end" : x(p.t) < L + 120 ? "start" : "middle";
+    const label = svgEl("text", { x: x(p.t), y: y(p.v) + dy, "text-anchor": anchor, fill: color, "font-size": 13, "font-weight": 700 });
+    label.textContent = text;
+    svg.appendChild(label);
+  });
+  return svg;
+}
+
+function buildCrisisBars(data) {
+  const today = { name: data.label + " hoy (por ahora)", dd: data.current.drawdown_pct, today: true,
+    detail: "lleva " + weeksText(data.current.weeks_since_peak) + " cayendo desde su máximo" };
+  const rows = [today].concat(data.episodes.map((e) => ({
+    name: e.name, dd: e.max_drawdown_pct, today: false,
+    detail: "fondo en " + weeksText(e.weeks_to_bottom) + " · " +
+      (e.weeks_to_recover === null ? "no recuperó en 5 años" : "recuperó en " + weeksText(e.weeks_to_recover))
+  }))).sort((a, b) => b.dd - a.dd);
+  const rowH = 46, W = 860, L = 340, R = 70, T = 34;
+  const H = T + rows.length * rowH + 10;
+  const x = (dd) => L + (Math.min(100, Math.abs(dd)) / 100) * (W - L - R);
+  const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Cuánto cayó cada crisis comparada con la caída de hoy" });
+  [0, 25, 50, 75, 100].forEach((v) => {
+    svg.appendChild(svgEl("line", { x1: x(v), x2: x(v), y1: T - 6, y2: H - 8, stroke: "#1f2a40" }));
+    const label = svgEl("text", { x: x(v), y: T - 12, "text-anchor": "middle", fill: "#96a4bc", "font-size": 11 });
+    label.textContent = v === 0 ? "0%" : "−" + v + "%";
+    svg.appendChild(label);
+  });
+  rows.forEach((row, i) => {
+    const yy = T + i * rowH;
+    const name = svgEl("text", { x: L - 10, y: yy + 17, "text-anchor": "end", fill: row.today ? "#ffffff" : "#e8edf8", "font-size": 13, "font-weight": row.today ? 800 : 600 });
+    name.textContent = row.name;
+    svg.appendChild(name);
+    const detail = svgEl("text", { x: L - 10, y: yy + 33, "text-anchor": "end", fill: "#96a4bc", "font-size": 11 });
+    detail.textContent = row.detail;
+    svg.appendChild(detail);
+    svg.appendChild(svgEl("rect", { x: L, y: yy + 6, width: Math.max(2, x(row.dd) - L), height: 24, rx: 4,
+      fill: row.today ? "#ffffff" : "#ef4444", opacity: row.today ? 0.95 : 0.55 }));
+    const value = svgEl("text", { x: x(row.dd) + 6, y: yy + 23, fill: row.today ? "#ffffff" : "#fca5a5", "font-size": 13, "font-weight": 700 });
+    value.textContent = "−" + fmt(Math.abs(row.dd), 0) + "%";
+    svg.appendChild(value);
+  });
+  if (data.ladder) {
+    data.ladder.entries.slice(1).map((e) => [e.drawdown_pct, e.n + ".ª", "#22c55e"])
+      .concat([[data.ladder.stop.drawdown_pct, "Stop", "#f87171"]]).forEach(([dd, name, color]) => {
+        svg.appendChild(svgEl("line", { x1: x(dd), x2: x(dd), y1: T - 4, y2: H - 8, stroke: color, "stroke-width": 1.5, "stroke-dasharray": "5 4" }));
+        const label = svgEl("text", { x: x(dd), y: H - 0, "text-anchor": "middle", fill: color, "font-size": 11, "font-weight": 700 });
+        label.textContent = name;
+        svg.appendChild(label);
+      });
+  }
+  svg.setAttribute("viewBox", "0 0 " + W + " " + (H + 8));
+  return svg;
+}
+
 function comparisonSentence(data) {
   const today = data.current;
   const deeper = data.episodes.filter((e) => e.max_drawdown_pct < today.drawdown_pct);
   const recovered = data.episodes.filter((e) => e.weeks_to_recover !== null);
   let text = data.label + " está un " + fmt(Math.abs(today.drawdown_pct), 0) + "% por debajo de su máximo de los últimos 3 años (" +
-    fmt(today.peak) + " el " + today.peak_date + "), hace " + today.weeks_since_peak + " semanas. ";
+    fmt(today.peak) + " el " + dateEs(today.peak_date) + "), hace " + weeksText(today.weeks_since_peak) + ". ";
   text += deeper.length
     ? deeper.length + " de las " + data.episodes.length + " caídas comparadas llegaron más abajo que esto. "
     : "Ya cayó más que todas las crisis comparadas. ";
@@ -692,25 +847,34 @@ function historyTable(data) {
 function renderHistory(container, data) {
   container.replaceChildren();
   container.appendChild(el("h3", { text: "¿En qué fase del ciclo está " + data.label + "?" }));
-  container.appendChild(renderPhase(data.phase));
+  container.appendChild(renderPhase(data.phase, data.label));
   container.appendChild(el("h3", { text: "Velas: máximos y mínimos de los últimos meses" }));
   container.appendChild(renderStructure(data.structure));
 
-  container.appendChild(el("h3", { text: "Esta caída comparada con caídas históricas" }));
+  container.appendChild(el("h3", { text: "El precio de " + data.label + " y tus entradas" }));
+  container.appendChild(el("p", { class: "muted small", text: "Precio de cierre de cada semana (últimos 3 años como máximo). Las líneas verdes son tus 3 entradas y la roja el stop del plan de abajo." }));
+  container.appendChild(el("div", { class: "chart-wrap" }, [buildPriceChart(data)]));
+
+  container.appendChild(el("h3", { text: "¿Cuánto cayeron otras crisis?" }));
   container.appendChild(el("p", { class: "explain", text: comparisonSentence(data) }));
+  container.appendChild(el("div", { class: "chart-wrap" }, [buildCrisisBars(data)]));
+  container.appendChild(el("p", { class: "muted small", text: "Cada barra es lo máximo que cayó desde su máximo. La barra blanca es la caída de hoy. Las líneas verticales marcan dónde están tu 2.ª entrada, tu 3.ª entrada y el stop." }));
+  container.appendChild(historyTable(data));
+
+  const advanced = el("details", {}, [el("summary", { text: "Ver gráfico avanzado (todas las crisis superpuestas, semana a semana)" })]);
   const holder = el("div", { class: "chart-wrap" });
   const legend = el("div", { class: "legend", "aria-label": "Mostrar u ocultar líneas" });
-  container.appendChild(holder);
-  container.appendChild(legend);
-  renderChart(holder, legend, data, new Set());
-  container.appendChild(el("p", { class: "muted small", text: "Cada línea empieza en el máximo antes de la caída (0%) y sigue semana a semana hasta 5 años. Pulsa un nombre para ocultar o mostrar su línea." }));
-  container.appendChild(historyTable(data));
+  advanced.appendChild(holder);
+  advanced.appendChild(legend);
+  advanced.appendChild(el("p", { class: "muted small", text: "Cada línea empieza en el máximo antes de la caída (0%) y sigue semana a semana hasta 5 años. Pulsa un nombre para ocultar o mostrar su línea." }));
+  advanced.addEventListener("toggle", () => { if (advanced.open && !holder.firstChild) renderChart(holder, legend, data, new Set()); });
+  container.appendChild(advanced);
   container.appendChild(renderLadder(data));
 
   const stories = el("details", {}, [el("summary", { text: "¿Qué pasó en cada crisis? (noticias de entonces)" })]);
   stories.appendChild(el("ul", {}, data.episodes.map((e) => el("li", {}, [
     el("strong", { text: e.name + ": " }),
-    el("span", { text: e.story + " Máximo el " + e.peak_date + ", fondo el " + e.bottom_date + "." })
+    el("span", { text: e.story + " Máximo el " + dateEs(e.peak_date) + ", fondo el " + dateEs(e.bottom_date) + "." })
   ]))));
   container.appendChild(stories);
 
