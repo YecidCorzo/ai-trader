@@ -77,8 +77,16 @@ class LadderTests(unittest.TestCase):
                 build_ladder(history(), **kwargs)
         with self.assertRaises(LadderError):
             build_ladder({"current": {}, "episodes": []}, capital=1000)
-        with self.assertRaises(LadderError):
-            build_ladder(history(last=10), capital=5)   # not even one share
+    def test_small_capital_still_shows_the_levels_and_the_capital_needed(self):
+        ladder = build_ladder(history(), capital=1000)
+        self.assertEqual(len(ladder["entries"]), 3)
+        self.assertFalse(ladder["enough"])
+        self.assertGreater(ladder["min_capital"], 1000)
+        self.assertIn("necesitarías", ladder["explanation"])
+        enough = build_ladder(history(), capital=ladder["min_capital"] + 1)
+        self.assertTrue(enough["enough"])
+        self.assertTrue(all(e["units"] >= 1 for e in enough["entries"]))
+        self.assertLessEqual(enough["max_loss"], (ladder["min_capital"] + 1) * 0.01)
 
 
 class LadderRouteTests(unittest.TestCase):
@@ -95,7 +103,7 @@ class LadderRouteTests(unittest.TestCase):
         self.assertIsNone(big["ladder_error"])
 
     def test_ladder_error_does_not_break_the_page(self):
-        with mock.patch.object(stock_routes, "compare_history", return_value=history(last=10)):
+        with mock.patch.object(stock_routes, "compare_history", return_value={"current": {}, "episodes": []}):
             body = self.client.get("/api/history/compare", params={"symbol": "COIN", "capital": 5}).json()
         self.assertIsNone(body["ladder"])
         self.assertTrue(body["ladder_error"])

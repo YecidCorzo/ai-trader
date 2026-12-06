@@ -204,6 +204,14 @@ class StockPlanTests(unittest.TestCase):
         self.assertLessEqual(plan["cost"] * 1.001, 200 + 0.01)
         self.assertIn(plan["limited_by"], ("capital", "riesgo"))
 
+    def test_too_little_capital_says_how_much_is_needed(self):
+        result = build_stock_plan(candles_from(list(reversed(zigzag_trend()))), capital=10)
+        plan = result["contrarian_plan"]
+        self.assertEqual(plan["shares"], 0)
+        self.assertIn("Necesitarías", plan["explanation"])
+        bigger = build_stock_plan(candles_from(list(reversed(zigzag_trend()))), capital=plan["min_capital_one_share"])
+        self.assertGreaterEqual(bigger["contrarian_plan"]["shares"], 1)
+
     def test_invalid_inputs_fail_closed(self):
         good = candles_from(zigzag_trend())
         with self.assertRaises(StockPlanError):

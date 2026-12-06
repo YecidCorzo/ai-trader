@@ -36,6 +36,11 @@ MAX_RISK = 0.01            # same limit as the PAPER backtests
 
 
 
+def _pct1(fraction):
+    """A fraction as a percentage with one decimal and a decimal comma (0.01 -> "1,0")."""
+    return f"{fraction * 100:.1f}".replace(".", ",")
+
+
 def _es(value):
     """Number with two decimals and a decimal comma, as the page shows it in Spanish."""
     return f"{value:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
@@ -127,11 +132,16 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
             "fees_estimate": _r(fees),
             "risk_percent": _r(risk * 100),
             "limited_by": "capital" if by_cash < by_risk else "riesgo",
+            # Capital needed for one share: 1 share within the risk limit and within the cash.
+            "min_capital_one_share": math.ceil(max(loss_per_share / risk, entry * (1 + fee_rate))),
             "explanation": (
                 f"Compra {shares} {'acción' if shares == 1 else 'acciones'} cerca de {_es(entry)}. Si baja a {_es(stop)} vende "
-                f"(pierdes como máximo {_es(shares * loss_per_share)}, el {risk * 100:.1f}% de tu capital). "
+                f"(pierdes como máximo {_es(shares * loss_per_share)}, el {_pct1(risk)}% de tu capital). "
                 f"Si sube a {_es(target)} vende con ganancia (2 veces lo que arriesgas)."
-            ) if shares > 0 else "Con este capital no alcanza para una acción respetando el riesgo.",
+            ) if shares > 0 else (
+                f"Con {_es(capital)} no alcanza para 1 acción sin perder más del {_pct1(risk)}% de tu capital "
+                f"si salta el stop ({_es(stop)}). Necesitarías unos "
+                f"{_es(math.ceil(max(loss_per_share / risk, entry * (1 + fee_rate))))} en la cuenta demo."),
         }
         sized = plan
     # The AI only proposes a plan when the trend is up. When it is not, the same sizing is
