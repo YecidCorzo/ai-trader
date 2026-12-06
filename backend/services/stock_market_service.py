@@ -1,0 +1,176 @@
+"""Public, read-only daily stock prices for the US and Europe (PAPER only).
+
+Reads Yahoo Finance's public chart endpoint (no key, no account, market data
+only). If Yahoo fails for a US ticker, the public Stooq daily CSV is tried.
+Nothing here places, changes or closes any order.
+
+Only completed daily candles are returned: while the exchange's regular
+session is open, today's candle is still moving and is dropped.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import re
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+
+YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{ticker}"
+STOOQ_URL = "https://stooq.com/q/d/l/"
+HISTORY_RANGE = "2y"  # about 500 trading days: enough for the 200-day average
+REQUEST_TIMEOUT = 10
+
+# Yahoo suffixes of European exchanges. A ticker without a suffix is a US stock.
+EUROPE_SUFFIXES = {
+    "ST": "Bolsa de Estocolmo",
+    "CO": "Bolsa de Copenhague",
+    "HE": "Bolsa de Helsinki",
+    "OL": "Bolsa de Oslo",
+    "DE": "Xetra (Alemania)",
+    "F": "Bolsa de Fráncfort",
+    "PA": "Euronext París",
+    "AS": "Euronext Ámsterdam",
+    "BR": "Euronext Bruselas",
+    "LS": "Euronext Lisboa",
+    "IR": "Euronext Dublín",
+    "MI": "Bolsa de Milán",
+    "MC": "Bolsa de Madrid",
+    "L": "Bolsa de Londres",
+    "SW": "SIX (Suiza)",
+    "VI": "Bolsa de Viena",
+}
+ALLOWED_CURRENCIES = {"USD", "EUR", "SEK", "DKK", "NOK", "GBP", "GBp", "CHF"}
+_TICKER = re.compile(r"^[A-Z0-9][A-Z0-9\-&]{0,11}(\.[A-Z]{1,2})?$")
+
+
+class StockDataError(ValueError):
+    """Fail-closed error with a Spanish message safe to show to the user."""
+
+    def __init__(self, message: str, status_code: int = 503):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+@dataclass(frozen=True)
+class StockCandle:
+    day: date
+    open: float
+    high: float
+    low: float
+    close: float
+
+
+def normalize_ticker(raw) -> tuple:
+    """Return (ticker, region, exchange) or raise StockDataError(400)."""
+    ticker = (raw or "").strip().upper() if isinstance(raw, str) else ""
+    if not _TICKER.match(ticker):
+        raise StockDataError("Ticker no válido. Ejemplos: AAPL, NVDA, VOLV-B.ST, SAP.DE", 400)
+    if "." not in ticker:
+        return ticker, "US", "EE. UU. (NYSE / NASDAQ)"
+    suffix = ticker.rsplit(".", 1)[1]
+    if suffix not in EUROPE_SUFFIXES:
+        raise StockDataError("Solo se admiten acciones de EE. UU. y Europa. "
+                             "Sufijos europeos: ." + ", .".join(EUROPE_SUFFIXES), 400)
+    return ticker, "EU", EUROPE_SUFFIXES[suffix]
+
+
+def parse_yahoo_chart(payload, now: datetime) -> dict:
+    """Parse a Yahoo chart response into completed daily candles and metadata."""
+    try:
+        result = payload["chart"]["result"][0]
+        meta = result["meta"]
+        stamps = result["timestamp"]
+        quote = result["indicators"]["quote"][0]
+    except (KeyError, IndexError, TypeError):
+        raise StockDataError("No hay datos para ese ticker") from None
+    currency = meta.get("currency")
+    if currency not in ALLOWED_CURRENCIES:
+        raise StockDataError("Solo se admiten acciones de EE. UU. y Europa", 400)
+    offset = int(meta.get("gmtoffset") or 0)  # exchange offset from UTC, in seconds
+    regular = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
+    now_s = int(now.timestamp())
+    market_open = bool(regular) and int(regular.get("start", 0)) <= now_s < int(regular.get("end", 0))
+    today = datetime.fromtimestamp(now_s + offset, timezone.utc).date()
+
+    candles = []
+    for index, stamp in enumerate(stamps):
+        values = [quote.get(key, [None] * len(stamps))[index] for key in ("open", "high", "low", "close")]
+        if any(value is None for value in values):
+            continue  # holidays or gaps that Yahoo leaves empty
+        day = datetime.fromtimestamp(int(stamp) + offset, timezone.utc).date()
+        if market_open and day >= today:
+            continue  # today's candle is not closed yet
+        candles.append(StockCandle(day, *(float(v) for v in values)))
+    candles = _deduplicate(candles)
+    return {
+        "name": meta.get("longName") or meta.get("shortName") or meta.get("symbol"),
+        "currency": currency,
+        "exchange_name": meta.get("fullExchangeName") or meta.get("exchangeName"),
+        "market_open": market_open,
+        "candles": candles,
+        "source": "Yahoo Finance",
+    }
+
+
+def parse_stooq_csv(text: str) -> list:
+    reader = csv.DictReader(io.StringIO(text))
+    candles = []
+    try:
+        for row in reader:
+            candles.append(StockCandle(date.fromisoformat(row["Date"]), float(row["Open"]),
+                                       float(row["High"]), float(row["Low"]), float(row["Close"])))
+    except (KeyError, ValueError, TypeError):
+        raise StockDataError("Datos de Stooq no válidos") from None
+    return _deduplicate(candles)
+
+
+def _deduplicate(candles: list) -> list:
+    by_day = {candle.day: candle for candle in candles}
+    return [by_day[day] for day in sorted(by_day)]
+
+
+def fetch_daily_stock_candles(ticker: str, *, http_get=None, now: datetime | None = None) -> dict:
+    """Completed daily candles plus metadata. Raises StockDataError (fail closed)."""
+    ticker, region, exchange = normalize_ticker(ticker)
+    if http_get is None:
+        import requests
+        http_get = requests.get
+    now = now or datetime.now(timezone.utc)
+    try:
+        response = http_get(YAHOO_URL.format(ticker=ticker),
+                            params={"range": HISTORY_RANGE, "interval": "1d"},
+                            headers={"User-Agent": "Mozilla/5.0 (AI Trader PAPER)"},
+                            timeout=REQUEST_TIMEOUT)
+        if response.status_code == 404:
+            raise StockDataError("No se encontró ese ticker", 404)
+        if response.status_code != 200:
+            raise StockDataError(f"Yahoo respondió {response.status_code}")
+        data = parse_yahoo_chart(response.json(), now)
+    except StockDataError as error:
+        if region != "US" or error.status_code in (400, 404):
+            raise
+        data = _fetch_stooq(ticker, http_get)
+    except Exception as error:  # network or JSON failures
+        if region != "US":
+            raise StockDataError(f"Datos de acciones no disponibles: {type(error).__name__}") from None
+        data = _fetch_stooq(ticker, http_get)
+    data.update({"ticker": ticker, "region": region, "exchange": exchange})
+    return data
+
+
+def _fetch_stooq(ticker: str, http_get) -> dict:
+    """US fallback. Stooq has no market-hours flag, so the last row may be today's."""
+    try:
+        response = http_get(STOOQ_URL, params={"s": ticker.lower() + ".us", "i": "d"},
+                            timeout=REQUEST_TIMEOUT)
+        if response.status_code != 200:
+            raise StockDataError(f"Stooq respondió {response.status_code}")
+        candles = parse_stooq_csv(response.text)
+    except StockDataError:
+        raise
+    except Exception as error:
+        raise StockDataError(f"Datos de acciones no disponibles: {type(error).__name__}") from None
+    if not candles:
+        raise StockDataError("No hay datos para ese ticker", 404)
+    return {"name": ticker, "currency": "USD", "exchange_name": None, "market_open": None,
+            "candles": candles[-520:], "source": "Stooq"}

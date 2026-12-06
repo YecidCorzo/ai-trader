@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI TRADER · Modo Montrose</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(ellipse at top, #17233b 0%, #0b1020 48%); color: #e8edf8;
+           font-family: -apple-system, BlinkMacSystemFont, sans-serif; min-height: 100vh; }
+    .side-nav { position: fixed; left: 0; top: 0; bottom: 0; width: 64px; display: flex; flex-direction: column;
+                align-items: center; gap: 10px; padding: 18px 0; background: rgba(9, 13, 26, .92);
+                border-right: 1px solid #263047; z-index: 10; }
+    .side-nav a { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+                  border-radius: 12px; color: #96a4bc; text-decoration: none; font-size: 21px; border: 1px solid transparent; }
+    .side-nav a:hover, .side-nav a:focus-visible { background: #17233a; color: #e8edf8; outline: none; }
+    .side-nav a[aria-current="page"] { background: #1c2f55; color: #fff; border-color: #3156a5; }
+    .side-nav a .tip { position: absolute; left: 54px; white-space: nowrap; background: #0d1526; border: 1px solid #293953;
+                       padding: 6px 10px; border-radius: 8px; font-size: 13px; color: #e8edf8; opacity: 0; pointer-events: none;
+                       transition: opacity .15s; }
+    .side-nav a:hover .tip, .side-nav a:focus-visible .tip { opacity: 1; }
+    .with-nav { margin-left: 64px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 22px 5%;
+             border-bottom: 1px solid #263047; background: rgba(11, 16, 32, .72); }
+    h1 { margin: 0; font-size: 23px; }
+    .muted { color: #96a4bc; }
+    .small { font-size: 13px; }
+    .demo { color: #65e6a5; border: 1px solid #287953; padding: 7px 12px; border-radius: 8px; font-size: 12px; }
+    main { max-width: 1100px; margin: auto; padding: 28px 24px 48px; }
+    .card { background: #131b2e; border: 1px solid #263047; border-radius: 14px; padding: 20px; margin-bottom: 18px; }
+    .card h2 { margin-top: 0; font-size: 19px; }
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .step { background: #0d1526; border: 1px solid #293953; border-radius: 10px; padding: 12px 14px; line-height: 1.5; }
+    .step b { display: block; font-size: 15px; margin-bottom: 4px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    button { background: #3156a5; color: #fff; border: 0; border-radius: 9px; padding: 10px 16px; font-size: 15px;
+             cursor: pointer; transition: filter .15s; }
+    button:hover:not(:disabled) { filter: brightness(1.12); }
+    button:disabled { opacity: .6; cursor: wait; }
+    button.secondary { background: #1c2740; border: 1px solid #33476b; }
+    button.tab[aria-selected="true"] { background: #3156a5; }
+    button.tab[aria-selected="false"] { background: #1c2740; border: 1px solid #33476b; }
+    button.chip { background: #17233a; border: 1px solid #33476b; padding: 6px 10px; font-size: 13px; }
+    button.approve { background: #16a34a; font-weight: 700; }
+    button.reject { background: #b91c1c; font-weight: 700; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #7da7ff; outline-offset: 2px; }
+    .fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #96a4bc; }
+    input, select { background: #0b1020; color: #e8edf8; border: 1px solid #2a3a58; border-radius: 8px; padding: 10px; font-size: 15px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+    .ticket { border: 1px solid #33476b; border-radius: 12px; padding: 18px; margin-top: 16px; background: #0d1526; }
+    .ticket-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+    .decision { font-size: 28px; font-weight: 800; margin: 8px 0 4px; }
+    .decision.buy { color: #22c55e; } .decision.wait { color: #f0c674; } .decision.no { color: #ef4444; }
+    .badge { display: inline-block; margin: 6px 6px 0 0; border: 1px solid #a16207; color: #f0c674; border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+    .badge.open { border-color: #287953; color: #65e6a5; }
+    .badge.closed { border-color: #475569; color: #cbd5e1; }
+    .plan { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+    .plan > div { background: #111a2c; border: 1px solid #263047; border-radius: 10px; padding: 10px 12px; }
+    .plan .value { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .explain { line-height: 1.6; }
+    details { margin-top: 12px; background: #111a2c; border: 1px solid #263047; border-radius: 10px; padding: 10px 14px; }
+    summary { cursor: pointer; font-weight: 600; }
+    details li { margin: 6px 0; line-height: 1.5; }
+    .decide { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 16px; }
+    .error { color: #fca5a5; }
+    .ok { color: #65e6a5; }
+    .score { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .score > div { background: #0d1526; border: 1px solid #293953; border-radius: 10px; padding: 14px; }
+    .score .value { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .pos { color: #22c55e; } .neg { color: #ef4444; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 14px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #263047; }
+    th { color: #96a4bc; font-weight: 600; }
+    .table-wrap { overflow-x: auto; }
+    @media (max-width: 760px) {
+      .side-nav { top: auto; width: 100%; height: 60px; flex-direction: row; justify-content: center; padding: 0;
+                  border-right: 0; border-top: 1px solid #263047; }
+      .side-nav a .tip { display: none; }
+      .with-nav { margin-left: 0; padding-bottom: 64px; }
+      .steps, .score { grid-template-columns: 1fr; }
+      .plan { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      header { padding: 18px; }
+      main { padding: 20px 14px 36px; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="side-nav" aria-label="Secciones">
+    <a href="/dashboard/" aria-label="Panel principal"><span aria-hidden="true">◈</span><span class="tip">Panel principal</span></a>
+    <a href="/dashboard/montrose.html" aria-current="page" aria-label="Modo Montrose: tú apruebas"><span aria-hidden="true">✓</span><span class="tip">Modo Montrose: tú apruebas</span></a>
+  </nav>
+  <div class="with-nav">
+  <header>
+    <h1>✓ Modo Montrose <span class="muted small">· la IA propone, tú decides</span></h1>
+    <span class="demo">● PAPER · NO SE ENVÍAN ÓRDENES</span>
+  </header>
+
+  <main>
+    <section class="card" aria-labelledby="how-heading">
+      <h2 id="how-heading">Cómo funciona</h2>
+      <div class="steps">
+        <div class="step"><b>1. Elige qué quieres comprar</b>Una acción de EE. UU. o de Europa, o BTC / ETH.</div>
+        <div class="step"><b>2. La IA prepara la ficha</b>Te dice si es buen momento, dónde entrar, dónde salir si va mal, dónde ganar y cuánto comprar.</div>
+        <div class="step"><b>3. Tú apruebas o rechazas</b>Si apruebas, la copias en tu cuenta demo. Con el tiempo verás quién acierta más: tú o la IA.</div>
+      </div>
+      <p class="muted small">Inspirado en la forma de trabajar de Montrose: la IA hace el trabajo pesado y la persona siempre tiene la última palabra. Esta página no tiene relación con Montrose ni con Carnegie.</p>
+    </section>
+
+    <section class="card" aria-labelledby="new-heading">
+      <h2 id="new-heading">Nueva ficha</h2>
+      <div class="tabs" role="tablist" aria-label="Tipo de mercado">
+        <button type="button" class="tab" role="tab" id="tab-stock" aria-selected="true" aria-controls="panel-stock">Acciones</button>
+        <button type="button" class="tab" role="tab" id="tab-crypto" aria-selected="false" aria-controls="panel-crypto">Cripto</button>
+      </div>
+
+      <div id="panel-stock" role="tabpanel" aria-labelledby="tab-stock">
+        <form class="fields" id="stock-form">
+          <label>Acción (ticker)
+            <input id="stock-ticker" autocomplete="off" placeholder="AAPL, VOLV-B.ST, SAP.DE" maxlength="15" required>
+          </label>
+          <label>Dinero en tu cuenta demo (moneda de la acción)
+            <input id="stock-capital" type="number" min="10" step="10" value="1000">
+          </label>
+          <button type="submit" id="stock-run">Analizar</button>
+        </form>
+        <div class="chips" aria-label="Ejemplos">
+          <span class="muted small">Ejemplos:</span>
+          <button type="button" class="chip" data-ticker="AAPL">Apple</button>
+          <button type="button" class="chip" data-ticker="MSFT">Microsoft</button>
+          <button type="button" class="chip" data-ticker="NVDA">Nvidia</button>
+          <button type="button" class="chip" data-ticker="VOLV-B.ST">Volvo</button>
+          <button type="button" class="chip" data-ticker="ERIC-B.ST">Ericsson</button>
+          <button type="button" class="chip" data-ticker="SAP.DE">SAP</button>
+          <button type="button" class="chip" data-ticker="ASML.AS">ASML</button>
+        </div>
+        <p class="muted small">EE. UU.: el ticker tal cual (AAPL). Europa: con sufijo de la bolsa, por ejemplo .ST Estocolmo, .DE Alemania, .PA París, .AS Ámsterdam, .L Londres. En acciones solo se compra (LONG).</p>
+      </div>
+
+      <div id="panel-crypto" role="tabpanel" aria-labelledby="tab-crypto" hidden>
+        <div class="fields">
+          <label>Moneda
+            <select id="crypto-symbol">
+              <option value="BTCUSDT">BTC / USDT</option>
+              <option value="ETHUSDT">ETH / USDT</option>
+            </select>
+          </label>
+          <label>Dinero en tu cuenta demo (USDT)
+            <input id="crypto-capital" type="number" min="10" step="10" value="1000">
+          </label>
+          <button type="button" id="crypto-run">Analizar</button>
+        </div>
+        <p class="muted small">Usa tu estrategia de tendencia diaria (la misma del panel principal). Solo está definida para BTC y ETH.</p>
+      </div>
+
+      <p id="ticket-status" class="muted" role="status" aria-live="polite"></p>
+      <div id="ticket"></div>
+    </section>
+
+    <section class="card" aria-labelledby="score-heading">
+      <h2 id="score-heading">Tú vs. la IA</h2>
+      <p class="muted small">Compara aprobar todas las fichas con lo que tú decidiste. Cada ficha suma su movimiento en % desde la entrada hasta el último precio (las rechazadas cuentan 0 para ti). Es aproximado: no mira si se tocó el stop o el objetivo durante el camino.</p>
+      <div class="score">
+        <div><div class="muted small">Si hubieras aprobado todo</div><div class="value" id="score-ai">–</div></div>
+        <div><div class="muted small">Con tus decisiones</div><div class="value" id="score-you">–</div></div>
+        <div><div class="muted small">Fichas</div><div class="value" id="score-count">0</div></div>
+      </div>
+      <p id="score-text" class="explain"></p>
+      <p id="score-reasons" class="muted small"></p>
+      <div class="decide">
+        <button type="button" id="refresh-prices" class="secondary">Actualizar precios</button>
+        <button type="button" id="clear-journal" class="secondary">Borrar mi registro</button>
+      </div>
+      <p id="score-status" class="muted small" role="status" aria-live="polite"></p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Fecha</th><th>Mercado</th><th>IA dijo</th><th>Tú</th><th>Entrada</th><th>Último</th><th>Movimiento</th></tr></thead>
+        <tbody id="journal-rows"></tbody>
+      </table></div>
+      <p class="muted small">Tus decisiones se guardan solo en este navegador. No se envía nada a ningún bróker.</p>
+    </section>
+  </main>
+  </div>
+
+  <script src="/dashboard/approval_journal.js"></script>
+  <script>
+"use strict";
+const A = window.AITraderApproval;
+let currentTicket = null;
+
+function el(tag, attrs, children) {
+  const node = document.createElement(tag);
+  Object.entries(attrs || {}).forEach(([key, value]) => {
+    if (key === "text") node.textContent = value;
+    else if (key === "class") node.className = value;
+    else node.setAttribute(key, value);
+  });
+  (children || []).forEach((child) => node.appendChild(child));
+  return node;
+}
+
+function fmt(value, digits) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "–";
+  return number.toLocaleString("es-ES", { minimumFractionDigits: digits ?? 2, maximumFractionDigits: digits ?? 2 });
+}
+
+function loadRecords() {
+  try { return A.parseStored(window.localStorage.getItem(A.STORAGE_KEY)); } catch (error) { return []; }
+}
+
+function saveRecords(records) {
+  try { window.localStorage.setItem(A.STORAGE_KEY, JSON.stringify(records)); return true; } catch (error) { return false; }
+}
+
+async function getJson(url) {
+  const response = await fetch(url);
+  let body = null;
+  try { body = await response.json(); } catch (error) { body = null; }
+  if (!response.ok) {
+    const detail = body && typeof body.detail === "string" ? body.detail : "Error " + response.status;
+    throw new Error(detail);
+  }
+  return body;
+}
+
+// ---------- tabs ----------
+function selectTab(name) {
+  ["stock", "crypto"].forEach((key) => {
+    document.getElementById("tab-" + key).setAttribute("aria-selected", String(key === name));
+    document.getElementById("panel-" + key).hidden = key !== name;
+  });
+}
+document.getElementById("tab-stock").addEventListener("click", () => selectTab("stock"));
+document.getElementById("tab-crypto").addEventListener("click", () => selectTab("crypto"));
+
+// ---------- tickets ----------
+function plainCell(label, value) {
+  return el("div", {}, [el("div", { class: "muted small", text: label }), el("div", { class: "value", text: value })]);
+}
+
+function renderTicket(ticket) {
+  currentTicket = ticket;
+  const box = document.getElementById("ticket");
+  box.replaceChildren();
+  const decisionClass = ticket.aiDecision === "COMPRAR" || ticket.aiDecision === "LONG" ? "buy"
+    : ticket.aiDecision === "SHORT" ? "no" : ticket.aiDecision === "ESPERAR" ? "wait" : "no";
+  const badges = el("div", {}, []);
+  if (ticket.validation === "en_prueba") badges.appendChild(el("span", { class: "badge", text: "Regla en prueba" }));
+  if (ticket.marketOpen === true) badges.appendChild(el("span", { class: "badge open", text: "Bolsa abierta" }));
+  if (ticket.marketOpen === false) badges.appendChild(el("span", { class: "badge closed", text: "Bolsa cerrada: la entrada es para la próxima apertura" }));
+
+  const card = el("div", { class: "ticket" }, [
+    el("div", { class: "ticket-head" }, [
+      el("strong", { text: ticket.name + " · " + ticket.ticker }),
+      el("span", { class: "muted small", text: (ticket.exchange || "") + " · cierre del " + ticket.asOf + " · " + (ticket.source || "") })
+    ]),
+    badges,
+    el("div", { class: "decision " + decisionClass, text: ticket.aiDecision }),
+    el("div", { class: "explain", text: ticket.headline })
+  ]);
+
+  if (ticket.plan) {
+    const cur = ticket.currency ? " " + ticket.currency : "";
+    card.appendChild(el("div", { class: "plan" }, [
+      plainCell("Entrada (referencia)", fmt(ticket.entry) + cur),
+      plainCell(ticket.market === "crypto" ? "Salida si cambia la tendencia" : "Stop (salir si baja)", ticket.stop ? fmt(ticket.stop) + cur : "–"),
+      plainCell("Objetivo de ganancia", ticket.target ? fmt(ticket.target) + cur : "Sin objetivo fijo"),
+      plainCell("Cuánto comprar", ticket.size)
+    ]));
+    card.appendChild(el("p", { class: "explain", text: ticket.plan }));
+    if (ticket.aiDecision === "ESPERAR") {
+      card.appendChild(el("p", { class: "muted small", text: "Plan solo de referencia: la IA recomienda esperar." }));
+    }
+  }
+
+  const why = el("details", {}, [el("summary", { text: "¿Por qué esta señal? (explicado para principiantes)" })]);
+  const list = el("ul", {}, (ticket.reasons || []).map((reason) => el("li", { text: reason })));
+  why.appendChild(list);
+  why.appendChild(el("p", { class: "muted small", text: "Media de N días: el precio medio de los últimos N días. RSI: de 0 a 100, mide si subió o bajó muy rápido. ATR: cuánto se mueve el precio en un día normal." }));
+  card.appendChild(why);
+  if (ticket.validationText) card.appendChild(el("p", { class: "muted small", text: ticket.validationText }));
+  (ticket.notes || []).forEach((note) => card.appendChild(el("p", { class: "muted small", text: note })));
+
+  if (A.isActionable({ aiDecision: ticket.aiDecision, direction: ticket.direction, entry: ticket.entry })) {
+    const reason = el("select", { id: "reject-reason", "aria-label": "Motivo del rechazo" },
+      [el("option", { value: "", text: "Motivo si rechazas…" })].concat(
+        Object.entries(A.REJECT_REASONS).map(([key, label]) => el("option", { value: key, text: label }))));
+    const approve = el("button", { type: "button", class: "approve", text: "✓ Aprobar" });
+    const reject = el("button", { type: "button", class: "reject", text: "✕ Rechazar" });
+    const message = el("p", { class: "muted", role: "status" });
+    approve.addEventListener("click", () => decide("approved", null, message));
+    reject.addEventListener("click", () => decide("rejected", reason.value, message));
+    card.appendChild(el("div", { class: "decide" }, [approve, reason, reject]));
+    card.appendChild(message);
+  } else {
+    card.appendChild(el("p", { class: "muted", text: "La IA no propone ninguna operación hoy, así que no hay nada que aprobar." }));
+  }
+  box.appendChild(card);
+}
+
+function decide(action, reason, message) {
+  if (!currentTicket) return;
+  const records = loadRecords();
+  if (A.alreadyDecidedToday(records, currentTicket.ticker, new Date())) {
+    message.className = "error";
+    message.textContent = "Ya decidiste hoy sobre " + currentTicket.ticker + ". Vuelve mañana.";
+    return;
+  }
+  try {
+    const record = A.createDecision(currentTicket, action, reason, new Date());
+    record.lastPrice = record.entry;
+    record.lastPriceAt = record.createdAt;
+    if (!saveRecords(records.concat([record]))) throw new Error("No se pudo guardar en este navegador");
+    message.className = "ok";
+    message.textContent = action === "approved"
+      ? "Aprobada. Cópiala en tu cuenta demo: " + currentTicket.size + " cerca de " + fmt(currentTicket.entry) +
+        (currentTicket.stop ? ", stop en " + fmt(currentTicket.stop) : "") +
+        (currentTicket.target ? ", objetivo en " + fmt(currentTicket.target) : "") + "."
+      : "Rechazada. Queda guardada para comparar más adelante.";
+    renderScore();
+  } catch (error) {
+    message.className = "error";
+    message.textContent = error.message;
+  }
+}
+
+function stockTicket(data) {
+  const plan = data.plan;
+  return {
+    market: "stock", ticker: data.ticker, name: data.name || data.ticker, currency: data.currency,
+    exchange: data.exchange, asOf: data.as_of_close, source: data.source, marketOpen: data.market_open,
+    aiDecision: data.decision, direction: data.decision === "COMPRAR" ? "LONG" : null,
+    headline: data.headline, reasons: data.reasons, validation: data.validation,
+    validationText: data.validation_text, notes: data.notes,
+    entry: plan ? plan.entry : data.indicators.last_close, stop: plan ? plan.stop : null,
+    target: plan ? plan.target : null,
+    size: plan ? plan.shares + (plan.shares === 1 ? " acción (" : " acciones (") + fmt(plan.cost) + " " + data.currency + ")" : "",
+    plan: plan ? plan.explanation + " Costes estimados: " + fmt(plan.fees_estimate) + " " + data.currency + "." : null
+  };
+}
+
+function cryptoTicket(data, capital) {
+  const c = data.current;
+  const symbol = data.symbol;
+  const notional = capital * Number(c.leverage);
+  const direction = c.direction;
+  const voteText = c.votes.filter((v) => v > 0).length;
+  return {
+    market: "crypto", ticker: symbol, name: symbol.replace("USDT", " / USDT"), currency: "USDT",
+    exchange: "Binance (futuros perpetuos)", asOf: data.as_of_close, source: "Binance", marketOpen: null,
+    aiDecision: direction, direction: direction,
+    headline: direction === "LONG" ? "La tendencia es alcista: la regla está en LONG." : "La tendencia es bajista: la regla está en SHORT.",
+    reasons: [
+      "El precio está por encima de " + voteText + " de sus 3 medias (50, 100 y 200 días).",
+      "Volatilidad anual: " + fmt(Number(c.annual_vol) * 100, 0) + "%. Por eso la regla usa el " + fmt(Number(c.leverage) * 100, 0) + "% de tu capital.",
+      c.exit_rule + "."
+    ],
+    validation: null, validationText: null, notes: data.notes,
+    entry: Number(c.last_close), stop: Number(c.exit_level), target: null,
+    size: fmt(notional) + " USDT",
+    plan: "Abre un " + direction + " de " + fmt(notional) + " USDT sin apalancamiento cerca de " + fmt(Number(c.last_close)) +
+      ". La regla sale cuando cambia la tendencia (" + fmt(Number(c.exit_level)) + " al cierre diario)."
+  };
+}
+
+async function runStock(event) {
+  if (event) event.preventDefault();
+  const ticker = document.getElementById("stock-ticker").value.trim().toUpperCase();
+  const capital = Number(document.getElementById("stock-capital").value);
+  const status = document.getElementById("ticket-status");
+  const button = document.getElementById("stock-run");
+  if (!ticker) return;
+  button.disabled = true;
+  status.className = "muted";
+  status.textContent = "La IA está analizando " + ticker + "…";
+  try {
+    const data = await getJson("/api/stocks/plan?ticker=" + encodeURIComponent(ticker) + "&capital=" + encodeURIComponent(capital));
+    status.textContent = "";
+    renderTicket(stockTicket(data));
+  } catch (error) {
+    status.className = "error";
+    status.textContent = error.message;
+    document.getElementById("ticket").replaceChildren();
+    currentTicket = null;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function runCrypto() {
+  const symbol = document.getElementById("crypto-symbol").value;
+  const capital = Number(document.getElementById("crypto-capital").value);
+  const status = document.getElementById("ticket-status");
+  const button = document.getElementById("crypto-run");
+  if (!(capital > 0)) { status.className = "error"; status.textContent = "Escribe cuánto dinero tienes en tu demo"; return; }
+  button.disabled = true;
+  status.className = "muted";
+  status.textContent = "La IA está analizando " + symbol + "…";
+  try {
+    const data = await getJson("/api/trend-signals?symbol=" + encodeURIComponent(symbol));
+    status.textContent = "";
+    renderTicket(cryptoTicket(data, capital));
+  } catch (error) {
+    status.className = "error";
+    status.textContent = error.message;
+    document.getElementById("ticket").replaceChildren();
+    currentTicket = null;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+document.getElementById("stock-form").addEventListener("submit", runStock);
+document.getElementById("crypto-run").addEventListener("click", runCrypto);
+document.querySelectorAll("button.chip").forEach((chip) => chip.addEventListener("click", () => {
+  document.getElementById("stock-ticker").value = chip.dataset.ticker;
+  runStock();
+}));
+
+// ---------- scoreboard ----------
+function signed(value) {
+  return (value > 0 ? "+" : "") + fmt(value) + " %";
+}
+
+function renderScore() {
+  const records = loadRecords();
+  const s = A.scoreboard(records);
+  const ai = document.getElementById("score-ai");
+  const you = document.getElementById("score-you");
+  ai.textContent = s.counted ? signed(s.ai) : "–";
+  you.textContent = s.counted ? signed(s.you) : "–";
+  ai.className = "value " + (s.ai > 0 ? "pos" : s.ai < 0 ? "neg" : "");
+  you.className = "value " + (s.you > 0 ? "pos" : s.you < 0 ? "neg" : "");
+  document.getElementById("score-count").textContent = s.approved + " ✓ · " + s.rejected + " ✕" + (s.pending ? " · " + s.pending + " sin precio" : "");
+  document.getElementById("score-text").textContent = s.text;
+  const reasons = A.reasonSummary(records);
+  document.getElementById("score-reasons").textContent = reasons.length
+    ? "Por qué rechazas más: " + reasons.map((r) => r.label + " (" + r.count + ")").join(" · ") : "";
+  const rows = document.getElementById("journal-rows");
+  rows.replaceChildren();
+  records.slice().reverse().slice(0, 50).forEach((r) => {
+    const move = A.movePercent(r, r.lastPrice);
+    const moveCell = el("td", { text: move === null ? "–" : signed(move) });
+    if (move !== null) moveCell.className = move > 0 ? "pos" : move < 0 ? "neg" : "";
+    rows.appendChild(el("tr", {}, [
+      el("td", { text: r.createdAt.slice(0, 10) }),
+      el("td", { text: r.ticker }),
+      el("td", { text: r.aiDecision }),
+      el("td", { text: r.userAction === "approved" ? "✓ Aprobada" : "✕ " + (A.REJECT_REASONS[r.reason] || "Rechazada") }),
+      el("td", { text: fmt(r.entry) + (r.currency ? " " + r.currency : "") }),
+      el("td", { text: r.lastPrice ? fmt(r.lastPrice) : "–" }),
+      moveCell
+    ]));
+  });
+}
+
+async function refreshPrices() {
+  const status = document.getElementById("score-status");
+  const button = document.getElementById("refresh-prices");
+  let records = loadRecords();
+  const tickers = [...new Map(records.map((r) => [r.ticker, r.market])).entries()].slice(0, 15);
+  if (!tickers.length) { status.textContent = "No hay fichas todavía."; return; }
+  button.disabled = true;
+  let ok = 0, failed = 0;
+  for (const [ticker, market] of tickers) {
+    status.textContent = "Actualizando " + ticker + "…";
+    try {
+      const price = market === "crypto"
+        ? Number((await getJson("/api/trend-signals?symbol=" + encodeURIComponent(ticker))).current.last_close)
+        : Number((await getJson("/api/stocks/plan?ticker=" + encodeURIComponent(ticker))).indicators.last_close);
+      records = A.withPrice(records, ticker, price, new Date());
+      ok += 1;
+    } catch (error) {
+      failed += 1;
+    }
+  }
+  saveRecords(records);
+  status.textContent = "Precios actualizados: " + ok + (failed ? " · sin datos: " + failed : "") + ".";
+  button.disabled = false;
+  renderScore();
+}
+
+document.getElementById("refresh-prices").addEventListener("click", refreshPrices);
+document.getElementById("clear-journal").addEventListener("click", () => {
+  const status = document.getElementById("score-status");
+  const button = document.getElementById("clear-journal");
+  if (button.dataset.confirm !== "1") {
+    button.dataset.confirm = "1";
+    button.textContent = "Pulsa otra vez para borrar todo";
+    status.textContent = "Esto borra todas tus decisiones guardadas en este navegador.";
+    return;
+  }
+  saveRecords([]);
+  button.dataset.confirm = "";
+  button.textContent = "Borrar mi registro";
+  status.textContent = "Registro borrado.";
+  renderScore();
+});
+
+renderScore();
+  </script>
+</body>
+</html>

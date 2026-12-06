@@ -11,6 +11,8 @@ Dashboard web servido por FastAPI en `/dashboard`.
 - Visualización por intervalo de EMA 9/21/50, RSI, MACD, VWAP, ATR, puntuación de reglas, niveles de entrada/salida e invalidación cuando están disponibles.
 - Presentación de señal LONG/SHORT/NEUTRAL, puntuación, entrada de referencia, stop loss, take profits, invalidación y motivos.
 - Backtest histórico PAPER y validación walk-forward PAPER.
+- Barra de iconos a la izquierda: ◈ panel principal y ✓ **Modo Montrose** (`/dashboard/montrose.html`).
+- Modo Montrose ("la IA propone, tú decides"): eliges una acción de EE. UU. o Europa (`GET /api/stocks/plan`, datos diarios públicos de Yahoo Finance con respaldo Stooq para EE. UU.) o BTC/ETH (`GET /api/trend-signals`). La IA prepara una ficha con decisión (COMPRAR / ESPERAR / NO COMPRAR, o LONG / SHORT en cripto), entrada, stop, objetivo y tamaño; tú la apruebas o rechazas. El marcador "Tú vs. la IA" compara tus decisiones con aprobarlo todo. Todo se guarda solo en el navegador y no se envía ninguna orden. La regla para acciones está **en prueba**: no tiene backtest con acciones.
 
 ## Ejecutar localmente en macOS
 
