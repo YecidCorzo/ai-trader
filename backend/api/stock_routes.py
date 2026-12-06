@@ -8,7 +8,9 @@ from fastapi import APIRouter, HTTPException, Query
 try:
     from backend.services.stock_market_service import StockDataError, fetch_by_ticker_or_name
     from backend.services.stock_plan import StockPlanError, build_stock_plan
+    from backend.services.market_history import compare_history
 except ImportError:
+    from services.market_history import compare_history
     from services.stock_market_service import StockDataError, fetch_by_ticker_or_name
     from services.stock_plan import StockPlanError, build_stock_plan
 
@@ -17,6 +19,10 @@ router = APIRouter()
 CACHE_SECONDS = 600
 CACHE_MAX = 50
 _cache: dict = {}
+HISTORY_CACHE_SECONDS = 1800
+REFERENCE_CACHE_SECONDS = 6 * 3600
+_history_cache: dict = {}
+_reference_cache: dict = {"at": 0.0, "series": {}}
 
 
 def _candles(ticker: str) -> dict:
@@ -70,3 +76,23 @@ def get_stock_plan(
         "mode": "paper",
         "live_trading_authorized": False,
     }
+
+
+@router.get("/api/history/compare")
+def get_history_compare(symbol: str = Query(..., min_length=1, max_length=15)):
+    """Today's fall next to famous past falls, the cycle phase and the latest headlines (read-only)."""
+    key = symbol.strip().upper()
+    now = time.monotonic()
+    hit = _history_cache.get(key)
+    if hit and now - hit[0] < HISTORY_CACHE_SECONDS:
+        return hit[1]
+    if now - _reference_cache["at"] > REFERENCE_CACHE_SECONDS:
+        _reference_cache.update(at=now, series={})
+    try:
+        result = compare_history(key, reference_cache=_reference_cache["series"])
+    except StockDataError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from None
+    if len(_history_cache) >= CACHE_MAX:
+        _history_cache.pop(min(_history_cache, key=lambda k: _history_cache[k][0]))
+    _history_cache[key] = (now, result)
+    return result

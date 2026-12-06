@@ -182,18 +182,21 @@ class StockPlanTests(unittest.TestCase):
         self.assertLessEqual(plan["cost"], 10000)
         self.assertGreater(plan["shares"], 0)
         self.assertEqual(result["validation"], "en_prueba")
+        self.assertIsNone(result["contrarian_plan"])
 
     def test_downtrend_says_do_not_buy_and_has_no_plan(self):
         closes = list(reversed(zigzag_trend()))
         result = build_stock_plan(candles_from(closes), capital=10000)
         self.assertEqual(result["decision"], "NO COMPRAR")
         self.assertIsNone(result["plan"])
+        self.assertIsNotNone(result["contrarian_plan"])
 
     def test_steep_rise_says_wait(self):
         closes = [100 + i * 0.1 for i in range(240)] + [124 + i * 2 for i in range(20)]
         result = build_stock_plan(candles_from(closes, spread=0.5), capital=10000)
         self.assertGreater(result["indicators"]["rsi14"], 75)
         self.assertEqual(result["decision"], "ESPERAR")
+        self.assertIsNotNone(result["contrarian_plan"])   # "Yo compraría igual" is offered
 
     def test_small_capital_is_limited_by_cash(self):
         result = build_stock_plan(candles_from(zigzag_trend()), capital=200)

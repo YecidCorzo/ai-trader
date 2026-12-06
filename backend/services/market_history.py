@@ -1,0 +1,286 @@
+"""Compare today's fall with famous past falls, and say which cycle phase a price is in.
+
+Read-only and PAPER only: public Yahoo Finance prices and headlines, nothing is
+sent to any broker. Every figure (how deep, how long, how much it rebounded) is
+computed from real prices; only the short stories of past crises are written by
+hand. Past recoveries do not predict future ones, and the page says so.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+
+try:
+    from backend.services.stock_market_service import (
+        REQUEST_TIMEOUT, YAHOO_SEARCH_URL, YAHOO_URL, StockDataError, normalize_ticker, parse_yahoo_chart,
+    )
+except ImportError:
+    from services.stock_market_service import (
+        REQUEST_TIMEOUT, YAHOO_SEARCH_URL, YAHOO_URL, StockDataError, normalize_ticker, parse_yahoo_chart,
+    )
+
+HEADERS = {"User-Agent": "Mozilla/5.0 (AI Trader PAPER)"}
+MAX_WEEKS = 260            # follow each fall for up to five years
+CURRENT_PEAK_WEEKS = 156   # today's fall is measured from the highest weekly close of the last 3 years
+PEAK_SEARCH_WEEKS = 10     # the hand-written peak dates are only hints; the real peak is searched around them
+OWN_MIN_DEPTH = -30.0      # an earlier fall of the same stock must be at least this deep to be shown
+NEW_LOW_DAYS = 20          # "Caída" while a 1-year low was made within about the last four weeks
+
+CRYPTO_SYMBOLS = {"BTCUSDT": ("BTC-USD", "Bitcoin"), "ETHUSDT": ("ETH-USD", "Ethereum")}
+REFERENCE_SYMBOLS = {"^GSPC", "^IXIC", "BTC-USD", "ETH-USD"}
+
+EPISODES = [
+    {"id": "puntocom", "name": "Burbuja puntocom (2000–2002)", "symbol": "^IXIC", "measure": "Nasdaq",
+     "peak_hint": "2000-03-10",
+     "story": ("Las empresas de internet subieron muchísimo sin tener beneficios. En marzo de 2000 la "
+               "burbuja estalló; muchas quebraron y el Nasdaq, lleno de tecnológicas, cayó durante más de dos años.")},
+    {"id": "crisis2008", "name": "Crisis financiera (2007–2009)", "symbol": "^GSPC", "measure": "S&P 500",
+     "peak_hint": "2007-10-09",
+     "story": ("Las hipotecas de alto riesgo en EE. UU. dejaron de pagarse. En septiembre de 2008 quebró el "
+               "banco Lehman Brothers y el pánico se extendió a todos los bancos y bolsas del mundo.")},
+    {"id": "covid2020", "name": "Covid (2020)", "symbol": "^GSPC", "measure": "S&P 500",
+     "peak_hint": "2020-02-19",
+     "story": ("La pandemia cerró países enteros en marzo de 2020 y la bolsa cayó en pocas semanas. Los "
+               "bancos centrales y los gobiernos inyectaron muchísimo dinero y la recuperación fue muy rápida.")},
+    {"id": "caida2022", "name": "Inflación y subida de tipos (2022)", "symbol": "^GSPC", "measure": "S&P 500",
+     "peak_hint": "2022-01-03",
+     "story": ("La inflación más alta en 40 años obligó a la Reserva Federal a subir los tipos de interés muy "
+               "rápido. Las acciones de crecimiento y las tecnológicas fueron las que más cayeron.")},
+    {"id": "btc2018", "name": "Bitcoin tras la burbuja de 2017", "symbol": "BTC-USD", "measure": "Bitcoin",
+     "peak_hint": "2017-12-17",
+     "story": ("Tras subir sin parar en 2017 por la fiebre de las ICO, el bitcoin se desplomó durante todo "
+               "2018: se acabó la especulación y llegaron más controles a los exchanges.")},
+    {"id": "btc2022", "name": "Bitcoin y la quiebra de FTX (2021–2022)", "symbol": "BTC-USD", "measure": "Bitcoin",
+     "peak_hint": "2021-11-08",
+     "story": ("La subida de tipos enfrió las criptomonedas. En 2022 se hundió la stablecoin TerraUSD (Luna), "
+               "quebraron prestamistas como Celsius y en noviembre cayó el exchange FTX.")},
+]
+
+
+# ---------- fetching ----------
+
+def fetch_weekly_closes(symbol: str, *, http_get, now: datetime, range_: str = "max", interval: str = "1wk"):
+    """[(date, close)] from Yahoo for an allowed symbol. Raises StockDataError."""
+    try:
+        response = http_get(YAHOO_URL.format(ticker=symbol), params={"range": range_, "interval": interval},
+                            headers=HEADERS, timeout=REQUEST_TIMEOUT)
+        if response.status_code == 404:
+            raise StockDataError("No se encontró ese ticker", 404)
+        if response.status_code != 200:
+            raise StockDataError(f"Yahoo respondió {response.status_code}")
+        data = parse_yahoo_chart(response.json(), now)
+    except StockDataError:
+        raise
+    except Exception as error:
+        raise StockDataError(f"Datos históricos no disponibles: {type(error).__name__}") from None
+    return [(c.day, c.close) for c in data["candles"] if c.close > 0], data
+
+
+def fetch_news(query: str, *, http_get, limit: int = 6) -> list:
+    """Latest headlines from Yahoo search. Never raises: no news is not an error."""
+    try:
+        response = http_get(YAHOO_SEARCH_URL, params={"q": query, "quotesCount": 0, "newsCount": limit},
+                            headers=HEADERS, timeout=REQUEST_TIMEOUT)
+        items = response.json().get("news") or [] if response.status_code == 200 else []
+    except Exception:
+        return []
+    news = []
+    for item in items[:limit]:
+        link = str(item.get("link") or "")
+        title = str(item.get("title") or "").strip()
+        if not title or not link.startswith("https://"):
+            continue
+        published = item.get("providerPublishTime")
+        try:
+            when = datetime.fromtimestamp(int(published), timezone.utc).date().isoformat()
+        except (TypeError, ValueError, OverflowError, OSError):
+            when = None
+        news.append({"title": title[:200], "publisher": str(item.get("publisher") or "")[:60],
+                     "link": link, "date": when})
+    return news
+
+
+# ---------- pure analysis ----------
+
+def _pct(value, base):
+    return round((value / base - 1) * 100, 2)
+
+
+def drawdown_path(series, peak_index, max_weeks=MAX_WEEKS):
+    """% from the peak for each week after it (week 0 = the peak)."""
+    peak = series[peak_index][1]
+    window = series[peak_index:peak_index + max_weeks + 1]
+    return [{"w": i, "pct": _pct(close, peak)} for i, (_, close) in enumerate(window)]
+
+
+def episode_stats(series, peak_index, max_weeks=MAX_WEEKS):
+    """Depth, time to the bottom, time to recover and the rebound after the bottom."""
+    peak_day, peak = series[peak_index]
+    window = series[peak_index:peak_index + max_weeks + 1]
+    bottom_offset = min(range(len(window)), key=lambda i: window[i][1])
+    bottom_day, bottom = window[bottom_offset]
+    recover = next((i for i in range(bottom_offset, len(window)) if window[i][1] >= peak), None)
+    absolute_bottom = peak_index + bottom_offset
+
+    def rebound(weeks):
+        index = absolute_bottom + weeks
+        return _pct(series[index][1], bottom) if index < len(series) else None
+
+    return {
+        "peak_date": peak_day.isoformat(), "peak": round(peak, 2),
+        "bottom_date": bottom_day.isoformat(), "bottom": round(bottom, 2),
+        "max_drawdown_pct": _pct(bottom, peak),
+        "weeks_to_bottom": bottom_offset,
+        "weeks_to_recover": recover,
+        "rebound_26w_pct": rebound(26),
+        "rebound_52w_pct": rebound(52),
+        "path": drawdown_path(series, peak_index, max_weeks),
+    }
+
+
+def find_peak_near(series, hint: date, weeks=PEAK_SEARCH_WEEKS):
+    span = timedelta(weeks=weeks)
+    indexes = [i for i, (day, _) in enumerate(series) if hint - span <= day <= hint + span]
+    if not indexes:
+        return None
+    return max(indexes, key=lambda i: series[i][1])
+
+
+def current_fall(series, weeks=CURRENT_PEAK_WEEKS):
+    """Today's fall, measured from the highest weekly close of the last ``weeks`` weeks."""
+    if len(series) < 2:
+        return None
+    start = max(0, len(series) - weeks - 1)
+    peak_index = max(range(start, len(series)), key=lambda i: series[i][1])
+    peak_day, peak = series[peak_index]
+    last_day, last = series[-1]
+    return {
+        "peak_index": peak_index,
+        "peak_date": peak_day.isoformat(), "peak": round(peak, 2),
+        "last_date": last_day.isoformat(), "last": round(last, 2),
+        "drawdown_pct": _pct(last, peak),
+        "weeks_since_peak": len(series) - 1 - peak_index,
+        "path": drawdown_path(series, peak_index, len(series)),
+    }
+
+
+def worst_earlier_fall(series, before_index, min_depth=OWN_MIN_DEPTH):
+    """Deepest fall of the same asset whose peak came before ``before_index``."""
+    best = None
+    running_peak = 0
+    for i in range(1, before_index):
+        if series[i][1] >= series[running_peak][1]:
+            running_peak = i
+            continue
+        depth = _pct(series[i][1], series[running_peak][1])
+        if depth <= min_depth and (best is None or depth < best[1]):
+            best = (running_peak, depth)
+    return None if best is None else best[0]
+
+
+def _sma(values, n):
+    return sum(values[-n:]) / n
+
+
+def cycle_phase(closes, *, year_days=252):
+    """Phase of the cycle from daily closes: Caída, Posible suelo, Recuperación or Alcista."""
+    if len(closes) < max(200, year_days) + 1:
+        raise ValueError("Historia insuficiente para la fase del ciclo")
+    last = closes[-1]
+    sma = {n: _sma(closes, n) for n in (50, 100, 200)}
+    year = closes[-year_days:]
+    year_low = min(year)
+    low_index = year.index(year_low)  # when the low was first set; retesting it is not a new low
+    days_since_low = len(year) - 1 - low_index
+    from_low = _pct(last, year_low)
+    to_sma50 = _pct(sma[50], last)
+
+    if last > sma[100] and last > sma[200]:
+        phase, text = "Alcista", "Está por encima de sus medias de 100 y 200 días: la tendencia es buena."
+        next_step = "Mientras siga por encima de esas medias, el ciclo es alcista."
+    elif last > sma[50]:
+        phase, text = "Recuperación", "Volvió por encima de su media de 50 días: los compradores están volviendo."
+        next_step = (f"Pasa a alcista si supera también sus medias de 100 ({sma[100]:.2f}) "
+                     f"y 200 días ({sma[200]:.2f}).")
+    elif days_since_low < NEW_LOW_DAYS:
+        phase, text = "Caída", "Sigue marcando mínimos nuevos del último año: todavía no hay señal de suelo."
+        next_step = "Espera a que pase unas 4 semanas sin marcar un mínimo nuevo."
+    else:
+        phase, text = "Posible suelo", (f"Lleva {days_since_low} sesiones sin marcar un mínimo nuevo, "
+                                         "pero sigue por debajo de su media de 50 días.")
+        next_step = (f"Si cierra por encima de su media de 50 días ({sma[50]:.2f}, "
+                     f"un {to_sma50:+.1f}% desde aquí), entra en recuperación.")
+    return {
+        "phase": phase, "text": text, "next_step": next_step,
+        "last": round(last, 2), "sma50": round(sma[50], 2), "sma100": round(sma[100], 2),
+        "sma200": round(sma[200], 2), "year_low": round(year_low, 2),
+        "days_since_year_low": days_since_low, "pct_from_year_low": from_low,
+        "pct_to_sma50": to_sma50,
+    }
+
+
+# ---------- orchestration ----------
+
+def resolve_symbol(symbol: str):
+    """(yahoo_symbol, label, is_crypto) for a stock ticker or BTCUSDT / ETHUSDT."""
+    raw = (symbol or "").strip().upper() if isinstance(symbol, str) else ""
+    if raw in CRYPTO_SYMBOLS:
+        yahoo, label = CRYPTO_SYMBOLS[raw]
+        return yahoo, label, True
+    ticker, _, _ = normalize_ticker(raw)
+    return ticker, ticker, False
+
+
+def compare_history(symbol: str, *, http_get=None, now: datetime | None = None, reference_cache=None) -> dict:
+    """Everything the page needs: today's fall, past crises, own worst fall, phase and news."""
+    if http_get is None:
+        import requests
+        http_get = requests.get
+    now = now or datetime.now(timezone.utc)
+    yahoo, label, is_crypto = resolve_symbol(symbol)
+    series, meta = fetch_weekly_closes(yahoo, http_get=http_get, now=now)
+    current = current_fall(series)
+    if current is None:
+        raise StockDataError("No hay suficiente historia de precios", 422)
+    notes = ["Las crisis pasadas muestran lo que ocurrió entonces; no garantizan que ahora pase lo mismo."]
+
+    episodes = []
+    own_index = worst_earlier_fall(series, current["peak_index"])
+    if own_index is not None and yahoo not in {e["symbol"] for e in EPISODES}:
+        # Stop at today's peak so the earlier fall never includes the current one.
+        stats = episode_stats(series, own_index, max_weeks=min(MAX_WEEKS, current["peak_index"] - own_index))
+        episodes.append({"id": "propia", "name": f"La peor caída anterior de {label}", "measure": label,
+                         "story": "La caída más fuerte que tuvo esta misma acción antes de la actual.",
+                         **stats})
+
+    cache = reference_cache if reference_cache is not None else {}
+    failed = set()
+    for episode in EPISODES:
+        reference = cache.get(episode["symbol"])
+        if reference is None and episode["symbol"] not in failed:
+            try:
+                reference = fetch_weekly_closes(episode["symbol"], http_get=http_get, now=now)[0]
+                cache[episode["symbol"]] = reference  # failures are not cached
+            except StockDataError:
+                failed.add(episode["symbol"])
+        peak_index = find_peak_near(reference, date.fromisoformat(episode["peak_hint"])) if reference else None
+        if peak_index is None:
+            notes.append(f"Sin datos para {episode['name']}.")
+            continue
+        episodes.append({k: episode[k] for k in ("id", "name", "measure", "story")}
+                        | episode_stats(reference, peak_index))
+
+    try:
+        daily, _ = fetch_weekly_closes(yahoo, http_get=http_get, now=now, range_="2y", interval="1d")
+        phase = cycle_phase([close for _, close in daily], year_days=365 if is_crypto else 252)
+    except (StockDataError, ValueError):
+        phase = None
+        notes.append("No se pudo calcular la fase del ciclo (faltan precios diarios).")
+
+    current.pop("peak_index")
+    return {
+        "symbol": yahoo, "label": label, "name": meta.get("name") or label,
+        "currency": meta.get("currency"), "is_crypto": is_crypto,
+        "current": current, "episodes": episodes, "phase": phase,
+        "news": fetch_news(label, http_get=http_get),
+        "notes": notes, "mode": "paper", "live_trading_authorized": False,
+    }

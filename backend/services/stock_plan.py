@@ -99,12 +99,12 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
     else:
         decision, headline = "COMPRAR", "Buen momento para comprar según la regla."
 
-    plan = None
-    if up_votes >= 2:
-        entry = last
-        stop = entry - STOP_ATR * atr
-        if stop <= 0:
-            raise StockPlanError("La volatilidad es demasiado alta para colocar un stop")
+    entry = last
+    stop = entry - STOP_ATR * atr
+    sized = None
+    if stop <= 0 and up_votes >= 2:
+        raise StockPlanError("La volatilidad es demasiado alta para colocar un stop")
+    if stop > 0:
         target = entry + TARGET_R * (entry - stop)
         # Loss at the stop per share, including buy and sell fees.
         loss_per_share = (entry - stop) + fee_rate * (entry + stop)
@@ -127,6 +127,11 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
                 f"Si sube a {target:.2f} vende con ganancia (2 veces lo que arriesgas)."
             ) if shares > 0 else "Con este capital no alcanza para una acción respetando el riesgo.",
         }
+        sized = plan
+    # The AI only proposes a plan when the trend is up. When it is not, the same sizing is
+    # offered as the person's own plan ("Yo compraría igual"), so a contrarian buy still has a stop.
+    plan = sized if up_votes >= 2 else None
+    contrarian_plan = None if decision == "COMPRAR" else sized
 
     return {
         "decision": decision,
@@ -138,6 +143,7 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
             "annual_vol_percent": _r(vol * 100, 1),
         },
         "plan": plan,
+        "contrarian_plan": contrarian_plan,
         "validation": "en_prueba",
         "validation_text": ("Regla en prueba: copiada de la estrategia de tendencia de cripto y nunca "
                             "probada con acciones. No le des la misma confianza."),
