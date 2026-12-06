@@ -45,7 +45,7 @@ test("scoreboard compares approving everything with the person's decisions", () 
   assert.equal(s.diff, 20);
   assert.equal(s.counted, 2);
   assert.equal(s.pending, 1);
-  assert.match(s.text, /ahorraron 20\.00/);
+  assert.match(s.text, /20\.00 puntos % por delante/);
 });
 
 test("empty scoreboard explains what to do", () => {
@@ -69,4 +69,21 @@ test("reason summary and stored data parsing are safe", () => {
   assert.deepEqual(A.parseStored("not json"), []);
   assert.deepEqual(A.parseStored('{"a":1}'), []);
   assert.equal(A.parseStored(JSON.stringify(records)).length, 3);
+});
+
+test("contrarian buy: the person buys although the AI said no", () => {
+  const no = { ...buy, ticker: "COIN", aiDecision: "NO COMPRAR", direction: null };
+  const record = A.createDecision(no, "contrarian", null, NOW);
+  assert.equal(record.direction, "LONG");
+  assert.equal(A.isContrarian(record), true);
+  assert.throws(() => A.createDecision(buy, "contrarian", null, NOW), /Aprobar/);
+  assert.throws(() => A.createDecision({ ...no, aiDecision: "SHORT" }, "contrarian", null, NOW));
+  let records = [record, A.createDecision(buy, "rejected", "otro", NOW)];
+  records = A.withPrice(records, "COIN", 130, NOW);   // +30 for you, AI stayed out
+  records = A.withPrice(records, "AAPL", 95, NOW);    // -5 for the AI, you rejected it
+  const s = A.scoreboard(records);
+  assert.equal(s.ai, -5);
+  assert.equal(s.you, 30);
+  assert.equal(s.contrarian, 1);
+  assert.equal(A.parseStored(JSON.stringify(records)).length, 2);
 });

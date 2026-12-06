@@ -1,0 +1,184 @@
+"""Past crises, today's fall, cycle phase and headlines (no network)."""
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from unittest import mock
+
+from fastapi.testclient import TestClient
+
+from backend.api import stock_routes
+from backend.main import app
+from backend.services import market_history as mh
+
+NOW = datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc)
+
+
+def series(values, start=date(2020, 1, 6), step_days=7):
+    return [(start + timedelta(days=step_days * i), float(v)) for i, v in enumerate(values)]
+
+
+def chart(points):
+    stamps = [int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp()) for d, _ in points]
+    closes = [v for _, v in points]
+    return {"chart": {"result": [{
+        "meta": {"currency": "USD", "symbol": "X", "longName": "Coinbase Global, Inc.", "gmtoffset": 0,
+                 "currentTradingPeriod": {"regular": {"start": 0, "end": 0}}},
+        "timestamp": stamps,
+        "indicators": {"quote": [{"open": closes, "high": closes, "low": closes, "close": closes}]},
+    }]}}
+
+
+def crash_around(peak: date, depth=0.5, years_before=2, years_after=6):
+    """Weekly series rising to ``peak``, falling by ``depth`` over 30 weeks, then recovering."""
+    start = peak - timedelta(weeks=52 * years_before)
+    points, day, i = [], start, 0
+    while day <= peak + timedelta(weeks=52 * years_after):
+        weeks = (day - peak).days / 7
+        if weeks <= 0:
+            value = 100 + weeks * 0.2
+        elif weeks <= 30:
+            value = 100 * (1 - depth * weeks / 30)
+        else:
+            value = min(100 * (1 - depth) + (weeks - 30) * 1.0, 130)
+        points.append((day, value))
+        day += timedelta(weeks=1)
+        i += 1
+    return points
+
+
+class Response:
+    def __init__(self, status_code, payload=None):
+        self.status_code, self._payload = status_code, payload
+
+    def json(self):
+        return self._payload
+
+
+class PureAnalysisTests(unittest.TestCase):
+    def test_episode_stats(self):
+        s = series([100, 80, 50, 60, 100, 110])
+        stats = mh.episode_stats(s, 0)
+        self.assertEqual(stats["max_drawdown_pct"], -50.0)
+        self.assertEqual(stats["weeks_to_bottom"], 2)
+        self.assertEqual(stats["weeks_to_recover"], 4)
+        self.assertIsNone(stats["rebound_26w_pct"])
+        self.assertEqual([p["pct"] for p in stats["path"]], [0.0, -20.0, -50.0, -40.0, 0.0, 10.0])
+
+    def test_rebound_after_bottom(self):
+        s = series([100, 50] + [50 + i * 0.5 for i in range(1, 60)])
+        stats = mh.episode_stats(s, 0)
+        self.assertEqual(stats["rebound_26w_pct"], 26.0)   # 63 / 50
+        self.assertIsNone(stats["weeks_to_recover"])
+
+    def test_find_peak_near_uses_the_real_peak(self):
+        s = series([10, 20, 30, 25, 5], start=date(2007, 9, 3))
+        self.assertEqual(mh.find_peak_near(s, date(2007, 9, 10)), 2)
+        self.assertIsNone(mh.find_peak_near(s, date(1990, 1, 1)))
+
+    def test_current_and_earlier_falls(self):
+        s = series([100, 40, 30, 120, 150, 90, 60])
+        current = mh.current_fall(s)
+        self.assertEqual(current["drawdown_pct"], -60.0)
+        self.assertEqual(current["weeks_since_peak"], 2)
+        self.assertEqual(mh.worst_earlier_fall(s, current["peak_index"]), 0)
+        self.assertIsNone(mh.worst_earlier_fall(series([100, 90, 95, 120, 60]), 3))
+
+    def test_cycle_phases(self):
+        down = [300 - i for i in range(260)]
+        self.assertEqual(mh.cycle_phase(down)["phase"], "Caída")
+        base = down + [down[-1] + (i % 2) for i in range(30)]
+        floor = mh.cycle_phase(base)
+        self.assertEqual(floor["phase"], "Posible suelo")
+        self.assertIn("media de 50 días", floor["next_step"])
+        recovering = base + [base[-1] + i for i in range(1, 25)]
+        self.assertEqual(mh.cycle_phase(recovering)["phase"], "Recuperación")
+        self.assertEqual(mh.cycle_phase([100 + i for i in range(260)])["phase"], "Alcista")
+        with self.assertRaises(ValueError):
+            mh.cycle_phase([1.0] * 100)
+
+
+class CompareHistoryTests(unittest.TestCase):
+    def make_get(self, fail=()):
+        data = {
+            "^IXIC": crash_around(date(2000, 3, 10), 0.75),
+            "^GSPC": crash_around(date(2007, 10, 9)) + crash_around(date(2020, 2, 19), 0.3, 0, 1)[1:]
+                     + crash_around(date(2022, 1, 3), 0.25, 0, 4)[1:],
+            "BTC-USD": crash_around(date(2017, 12, 17), 0.8, 1, 3) + crash_around(date(2021, 11, 8), 0.75, 0, 4)[1:],
+        }
+        coin = series([100, 300, 30, 200, 250, 280, 320] + [320 - 3 * i for i in range(1, 70)], start=date(2021, 4, 12), step_days=14)
+        daily = series([200 - 0.3 * i for i in range(300)], start=date(2025, 1, 1), step_days=1)
+        calls = []
+
+        def http_get(url, params=None, **kwargs):
+            calls.append((url, params))
+            if url.endswith("/search"):
+                return Response(200, {"news": [
+                    {"title": "Coinbase cae con el bitcoin", "publisher": "Ejemplo", "link": "https://example.com/a",
+                     "providerPublishTime": 1764950400},
+                    {"title": "Enlace inseguro", "link": "javascript:alert(1)"},
+                ]})
+            symbol = url.rsplit("/", 1)[1]
+            if symbol in fail:
+                return Response(500)
+            if symbol in ("COIN", "BTC-USD") and params["interval"] == "1d":
+                return Response(200, chart(daily))
+            points = coin if symbol == "COIN" else data[symbol]
+            return Response(200, chart(points))
+        return http_get, calls
+
+    def test_stock_gets_own_fall_crises_phase_and_safe_news(self):
+        http_get, _ = self.make_get()
+        result = mh.compare_history("coin", http_get=http_get, now=NOW)
+        self.assertEqual(result["symbol"], "COIN")
+        self.assertLess(result["current"]["drawdown_pct"], -50)
+        ids = [e["id"] for e in result["episodes"]]
+        self.assertEqual(ids[0], "propia")
+        self.assertEqual(set(ids[1:]), {e["id"] for e in mh.EPISODES})
+        crisis = next(e for e in result["episodes"] if e["id"] == "crisis2008")
+        self.assertAlmostEqual(crisis["max_drawdown_pct"], -50.0, delta=1)
+        self.assertEqual(crisis["peak_date"], "2007-10-09")
+        self.assertEqual(result["phase"]["phase"], "Caída")
+        self.assertEqual([n["title"] for n in result["news"]], ["Coinbase cae con el bitcoin"])
+        self.assertEqual(result["mode"], "paper")
+
+    def test_failed_reference_is_skipped_with_a_note_and_not_cached(self):
+        http_get, _ = self.make_get(fail=("^IXIC",))
+        cache = {}
+        result = mh.compare_history("COIN", http_get=http_get, now=NOW, reference_cache=cache)
+        self.assertNotIn("puntocom", [e["id"] for e in result["episodes"]])
+        self.assertTrue(any("puntocom" in n.lower() for n in result["notes"]))
+        self.assertNotIn("^IXIC", cache)
+        self.assertIn("^GSPC", cache)
+
+    def test_crypto_maps_to_yahoo_and_skips_duplicate_own_fall(self):
+        http_get, _ = self.make_get()
+        result = mh.compare_history("BTCUSDT", http_get=http_get, now=NOW)
+        self.assertEqual(result["symbol"], "BTC-USD")
+        self.assertTrue(result["is_crypto"])
+        self.assertNotIn("propia", [e["id"] for e in result["episodes"]])
+
+    def test_bad_symbols_are_rejected(self):
+        http_get, _ = self.make_get()
+        for bad in ("^GSPC", "7203.T", "../x"):
+            with self.assertRaises(mh.StockDataError):
+                mh.compare_history(bad, http_get=http_get, now=NOW)
+
+
+class HistoryRouteTests(unittest.TestCase):
+    def setUp(self):
+        stock_routes._history_cache.clear()
+        self.client = TestClient(app)
+
+    def test_route_caches_and_maps_errors(self):
+        payload = {"symbol": "COIN", "episodes": [], "mode": "paper"}
+        with mock.patch.object(stock_routes, "compare_history", return_value=payload) as compare:
+            first = self.client.get("/api/history/compare", params={"symbol": "coin"})
+            self.client.get("/api/history/compare", params={"symbol": "COIN"})
+        self.assertEqual(first.json()["symbol"], "COIN")
+        self.assertEqual(compare.call_count, 1)
+        with mock.patch.object(stock_routes, "compare_history",
+                               side_effect=mh.StockDataError("Solo EE. UU. y Europa", 400)):
+            self.assertEqual(self.client.get("/api/history/compare", params={"symbol": "7203.T"}).status_code, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()
