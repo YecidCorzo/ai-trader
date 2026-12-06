@@ -10,7 +10,13 @@ try:
     from backend.services.stock_plan import StockPlanError, build_stock_plan
     from backend.services.market_history import compare_history
     from backend.services.entry_ladder import LadderError, build_ladder
+    from backend.services.market_history import market_structure
+    from backend.services.timeframe_plan import (
+        CRYPTO, binance_candles, get_timeframe, validation_text, yahoo_candles,
+    )
 except ImportError:
+    from services.market_history import market_structure
+    from services.timeframe_plan import CRYPTO, binance_candles, get_timeframe, validation_text, yahoo_candles
     from services.entry_ladder import LadderError, build_ladder
     from services.market_history import compare_history
     from services.stock_market_service import StockDataError, fetch_by_ticker_or_name
@@ -108,3 +114,75 @@ def get_history_compare(
     except LadderError as error:
         ladder, ladder_error = None, str(error)
     return {**result, "ladder": ladder, "ladder_error": ladder_error}
+
+
+TF_CACHE_SECONDS = {"5m": 60, "15m": 120, "1h": 300, "4h": 600, "1d": 600, "1w": 3600}
+_tf_cache: dict = {}
+
+
+def _timeframe_candles(key, ttl, load):
+    now = time.monotonic()
+    hit = _tf_cache.get(key)
+    if hit and now - hit[0] < ttl:
+        return hit[1]
+    candles = load()
+    if len(_tf_cache) >= CACHE_MAX:
+        _tf_cache.pop(min(_tf_cache, key=lambda k: _tf_cache[k][0]))
+    _tf_cache[key] = (now, candles)
+    return candles
+
+
+@router.get("/api/plan")
+def get_timeframe_plan(
+    symbol: str = Query(..., min_length=1, max_length=40),
+    tf: str = Query("1d", min_length=2, max_length=3),
+    capital: float = Query(1000.0, gt=0, le=1e9),
+    risk_percent: float = Query(1.0, gt=0, le=1.0),
+):
+    """Ticket for a stock or BTC/ETH/SOL on the chosen timeframe (5m to 1 week). Read-only, PAPER only."""
+    import requests
+    from datetime import datetime, timezone
+
+    try:
+        frame = get_timeframe(tf)
+        upper = symbol.strip().upper()
+        is_crypto = upper in CRYPTO
+        ttl = TF_CACHE_SECONDS[frame.code]
+        if is_crypto:
+            candles = _timeframe_candles((upper, frame.code), ttl, lambda: binance_candles(upper, frame))
+            meta = {"ticker": upper, "name": CRYPTO[upper], "region": "CRYPTO", "currency": "USDT",
+                    "exchange_name": "Binance (datos públicos)", "exchange": "Binance", "market_open": None,
+                    "source": "Binance", "searched_for": None}
+        else:
+            meta = _candles(symbol)
+            candles = meta["candles"] if frame.code == "1d" else _timeframe_candles(
+                (meta["ticker"], frame.code), ttl,
+                lambda: yahoo_candles(meta["ticker"], frame, http_get=requests.get, now=datetime.now(timezone.utc)))
+        plan = build_stock_plan(
+            candles, capital=capital, risk=risk_percent / 100, bar_label=frame.bars,
+            periods_per_year=frame.crypto_per_year if is_crypto else frame.stock_per_year,
+            allow_short=is_crypto, fractional=is_crypto,
+            unit_names=("moneda", "monedas") if is_crypto else ("acción", "acciones"),
+            validation_text=validation_text(is_crypto, upper, frame))
+    except StockDataError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from None
+    except StockPlanError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    notes = ["Solo PAPER: no se envía ninguna orden a ningún bróker.",
+             f"Temporalidad {frame.label}: {frame.style}"]
+    if frame.minutes < 1440:
+        notes.append("Velas en hora UTC." if is_crypto else "Velas en hora local de la bolsa.")
+    if meta.get("searched_for"):
+        notes.insert(0, f"Buscaste «{meta['searched_for']}»: se usa el ticker {meta['ticker']} ({meta['name']}).")
+    last_day = candles[-1].day
+    return {
+        "ticker": meta["ticker"], "searched_for": meta.get("searched_for"), "name": meta["name"],
+        "market": "crypto" if is_crypto else "stock", "region": meta["region"],
+        "exchange": meta.get("exchange_name") or meta.get("exchange"), "currency": meta["currency"],
+        "market_open": meta["market_open"], "source": meta["source"],
+        "tf": frame.code, "tf_label": frame.label, "tf_style": frame.style, "bars": frame.bars,
+        "as_of_close": last_day.isoformat(), "capital": capital,
+        **plan,
+        "structure": market_structure(candles, lookback=126),
+        "notes": notes, "mode": "paper", "live_trading_authorized": False,
+    }

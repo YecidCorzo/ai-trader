@@ -38,6 +38,10 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIn("buildPriceChart", self.page)
         self.assertIn("buildCrisisBars", self.page)
         self.assertIn('src="/dashboard/trade_alert.js"', self.page)
+        self.assertIn("/api/plan?symbol=", self.page)
+        self.assertIn('value="SOLUSDT"', self.page)
+        for tf in ("5m", "15m", "1h", "4h", "1d", "1w"):
+            self.assertIn(f'data-tf="{tf}"', self.page)
 
     def test_page_never_sends_orders_or_injects_html(self):
         self.assertIn("NO SE ENVÍAN ÓRDENES", self.page)

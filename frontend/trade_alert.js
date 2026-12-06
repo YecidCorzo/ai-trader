@@ -66,7 +66,7 @@
       rows: [
         { label: "Activo", value: ticket.name && ticket.name !== ticket.ticker ? ticket.ticker + " · " + ticket.name : ticket.ticker },
         { label: "Estado", value: statusFor(opts.records, ticket.ticker, opts.now), status: true },
-        { label: "Temporalidad", value: "1D" },
+        { label: "Temporalidad", value: ticket.tfLabel || "1D", note: ticket.tfStyle || null },
         { label: "Tipo", value: type, tone: typeTone },
         { label: "Entrada", value: entry === null ? null : (band > 0 ? [entry - band, entry + band] : [entry]), note: own ? "tu plan si compras igual" : null },
         { label: "SL", value: stop === null ? null : [stop], tone: "neg" },

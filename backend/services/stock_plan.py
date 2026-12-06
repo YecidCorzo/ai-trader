@@ -25,6 +25,7 @@ except ImportError:
 
 LOOKBACKS = (50, 100, 200)
 RSI_TOO_HIGH = 75.0
+RSI_TOO_LOW = 25.0
 ATR_PERIOD = 14
 STOP_ATR = 2.0
 TARGET_R = 2.0
@@ -72,9 +73,59 @@ def _r(value, digits=2):
     return None if value is None else round(value, digits)
 
 
+def _units(value, fractional):
+    return math.floor(value * 1e6) / 1e6 if fractional else math.floor(value)
+
+
+def _sized_plan(entry, stop, *, direction, capital, risk, fee_rate, fractional, unit_names):
+    """Size one trade so the loss at the stop (fees included) is at most capital * risk."""
+    one, many = unit_names
+    sign = 1 if direction == "LONG" else -1
+    target = entry + sign * TARGET_R * abs(entry - stop)
+    loss_per_unit = abs(entry - stop) + fee_rate * (entry + stop)
+    by_risk = _units(capital * risk / loss_per_unit, fractional)
+    by_cash = _units(capital / (entry * (1 + fee_rate)), fractional)
+    units = max(0, min(by_risk, by_cash))
+    fees = units * fee_rate * (entry + target)
+    min_capital = math.ceil(max(loss_per_unit / risk, entry * (1 + fee_rate))) if not fractional else None
+    shown = f"{units:g}" if fractional else str(units)
+    verb = "Compra" if direction == "LONG" else "Abre un SHORT de"
+    out_bad = "baja" if direction == "LONG" else "sube"
+    out_good = "sube" if direction == "LONG" else "baja"
+    if units > 0:
+        explanation = (
+            f"{verb} {shown} {one if units == 1 else many} cerca de {_es(entry)}. Si {out_bad} a {_es(stop)} cierra "
+            f"(pierdes como máximo {_es(units * loss_per_unit)}, el {_pct1(risk)}% de tu capital). "
+            f"Si {out_good} a {_es(target)} cierra con ganancia (2 veces lo que arriesgas).")
+    else:
+        explanation = (f"Con {_es(capital)} no alcanza para 1 {one} sin perder más del {_pct1(risk)}% de tu capital "
+                       f"si salta el stop ({_es(stop)})."
+                       + (f" Necesitarías unos {_es(min_capital)} en la cuenta demo." if min_capital else ""))
+    return {
+        "direction": direction,
+        "entry": _r(entry), "stop": _r(stop), "target": _r(target),
+        "shares": units, "cost": _r(units * entry),
+        "max_loss": _r(units * loss_per_unit),
+        "potential_gain": _r(units * abs(target - entry) - fees),
+        "fees_estimate": _r(fees),
+        "risk_percent": _r(risk * 100),
+        "limited_by": "capital" if by_cash < by_risk else "riesgo",
+        "min_capital_one_share": min_capital,
+        "explanation": explanation,
+    }
+
+
 def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RISK,
-                     fee_rate: float = DEFAULT_FEE_RATE) -> dict:
-    """Decision, reasons and a sized plan from completed daily candles."""
+                     fee_rate: float = DEFAULT_FEE_RATE, bar_label: str = "días",
+                     periods_per_year: int = TRADING_DAYS, allow_short: bool = False,
+                     fractional: bool = False, unit_names=("acción", "acciones"),
+                     validation_text: str = ("Regla en prueba: copiada de la estrategia de tendencia de cripto y nunca "
+                                             "probada con acciones. No le des la misma confianza.")) -> dict:
+    """Decision, reasons and a sized plan from completed candles of any timeframe.
+
+    Stocks (default): LONG only, COMPRAR / ESPERAR / NO COMPRAR. Crypto (``allow_short``):
+    LONG / SHORT / ESPERAR with fractional units. ``bar_label`` names the candles in the texts.
+    """
     if not (isinstance(capital, (int, float)) and math.isfinite(capital) and capital > 0):
         raise StockPlanError("El capital debe ser un número mayor que 0")
     if not (0 < risk <= MAX_RISK):
@@ -82,7 +133,7 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
     if not (0 <= fee_rate < 0.01):
         raise StockPlanError("La comisión debe estar entre 0 y 1%")
     if len(candles) < max(LOOKBACKS) + 1:
-        raise StockPlanError("Historia insuficiente: hacen falta al menos 201 días de cotización")
+        raise StockPlanError(f"Historia insuficiente: hacen falta al menos 201 velas ({bar_label})")
     closes = [c.close for c in candles]
     if any(not (value > 0) for value in closes[-max(LOOKBACKS):]):
         raise StockPlanError("Precios no válidos en la historia")
@@ -93,61 +144,48 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
     up_votes = sum(votes)
     rsi = calculate_rsi(closes, 14)
     atr = _wilder_atr(candles)
-    vol = _annual_vol(closes)
+    vol = _annual_vol(closes) * math.sqrt(periods_per_year / TRADING_DAYS)
+    per_bar = "al día" if bar_label == "días" else "por vela"
 
     reasons = [
-        f"El precio está por encima de {up_votes} de sus 3 medias (50, 100 y 200 días). "
+        f"El precio está por encima de {up_votes} de sus 3 medias (50, 100 y 200 {bar_label}). "
         + ("Eso indica tendencia alcista." if up_votes >= 2 else "Eso indica que no hay tendencia alcista."),
         f"RSI {rsi:.0f}: " + ("ha subido muy rápido, suele venir un respiro." if rsi > RSI_TOO_HIGH
                               else "el impulso es normal, no está sobrecalentada." if rsi >= 30
                               else "ha caído mucho; en tendencia bajista eso puede seguir."),
-        f"Se mueve de media {_es(atr)} al día (ATR) y alrededor de un {vol * 100:.0f}% al año (volatilidad).",
+        f"Se mueve de media {_es(atr)} {per_bar} (ATR) y alrededor de un {vol * 100:.0f}% al año (volatilidad).",
     ]
-    if up_votes < 2:
-        decision, headline = "NO COMPRAR", "No compres: la tendencia no es alcista."
-    elif rsi > RSI_TOO_HIGH:
-        decision, headline = "ESPERAR", "Espera: la tendencia es buena, pero subió demasiado rápido."
+    if up_votes >= 2:
+        if rsi > RSI_TOO_HIGH:
+            decision, headline = "ESPERAR", "Espera: la tendencia es buena, pero subió demasiado rápido."
+        else:
+            decision = "LONG" if allow_short else "COMPRAR"
+            headline = "Tendencia alcista: la regla está en LONG." if allow_short else "Buen momento para comprar según la regla."
+    elif allow_short:
+        if rsi < RSI_TOO_LOW:
+            decision, headline = "ESPERAR", "Espera: la tendencia es bajista, pero cayó demasiado rápido para entrar en SHORT."
+        elif last - TARGET_R * STOP_ATR * atr <= 0:
+            decision, headline = "ESPERAR", "Espera: la volatilidad es tan alta que el objetivo del SHORT quedaría por debajo de cero."
+        else:
+            decision, headline = "SHORT", "Tendencia bajista: la regla está en SHORT."
     else:
-        decision, headline = "COMPRAR", "Buen momento para comprar según la regla."
+        decision, headline = "NO COMPRAR", "No compres: la tendencia no es alcista."
 
+    sizing = dict(capital=capital, risk=risk, fee_rate=fee_rate, fractional=fractional, unit_names=unit_names)
     entry = last
-    stop = entry - STOP_ATR * atr
-    sized = None
-    if stop <= 0 and up_votes >= 2:
+    long_stop = entry - STOP_ATR * atr
+    if long_stop <= 0 and decision in ("COMPRAR", "LONG"):
         raise StockPlanError("La volatilidad es demasiado alta para colocar un stop")
-    if stop > 0:
-        target = entry + TARGET_R * (entry - stop)
-        # Loss at the stop per share, including buy and sell fees.
-        loss_per_share = (entry - stop) + fee_rate * (entry + stop)
-        by_risk = math.floor(capital * risk / loss_per_share)
-        by_cash = math.floor(capital / (entry * (1 + fee_rate)))
-        shares = max(0, min(by_risk, by_cash))
-        fees = shares * fee_rate * (entry + target)
-        plan = {
-            "entry": _r(entry), "stop": _r(stop), "target": _r(target),
-            "shares": shares,
-            "cost": _r(shares * entry),
-            "max_loss": _r(shares * loss_per_share),
-            "potential_gain": _r(shares * (target - entry) - fees),
-            "fees_estimate": _r(fees),
-            "risk_percent": _r(risk * 100),
-            "limited_by": "capital" if by_cash < by_risk else "riesgo",
-            # Capital needed for one share: 1 share within the risk limit and within the cash.
-            "min_capital_one_share": math.ceil(max(loss_per_share / risk, entry * (1 + fee_rate))),
-            "explanation": (
-                f"Compra {shares} {'acción' if shares == 1 else 'acciones'} cerca de {_es(entry)}. Si baja a {_es(stop)} vende "
-                f"(pierdes como máximo {_es(shares * loss_per_share)}, el {_pct1(risk)}% de tu capital). "
-                f"Si sube a {_es(target)} vende con ganancia (2 veces lo que arriesgas)."
-            ) if shares > 0 else (
-                f"Con {_es(capital)} no alcanza para 1 acción sin perder más del {_pct1(risk)}% de tu capital "
-                f"si salta el stop ({_es(stop)}). Necesitarías unos "
-                f"{_es(math.ceil(max(loss_per_share / risk, entry * (1 + fee_rate))))} en la cuenta demo."),
-        }
-        sized = plan
-    # The AI only proposes a plan when the trend is up. When it is not, the same sizing is
-    # offered as the person's own plan ("Yo compraría igual"), so a contrarian buy still has a stop.
-    plan = sized if up_votes >= 2 else None
-    contrarian_plan = None if decision == "COMPRAR" else sized
+    long_plan = _sized_plan(entry, long_stop, direction="LONG", **sizing) if long_stop > 0 else None
+    if decision == "SHORT":
+        plan = _sized_plan(entry, entry + STOP_ATR * atr, direction="SHORT", **sizing)
+    elif decision in ("COMPRAR", "LONG") or (decision == "ESPERAR" and up_votes >= 2):
+        plan = long_plan   # for ESPERAR this is a reference only
+    else:
+        plan = None
+    # When the AI does not open a LONG, the same LONG sizing is the person's own plan
+    # ("Yo compraría igual"), so a contrarian buy still has a stop.
+    contrarian_plan = None if decision in ("COMPRAR", "LONG") else long_plan
 
     return {
         "decision": decision,
@@ -161,6 +199,5 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
         "plan": plan,
         "contrarian_plan": contrarian_plan,
         "validation": "en_prueba",
-        "validation_text": ("Regla en prueba: copiada de la estrategia de tendencia de cripto y nunca "
-                            "probada con acciones. No le des la misma confianza."),
+        "validation_text": validation_text,
     }

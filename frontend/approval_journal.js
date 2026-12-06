@@ -11,7 +11,7 @@
   const STORAGE_KEY = "aiTraderApproval.v1";
   const ACTIONABLE = ["COMPRAR", "LONG", "SHORT"];
   // "Yo compraría igual": the person buys (on paper) although the AI said not to.
-  const CONTRARIAN_ALLOWED = ["NO COMPRAR", "ESPERAR"];
+  const CONTRARIAN_ALLOWED = ["NO COMPRAR", "ESPERAR", "SHORT"];
   const REJECT_REASONS = {
     no_entiendo: "No entiendo la señal",
     miedo_noche: "Me da miedo dejarla abierta de noche",
@@ -69,6 +69,7 @@
       stop: positiveOrNull(ticket.stop),
       target: positiveOrNull(ticket.target),
       size: ticket.size || "",
+      tf: ticket.tfLabel || "1D",
       userAction: userAction,
       reason: userAction === "rejected" ? reason : null,
       lastPrice: null,
@@ -102,7 +103,13 @@
       const move = movePercent(r, r.lastPrice);
       if (move === null) { pending += 1; return; }
       counted += 1;
-      if (isContrarian(r)) { contrarian += 1; you += move; return; }
+      if (isContrarian(r)) {
+        contrarian += 1;
+        you += move;
+        // Buying against an AI SHORT: the AI still gets its SHORT, which moves the other way.
+        if (r.aiDecision === "SHORT") ai -= move;
+        return;
+      }
       ai += move;
       if (r.userAction === "approved") { approved += 1; you += move; } else { rejected += 1; }
     });

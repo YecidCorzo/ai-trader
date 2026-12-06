@@ -27,7 +27,8 @@ OWN_HISTORY_DAYS = 10 * 366  # today's fall and the asset's own earlier falls us
 PRICE_HISTORY_WEEKS = 156  # the dated price chart shows the last three years
 NEW_LOW_DAYS = 20          # "Caída" while a 1-year low was made within about the last four weeks
 
-CRYPTO_SYMBOLS = {"BTCUSDT": ("BTC-USD", "Bitcoin"), "ETHUSDT": ("ETH-USD", "Ethereum")}
+CRYPTO_SYMBOLS = {"BTCUSDT": ("BTC-USD", "Bitcoin"), "ETHUSDT": ("ETH-USD", "Ethereum"),
+                  "SOLUSDT": ("SOL-USD", "Solana")}
 REFERENCE_SYMBOLS = {"^GSPC", "^IXIC", "BTC-USD", "ETH-USD"}
 
 EPISODES = [

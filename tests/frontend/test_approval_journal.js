@@ -77,7 +77,10 @@ test("contrarian buy: the person buys although the AI said no", () => {
   assert.equal(record.direction, "LONG");
   assert.equal(A.isContrarian(record), true);
   assert.throws(() => A.createDecision(buy, "contrarian", null, NOW), /Aprobar/);
-  assert.throws(() => A.createDecision({ ...no, aiDecision: "SHORT" }, "contrarian", null, NOW));
+  assert.throws(() => A.createDecision({ ...no, aiDecision: "LONG" }, "contrarian", null, NOW), /Aprobar/);
+  const againstShort = A.createDecision({ ...no, ticker: "SOLUSDT", aiDecision: "SHORT", tfLabel: "15m" }, "contrarian", null, NOW);
+  assert.equal(againstShort.direction, "LONG");   // buying although the AI expects a fall
+  assert.equal(againstShort.tf, "15m");
   let records = [record, A.createDecision(buy, "rejected", "otro", NOW)];
   records = A.withPrice(records, "COIN", 130, NOW);   // +30 for you, AI stayed out
   records = A.withPrice(records, "AAPL", 95, NOW);    // -5 for the AI, you rejected it
@@ -114,4 +117,13 @@ test("invalid plans are refused and stored data is filtered", () => {
   assert.throws(() => A.createLadder({ ticker: "X" }, empty, NOW), /nada/);
   assert.deepEqual(A.parseLadders("nope"), []);
   assert.deepEqual(A.parseLadders('[{"ticker":"X"}]'), []);
+});
+
+test("buying against an AI SHORT keeps the AI's SHORT in the score", () => {
+  const short = { ticker: "SOLUSDT", market: "crypto", aiDecision: "SHORT", direction: "SHORT", entry: 100, tfLabel: "15m" };
+  let records = [A.createDecision(short, "contrarian", null, NOW)];
+  records = A.withPrice(records, "SOLUSDT", 95, NOW);   // fell 5%
+  const s = A.scoreboard(records);
+  assert.equal(s.you, -5);
+  assert.equal(s.ai, 5);
 });
