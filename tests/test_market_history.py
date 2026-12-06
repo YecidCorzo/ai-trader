@@ -346,5 +346,44 @@ class ZoneTests(unittest.TestCase):
         self.assertIsNone(mh.support_resistance_zones(wave([10, 12])[:8], [])["nearest_support"])
 
 
+def path_candles(turns, steps):
+    """Daily candles moving linearly between turning points; high/low 0.3 around the close."""
+    from backend.services.stock_market_service import StockCandle
+    closes = []
+    for a, b in zip(turns, turns[1:]):
+        closes += [a + (b - a) * k / steps for k in range(steps)]
+    closes.append(turns[-1])
+    start = date(2026, 1, 1)
+    return [StockCandle(start + timedelta(days=i), c, c + 0.3, c - 0.3, c) for i, c in enumerate(closes)]
+
+
+class ConsolidationTests(unittest.TestCase):
+    def big_moves(self):
+        return [100, 140, 100, 140, 100, 140, 100, 140, 100, 140, 100]
+
+    def test_rising_lows_under_a_flat_top_is_a_bullish_consolidation(self):
+        turns = self.big_moves() + [92, 100, 94, 100, 96, 100, 97.5]
+        candles = path_candles(turns[:11], 8)[:-1] + path_candles(turns[10:], 6)
+        result = mh.market_structure(candles)["consolidation"]
+        self.assertTrue(result["active"])
+        self.assertEqual(result["kind"], "alcista")
+        self.assertIn("triángulo ascendente", result["pattern"])
+        self.assertAlmostEqual(result["range_high"], 100.3, places=1)
+        self.assertGreater(result["target_up"], result["range_high"])
+        self.assertIn("posible ruptura alcista", result["text"])
+
+    def test_falling_highs_on_a_flat_floor_is_bearish(self):
+        turns = self.big_moves() + [108, 100, 106, 100, 104, 100, 102.5]
+        candles = path_candles(turns[:11], 8)[:-1] + path_candles(turns[10:], 6)
+        result = mh.market_structure(candles)["consolidation"]
+        self.assertTrue(result["active"])
+        self.assertEqual(result["kind"], "bajista")
+
+    def test_strong_moves_are_not_a_consolidation(self):
+        result = mh.market_structure(path_candles(self.big_moves() * 2, 8))["consolidation"]
+        self.assertFalse(result["active"])
+        self.assertIn("No está consolidando", result["text"])
+
+
 if __name__ == "__main__":
     unittest.main()

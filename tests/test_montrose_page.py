@@ -43,6 +43,14 @@ class MontrosePageTests(unittest.TestCase):
         for tf in ("5m", "15m", "1h", "4h", "1d", "1w"):
             self.assertIn(f'data-tf="{tf}"', self.page)
 
+    def test_main_dashboard_has_the_montrose_panel_with_deep_links(self):
+        self.assertIn('id="montrose-panel"', self.dashboard)
+        self.assertIn('src="/dashboard/montrose_panel.js"', self.dashboard)
+        panel = (FRONTEND / "montrose_panel.js").read_text(encoding="utf-8")
+        self.assertIn("/dashboard/montrose.html?symbol=", panel)
+        self.assertNotIn("innerHTML", panel)
+        self.assertIn("openFromLink", self.page)
+
     def test_page_never_sends_orders_or_injects_html(self):
         self.assertIn("NO SE ENVÍAN ÓRDENES", self.page)
         self.assertNotIn("innerHTML", self.page)

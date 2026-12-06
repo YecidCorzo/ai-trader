@@ -211,7 +211,7 @@
           </label>
           <button type="button" id="crypto-run">Analizar</button>
         </div>
-        <p class="muted small">Usa tu estrategia de tendencia diaria (la misma del panel principal). Solo está definida para BTC y ETH.</p>
+        <p class="muted small">BTC y ETH en 1D usan tu estrategia de tendencia diaria (la validada, la misma del panel principal). Con otras temporalidades, o con SOL, se usa la misma idea de tendencia sobre esas velas, marcada como «en prueba».</p>
       </div>
 
       <p id="ticket-status" class="muted" role="status" aria-live="polite"></p>
@@ -458,7 +458,11 @@ function stockTicket(data) {
     atr: data.indicators.atr14,
     ownPlan: data.contrarian_plan ? { entry: data.contrarian_plan.entry, stop: data.contrarian_plan.stop } : null,
     comment: data.headline + " RSI " + fmt(data.indicators.rsi14, 0) + " · " + (data.indicators.votes === 0
-      ? "precio por debajo de sus 3 medias." : "precio por encima de " + data.indicators.votes + " de sus 3 medias."),
+      ? "precio por debajo de sus 3 medias." : "precio por encima de " + data.indicators.votes + " de sus 3 medias.") +
+      (data.structure && data.structure.consolidation && data.structure.consolidation.active
+        ? " Consolidación " + data.structure.consolidation.kind + ": ruptura si cierra por encima de " +
+          fmt(data.structure.consolidation.range_high) + " o por debajo de " + fmt(data.structure.consolidation.range_low) + "."
+        : ""),
     target: plan ? plan.target : null,
     size: plan ? unitsLabel(data, plan.shares) + " (" + fmt(plan.cost) + " " + data.currency + ")" : "",
     plan: plan ? plan.explanation + " Costes estimados: " + fmt(plan.fees_estimate) + " " + data.currency + "." : null,
@@ -602,6 +606,17 @@ function buildCandles(structure) {
     label.textContent = fmt(v);
     svg.appendChild(label);
   }
+  // Consolidation range over its last candles (yellow box).
+  const cons = structure.consolidation;
+  if (cons && cons.active) {
+    const first = Math.max(0, candles.length - cons.candles);
+    const color = cons.kind === "alcista" ? "#22c55e" : cons.kind === "bajista" ? "#ef4444" : "#f0c674";
+    svg.appendChild(svgEl("rect", { x: x(first) - step / 2, y: y(cons.range_high), width: x(candles.length - 1) - x(first) + step,
+      height: Math.max(4, y(cons.range_low) - y(cons.range_high)), fill: color, opacity: 0.08, stroke: color, "stroke-width": 1.5 }));
+    const tag = svgEl("text", { x: x(first), y: y(cons.range_high) - 6, fill: color, "font-size": 12, "font-weight": 800 });
+    tag.textContent = "Consolidación " + cons.kind;
+    svg.appendChild(tag);
+  }
   // Support (green) and resistance (red) zones behind the candles.
   (structure.zones || []).forEach((z) => {
     const color = z.kind === "resistencia" ? "#ef4444" : z.kind === "soporte" ? "#22c55e" : "#f0c674";
@@ -686,6 +701,12 @@ function renderStructure(structure) {
   if (inside) parts.push("El precio está ahora dentro de una zona tocada " + inside.touches + " veces (" + fmt(inside.low) + "–" + fmt(inside.high) + ").");
   box.appendChild(el("p", { class: "explain", text: parts.length ? parts.join(" · ")
     : "No hay zonas de soporte o resistencia tocadas al menos 2 veces en estas velas." }));
+  if (structure.consolidation) {
+    const cons = structure.consolidation;
+    box.appendChild(el("p", { class: cons.active ? "explain" : "muted small" }, cons.active
+      ? [el("strong", { class: cons.kind === "alcista" ? "pos" : cons.kind === "bajista" ? "neg" : "", text: "📦 " + cons.text })]
+      : [el("span", { text: cons.text })]));
+  }
   box.appendChild(el("div", { class: "chart-wrap" }, [buildCandles(structure)]));
   box.appendChild(el("p", { class: "muted small", text:
     "HH = máximo más alto · LH = máximo más bajo · HL = mínimo más alto · LL = mínimo más bajo. Verde favorece subidas, rojo favorece bajadas. " +
@@ -1168,6 +1189,24 @@ document.getElementById("clear-journal").addEventListener("click", () => {
 });
 
 renderScore();
+
+// Open a ticket straight from a link: montrose.html?symbol=BTCUSDT&tf=4h (from the main crypto dashboard).
+(function openFromLink() {
+  const params = new URLSearchParams(window.location.search);
+  const symbol = (params.get("symbol") || "").toUpperCase();
+  const tf = params.get("tf");
+  if (tf && TF_STYLE[tf]) selectTf(tf);
+  if (!symbol) return;
+  const option = document.querySelector('#crypto-symbol option[value="' + symbol.replace(/[^A-Z0-9.\-]/g, "") + '"]');
+  if (option) {
+    selectTab("crypto");
+    document.getElementById("crypto-symbol").value = symbol;
+    runCrypto();
+  } else if (/^[A-Z0-9][A-Z0-9.\-&]{0,14}$/.test(symbol)) {
+    document.getElementById("stock-ticker").value = symbol;
+    runStock();
+  }
+})();
   </script>
 </body>
 </html>

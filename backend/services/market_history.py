@@ -349,6 +349,82 @@ def support_resistance_zones(candles, points, *, max_zones=ZONE_MAX):
     }
 
 
+CONSOLIDATION_WINDOW = 30   # candles looked at for a range
+TIGHT_RANGE_ATR = 6.0       # a range at most this many average candles tall is a consolidation
+QUIET_ATR_RATIO = 0.9       # and the recent candles move less than usual
+
+
+def _true_ranges(candles):
+    return [max(c.high - c.low, abs(c.high - p.close), abs(c.low - p.close)) for p, c in zip(candles, candles[1:])]
+
+
+def consolidation(candles, points, *, window=CONSOLIDATION_WINDOW):
+    """Is the price consolidating in a range, and which way does it lean?
+
+    Consolidating: the last ``window`` candles fit in a range of at most 6 average candles
+    (ATR of the last 100) and the last 10 candles move less than that average. The lean:
+    rising lows against a flat top = alcista (ascending triangle); falling highs on a flat
+    floor = bajista (descending triangle); rising lows and falling highs = triángulo; else
+    the slope of the closes and where the price sits in the range decide.
+    """
+    if len(candles) < window + 20:
+        return {"active": False, "text": "No hay velas suficientes para buscar una consolidación."}
+    ranges = _true_ranges(candles)
+    atr_long = sum(ranges[-100:]) / len(ranges[-100:])
+    atr_recent = sum(ranges[-10:]) / 10
+    recent = candles[-window:]
+    top, bottom = max(c.high for c in recent), min(c.low for c in recent)
+    width = top - bottom
+    last = recent[-1].close
+    size = width / atr_long if atr_long > 0 else float("inf")
+    if size > TIGHT_RANGE_ATR or atr_recent > QUIET_ATR_RATIO * atr_long:
+        return {"active": False, "range_atr": round(size, 1),
+                "text": f"No está consolidando: en las últimas {window} velas se movió {size:.1f} veces su vela media."}
+
+    start = recent[0].day.isoformat()
+    tolerance = max(0.5 * atr_long, 0.008 * last)
+    highs = [p["price"] for p in points if p["kind"] == "high" and p["date"] >= start]
+    lows = [p["price"] for p in points if p["kind"] == "low" and p["date"] >= start]
+    lows_rising = len(lows) >= 2 and lows[-1] > lows[-2] + tolerance / 2
+    lows_falling = len(lows) >= 2 and lows[-1] < lows[-2] - tolerance / 2
+    highs_falling = len(highs) >= 2 and highs[-1] < highs[-2] - tolerance / 2
+    highs_rising = len(highs) >= 2 and highs[-1] > highs[-2] + tolerance / 2
+    highs_flat = len(highs) >= 2 and not highs_falling and not highs_rising
+    lows_flat = len(lows) >= 2 and not lows_falling and not lows_rising
+
+    closes = [c.close for c in recent]
+    n = len(closes)
+    mean_x, mean_y = (n - 1) / 2, sum(closes) / n
+    slope = sum((i - mean_x) * (y - mean_y) for i, y in enumerate(closes)) / sum((i - mean_x) ** 2 for i in range(n))
+    drift = slope * n / atr_long   # how many average candles the trend line climbs over the window
+    position = (last - bottom) / width if width > 0 else 0.5
+
+    if lows_rising and highs_flat:
+        kind, pattern = "alcista", "triángulo ascendente: mínimos cada vez más altos contra el mismo techo"
+    elif highs_falling and lows_flat:
+        kind, pattern = "bajista", "triángulo descendente: máximos cada vez más bajos sobre el mismo suelo"
+    elif lows_rising and highs_falling:
+        kind, pattern = "lateral", "triángulo simétrico: el rango se estrecha por los dos lados"
+    elif drift > 1 and position > 0.55:
+        kind, pattern = "alcista", "rango con pendiente hacia arriba y el precio en la parte alta"
+    elif drift < -1 and position < 0.45:
+        kind, pattern = "bajista", "rango con pendiente hacia abajo y el precio en la parte baja"
+    else:
+        kind, pattern = "lateral", "rango sin dirección clara"
+
+    def fmt(v):
+        return _es(v)
+    text = (f"Consolidación {kind} ({pattern}) en las últimas {window} velas, entre {fmt(bottom)} y {fmt(top)}. "
+            f"Si cierra por encima de {fmt(top)}, posible ruptura alcista con objetivo {fmt(top + width)}; "
+            f"si cierra por debajo de {fmt(bottom)}, posible ruptura bajista con objetivo {fmt(max(bottom - width, 0))}.")
+    return {
+        "active": True, "kind": kind, "pattern": pattern, "candles": window, "start": start,
+        "range_high": round(top, 2 if top >= 1 else 6), "range_low": round(bottom, 2 if bottom >= 1 else 6),
+        "target_up": round(top + width, 2), "target_down": round(max(bottom - width, 0), 2),
+        "range_atr": round(size, 1), "text": text,
+    }
+
+
 def market_structure(candles, *, lookback=126, window=SWING_WINDOW):
     """Structure of the last ``lookback`` daily candles: swing points, verdict and key levels."""
     recent = candles[-lookback:]
@@ -361,6 +437,7 @@ def market_structure(candles, *, lookback=126, window=SWING_WINDOW):
         "points": points, "verdict": None, "text": "Aún no hay suficientes máximos y mínimos para leer la estructura.",
         "upper": None, "lower": None, "key_text": None, "last_low_label": lows[-1]["label"] if lows else None,
         **support_resistance_zones(recent, points),
+        "consolidation": consolidation(candles[-max(lookback, CONSOLIDATION_WINDOW + 100):], points),
     }
     if not highs or not lows:
         return result
