@@ -186,6 +186,7 @@
 
     <section class="card" aria-labelledby="score-heading">
       <h2 id="score-heading">Tú vs. la IA</h2>
+      <p class="explain">Aquí no se escribe nada: es tu <strong>registro</strong>. Se llena solo cuando en una ficha pulsas <strong>Aprobar</strong>, <strong>Rechazar</strong>, <strong>🛒 Yo compraría igual</strong> o <strong>📌 Guardar este plan en papel</strong>. Las entradas que propone la IA están dentro de cada ficha, en «Plan de 3 entradas y stop».</p>
       <p class="muted small">Compara seguir siempre a la IA con lo que tú decidiste. Cada ficha suma su movimiento en % desde la entrada hasta el último precio: la IA lo suma en las fichas que propuso; tú, en las que aprobaste y en tus compras propias (🛒). Es aproximado: no mira si se tocó el stop o el objetivo durante el camino.</p>
       <div class="score">
         <div><div class="muted small">Siguiendo siempre a la IA</div><div class="value" id="score-ai">–</div></div>
@@ -333,6 +334,8 @@ function renderTicket(ticket) {
     mine.addEventListener("click", () => decide("contrarian", null, message));
     card.appendChild(el("div", { class: "decide" }, [mine]));
     card.appendChild(message);
+  } else if (ticket.contrarianShortfall) {
+    card.appendChild(el("p", { class: "muted", text: "La IA no propone comprar hoy. El botón «🛒 Yo compraría igual» no aparece porque: " + ticket.contrarianShortfall }));
   } else {
     card.appendChild(el("p", { class: "muted", text: "La IA no propone ninguna operación hoy, así que no hay nada que aprobar." }));
   }
@@ -384,6 +387,7 @@ function stockTicket(data) {
     target: plan ? plan.target : null,
     size: plan ? plan.shares + (plan.shares === 1 ? " acción (" : " acciones (") + fmt(plan.cost) + " " + data.currency + ")" : "",
     plan: plan ? plan.explanation + " Costes estimados: " + fmt(plan.fees_estimate) + " " + data.currency + "." : null,
+    contrarianShortfall: data.contrarian_plan && data.contrarian_plan.shares === 0 ? data.contrarian_plan.explanation : null,
     contrarian: data.contrarian_plan && data.contrarian_plan.shares > 0 ? {
       entry: data.contrarian_plan.entry, stop: data.contrarian_plan.stop, target: data.contrarian_plan.target,
       size: data.contrarian_plan.shares + (data.contrarian_plan.shares === 1 ? " acción (" : " acciones (") +
@@ -869,7 +873,13 @@ function renderLadder(data) {
     el("td", { text: fmt(sc.cost) + cur }), el("td", { class: "neg", text: "−" + fmt(sc.loss_at_stop) + cur }),
     el("td", { class: "pos", text: (sc.gain_if_back_to_first >= 0 ? "+" : "") + fmt(sc.gain_if_back_to_first) + cur })
   ]));
-  box.appendChild(el("div", { class: "table-wrap" }, [el("table", {}, [el("thead", {}, [sHead]), el("tbody", {}, sRows)])]));
+  if (sRows.length) box.appendChild(el("div", { class: "table-wrap" }, [el("table", {}, [el("thead", {}, [sHead]), el("tbody", {}, sRows)])]));
+  if (!ladder.enough) {
+    box.appendChild(el("p", { class: "error", text: ladder.min_capital
+      ? "⚠ Con " + fmt(ladder.capital) + cur + " no alcanza para todas las entradas. Escribe arriba, en «Dinero en tu cuenta demo», al menos " +
+        fmt(ladder.min_capital, 0) + cur + " y vuelve a pulsar Analizar y Comparar."
+      : "⚠ Con este dinero no alcanza para todas las entradas." }));
+  }
   const used = ladder.scenarios.length ? ladder.scenarios[ladder.scenarios.length - 1].cost : 0;
   box.appendChild(el("p", { class: "muted small", text:
     "Usarías " + fmt(used) + cur + " de " + fmt(ladder.capital) + cur + ". Cuanto más lejos está el stop, menos dinero se puede usar para no perder más del " +
@@ -894,7 +904,7 @@ function renderLadder(data) {
       message.textContent = error.message;
     }
   });
-  box.appendChild(el("div", { class: "decide" }, [save]));
+  if (ladder.scenarios.length) box.appendChild(el("div", { class: "decide" }, [save]));
   box.appendChild(message);
   return box;
 }

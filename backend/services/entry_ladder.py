@@ -144,9 +144,23 @@ def build_ladder(history: dict, *, capital: float, risk: float = DEFAULT_RISK,
                 "cost": round(total_cost, 2), "loss_at_stop": round(loss, 2),
                 "gain_if_back_to_first": round(back_to_first, 2),
             })
+    # Smallest capital that buys at least one unit at every entry (whole shares) within the same rules.
+    min_budget = max(e / w for w, e in zip(weights, levels)) if not fractional else 0.0
+    min_capital = max(min_budget * loss_per_money / risk, min_budget * (1 + fee_rate)) if not fractional else None
+    enough = total_units > 0 and all(u > 0 for u in units)
+    worst = scenarios[-1]["loss_at_stop"] if scenarios else 0.0
     if total_units <= 0:
-        raise LadderError("Con este capital no alcanza para comprar nada respetando el riesgo")
-    worst = scenarios[-1]["loss_at_stop"]
+        explanation = (f"Las 3 entradas y el stop salen de las crisis históricas, pero con {_es(capital)} no alcanza "
+                       f"para comprar ni una {'unidad' if fractional else 'acción'} sin perder más del "
+                       f"{f"{risk * 100:.1f}".replace(".", ",")}% de tu capital si salta el stop.")
+    else:
+        explanation = (
+            f"Compra en 3 partes ({', '.join(str(round(w * 100)) for w in weights)}% del dinero). "
+            f"Si entran las 3 y cae hasta el stop ({_es(stop)}), pierdes como máximo {_es(worst)}, "
+            f"el {f"{risk * 100:.1f}".replace(".", ",")}% de tu capital. No se planifica ninguna entrada por debajo del stop.")
+    if not enough and min_capital is not None:
+        explanation += (f" Para comprar al menos 1 acción en cada entrada necesitarías unos "
+                        f"{_es(math.ceil(min_capital))} en la cuenta demo.")
     return {
         "entries": entries,
         "stop": {"price": _rp(stop), "drawdown_pct": round(stop_dd, 1),
@@ -154,11 +168,9 @@ def build_ladder(history: dict, *, capital: float, risk: float = DEFAULT_RISK,
         "scenarios": scenarios,
         "capital": capital, "risk_percent": round(risk * 100, 2), "max_loss": worst,
         "unit_name": "monedas" if fractional else "acciones",
-        "explanation": (
-            f"Compra en 3 partes ({', '.join(str(round(w * 100)) for w in weights)}% del dinero). "
-            f"Si entran las 3 y cae hasta el stop ({_es(stop)}), pierdes como máximo {_es(worst)}, "
-            f"el {risk * 100:.1f}% de tu capital. No se planifica ninguna entrada por debajo del stop."
-        ),
+        "enough": enough,
+        "min_capital": None if min_capital is None else math.ceil(min_capital),
+        "explanation": explanation,
         "warning": ("Escalonar solo funciona con el stop decidido desde el principio. Las crisis pasadas "
                     "orientan, pero esta caída puede ser más profunda que todas ellas."),
     }
