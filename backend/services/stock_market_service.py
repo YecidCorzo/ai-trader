@@ -86,6 +86,9 @@ def parse_yahoo_chart(payload, now: datetime) -> dict:
     currency = meta.get("currency")
     if currency not in ALLOWED_CURRENCIES:
         raise StockDataError("Solo se admiten acciones de EE. UU. y Europa", 400)
+    # London quotes in pence (GBp); the person types capital in pounds, so convert.
+    scale = 0.01 if currency == "GBp" else 1.0
+    currency = "GBP" if currency == "GBp" else currency
     offset = int(meta.get("gmtoffset") or 0)  # exchange offset from UTC, in seconds
     regular = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
     now_s = int(now.timestamp())
@@ -100,7 +103,7 @@ def parse_yahoo_chart(payload, now: datetime) -> dict:
         day = datetime.fromtimestamp(int(stamp) + offset, timezone.utc).date()
         if market_open and day >= today:
             continue  # today's candle is not closed yet
-        candles.append(StockCandle(day, *(float(v) for v in values)))
+        candles.append(StockCandle(day, *(float(v) * scale for v in values)))
     candles = _deduplicate(candles)
     return {
         "name": meta.get("longName") or meta.get("shortName") or meta.get("symbol"),

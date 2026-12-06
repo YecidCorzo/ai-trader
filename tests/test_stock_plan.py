@@ -80,6 +80,14 @@ class YahooParsingTests(unittest.TestCase):
         self.assertFalse(data["market_open"])
         self.assertEqual([c.day for c in data["candles"]], [date(2026, 12, 2), date(2026, 12, 4)])
 
+    def test_london_pence_are_converted_to_pounds(self):
+        days = [date(2026, 12, 2), date(2026, 12, 3)]
+        payload = yahoo_payload(days, 0, 0, currency="GBp")
+        data = parse_yahoo_chart(payload, NOW)
+        self.assertEqual(data["currency"], "GBP")
+        self.assertAlmostEqual(data["candles"][0].close, 1.0)
+        self.assertAlmostEqual(data["candles"][1].high, 1.02)
+
     def test_non_us_europe_currency_is_rejected(self):
         payload = yahoo_payload([date(2026, 12, 2)], 0, 0, currency="JPY")
         with self.assertRaises(StockDataError):
