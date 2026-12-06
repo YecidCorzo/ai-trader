@@ -17,6 +17,7 @@ from datetime import date, datetime, timezone
 
 YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{ticker}"
 STOOQ_URL = "https://stooq.com/q/d/l/"
+YAHOO_SEARCH_URL = "https://query1.finance.yahoo.com/v1/finance/search"
 HISTORY_RANGE = "2y"  # about 500 trading days: enough for the 200-day average
 REQUEST_TIMEOUT = 10
 
@@ -41,6 +42,7 @@ EUROPE_SUFFIXES = {
 }
 ALLOWED_CURRENCIES = {"USD", "EUR", "SEK", "DKK", "NOK", "GBP", "GBp", "CHF"}
 _TICKER = re.compile(r"^[A-Z0-9][A-Z0-9\-&]{0,11}(\.[A-Z]{1,2})?$")
+_NAME = re.compile(r"^[\w][\w .,&'\-]{1,39}$", re.UNICODE)
 
 
 class StockDataError(ValueError):
@@ -177,3 +179,56 @@ def _fetch_stooq(ticker: str, http_get) -> dict:
         raise StockDataError("No hay datos para ese ticker", 404)
     return {"name": ticker, "currency": "USD", "exchange_name": None, "market_open": None,
             "candles": candles[-520:], "source": "Stooq"}
+
+
+def _allowed_symbol(symbol) -> bool:
+    try:
+        normalize_ticker(symbol)
+        return True
+    except StockDataError:
+        return False
+
+
+def search_ticker(query: str, *, http_get) -> dict:
+    """Find the ticker of a US or European company by its name (e.g. "Coinbase" -> COIN)."""
+    text = (query or "").strip() if isinstance(query, str) else ""
+    if not _NAME.match(text):
+        raise StockDataError("Escribe el ticker (AAPL) o el nombre de la empresa (Apple)", 400)
+    try:
+        response = http_get(YAHOO_SEARCH_URL, params={"q": text, "quotesCount": 10, "newsCount": 0},
+                            headers={"User-Agent": "Mozilla/5.0 (AI Trader PAPER)"},
+                            timeout=REQUEST_TIMEOUT)
+        if response.status_code != 200:
+            raise StockDataError(f"Yahoo respondió {response.status_code}")
+        quotes = response.json().get("quotes") or []
+    except StockDataError:
+        raise
+    except Exception as error:
+        raise StockDataError(f"Búsqueda no disponible: {type(error).__name__}") from None
+    for quote in quotes:
+        symbol = str(quote.get("symbol") or "").upper()
+        if quote.get("quoteType") == "EQUITY" and _allowed_symbol(symbol):
+            return {"ticker": symbol, "name": quote.get("longname") or quote.get("shortname") or symbol}
+    raise StockDataError(f"No encontré ninguna acción de EE. UU. o Europa llamada «{text}»", 404)
+
+
+def fetch_by_ticker_or_name(query: str, *, http_get=None, now: datetime | None = None) -> dict:
+    """Use the text as a ticker; if it is not one, search it as a company name."""
+    if http_get is None:
+        import requests
+        http_get = requests.get
+    raw = (query or "").strip().upper() if isinstance(query, str) else ""
+    if _TICKER.match(raw):
+        try:
+            data = fetch_daily_stock_candles(raw, http_get=http_get, now=now)
+            data["searched_for"] = None
+            return data
+        except StockDataError as error:
+            if error.status_code != 404:
+                raise
+    found = search_ticker(query, http_get=http_get)
+    data = fetch_daily_stock_candles(found["ticker"], http_get=http_get, now=now)
+    data["searched_for"] = query.strip()
+    if data.get("name") in (None, found["ticker"]):
+        data["name"] = found["name"]
+    return data
