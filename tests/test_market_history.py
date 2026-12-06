@@ -16,6 +16,25 @@ def series(values, start=date(2020, 1, 6), step_days=7):
     return [(start + timedelta(days=step_days * i), float(v)) for i, v in enumerate(values)]
 
 
+def served(points, params):
+    """What Yahoo would send for a daily request: each point held until the next one, every
+    calendar day, limited to the requested period1/period2 window."""
+    start = datetime.fromtimestamp(params["period1"], timezone.utc).date()
+    end = datetime.fromtimestamp(params["period2"], timezone.utc).date()
+    daily = []
+    for (day, value), nxt in zip(points, points[1:] + [(points[-1][0] + timedelta(days=1), None)]):
+        d = day
+        while d < nxt[0]:
+            if start <= d < end:
+                daily.append((d, value))
+            d += timedelta(days=1)
+    return daily
+
+
+def week_of(iso):
+    return date.fromisoformat(iso).isocalendar()[:2]
+
+
 def chart(points):
     stamps = [int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp()) for d, _ in points]
     closes = [v for _, v in points]
@@ -108,14 +127,37 @@ class OwnFallWindowTests(unittest.TestCase):
                 return Response(200, {"news": []})
             symbol = url.rsplit("/", 1)[1]
             if symbol == "OLD":
-                return Response(200, chart(responses["OLD"]))
+                return Response(200, chart(served(responses["OLD"], params)))
             return Response(404)
 
         result = mh.compare_history("OLD", http_get=http_get, now=NOW)
         own = next(e for e in result["episodes"] if e["id"] == "propia")
         self.assertEqual(own["max_drawdown_pct"], -35.0)
-        self.assertEqual(own["bottom_date"], http_points[2][0].isoformat())
+        self.assertEqual(week_of(own["bottom_date"]), http_points[2][0].isocalendar()[:2])
         self.assertEqual(own["weeks_to_recover"], 4)
+
+
+class GranularityTests(unittest.TestCase):
+    def test_quarterly_answers_are_refused_instead_of_drawn(self):
+        quarterly = [(date(2007, 1, 1) + timedelta(days=91 * i), 100.0 - i) for i in range(30)]
+        self.assertFalse(mh.is_daily(quarterly))
+        self.assertFalse(mh.is_daily(quarterly[:3], "3mo"))
+        self.assertTrue(mh.is_daily([(date(2026, 1, 5) + timedelta(days=i), 1.0) for i in range(10)], "1d"))
+
+        def http_get(url, params=None, **kwargs):
+            return Response(200, chart(quarterly))
+
+        with self.assertRaises(mh.StockDataError):
+            mh.fetch_weekly_closes("^GSPC", http_get=http_get, now=NOW, start=date(2007, 1, 1))
+
+    def test_each_crisis_is_requested_with_its_own_daily_window(self):
+        http_get, calls = CompareHistoryTests().make_get()
+        mh.compare_history("COIN", http_get=http_get, now=NOW)
+        windows = [p for url, p in calls if url.endswith("/%5EGSPC") or url.endswith("/^GSPC")]
+        self.assertEqual(len(windows), 3)                     # 2008, Covid and 2022, one window each
+        self.assertTrue(all(p["interval"] == "1d" and "range" not in p for p in windows))
+        start_2008 = datetime.fromtimestamp(min(p["period1"] for p in windows), timezone.utc).date()
+        self.assertEqual(start_2008, date(2007, 10, 9) - timedelta(weeks=26))
 
 
 class WeeklyResampleTests(unittest.TestCase):
@@ -129,7 +171,8 @@ class WeeklyResampleTests(unittest.TestCase):
             if url.endswith("/search"):
                 return Response(200, {"news": []})
             if url.rsplit("/", 1)[1] == "CRCL":
-                return Response(200, chart(list(zip(days, closes))))
+                return Response(200, chart([p for p in zip(days, closes)
+                                            if served([p], params)]))
             return Response(404)
 
         result = mh.compare_history("CRCL", http_get=http_get, now=NOW)
@@ -164,10 +207,11 @@ class CompareHistoryTests(unittest.TestCase):
             symbol = url.rsplit("/", 1)[1]
             if symbol in fail:
                 return Response(500)
-            if symbol in ("COIN", "BTC-USD") and params["interval"] == "1d":
+            two_years_ago = int((NOW - timedelta(days=3 * 365)).timestamp())
+            if symbol in ("COIN", "BTC-USD") and params["period1"] > two_years_ago:
                 return Response(200, chart(daily))
             points = coin if symbol == "COIN" else data[symbol]
-            return Response(200, chart(points))
+            return Response(200, chart(served(points, params)))
         return http_get, calls
 
     def test_stock_gets_own_fall_crises_phase_and_safe_news(self):
@@ -180,7 +224,7 @@ class CompareHistoryTests(unittest.TestCase):
         self.assertEqual(set(ids[1:]), {e["id"] for e in mh.EPISODES})
         crisis = next(e for e in result["episodes"] if e["id"] == "crisis2008")
         self.assertAlmostEqual(crisis["max_drawdown_pct"], -50.0, delta=1)
-        self.assertEqual(crisis["peak_date"], "2007-10-09")
+        self.assertEqual(week_of(crisis["peak_date"]), date(2007, 10, 9).isocalendar()[:2])
         self.assertEqual(result["phase"]["phase"], "Caída")
         self.assertEqual([n["title"] for n in result["news"]], ["Coinbase cae con el bitcoin"])
         self.assertEqual(result["mode"], "paper")
@@ -191,8 +235,8 @@ class CompareHistoryTests(unittest.TestCase):
         result = mh.compare_history("COIN", http_get=http_get, now=NOW, reference_cache=cache)
         self.assertNotIn("puntocom", [e["id"] for e in result["episodes"]])
         self.assertTrue(any("puntocom" in n.lower() for n in result["notes"]))
-        self.assertNotIn("^IXIC", cache)
-        self.assertIn("^GSPC", cache)
+        self.assertNotIn("puntocom", cache)
+        self.assertIn("crisis2008", cache)
 
     def test_crypto_maps_to_yahoo_and_skips_duplicate_own_fall(self):
         http_get, _ = self.make_get()

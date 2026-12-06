@@ -114,6 +114,7 @@ def parse_yahoo_chart(payload, now: datetime) -> dict:
         "market_open": market_open,
         "candles": candles,
         "source": "Yahoo Finance",
+        "granularity": meta.get("dataGranularity"),
     }
 
 

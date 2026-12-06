@@ -23,6 +23,7 @@ MAX_WEEKS = 260            # follow each fall for up to five years
 CURRENT_PEAK_WEEKS = 156   # today's fall is measured from the highest weekly close of the last 3 years
 PEAK_SEARCH_WEEKS = 10     # the hand-written peak dates are only hints; the real peak is searched around them
 OWN_MIN_DEPTH = -30.0      # an earlier fall of the same stock must be at least this deep to be shown
+OWN_HISTORY_DAYS = 10 * 366  # today's fall and the asset's own earlier falls use ten years of daily prices
 PRICE_HISTORY_WEEKS = 156  # the dated price chart shows the last three years
 NEW_LOW_DAYS = 20          # "Caída" while a 1-year low was made within about the last four weeks
 
@@ -65,10 +66,19 @@ def _es(value):
     return f"{value:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
 
 
-def fetch_weekly_closes(symbol: str, *, http_get, now: datetime, range_: str = "max", interval: str = "1wk"):
-    """[(date, close)] from Yahoo for an allowed symbol. Raises StockDataError."""
+def fetch_daily_closes(symbol: str, *, http_get, now: datetime, start: date, end: date | None = None):
+    """Daily [(date, close)] between two dates, plus the parsed chart. Raises StockDataError.
+
+    Explicit dates are used instead of ``range=max`` because Yahoo answers long ranges with one
+    price every three months, which squeezes years of a crisis into a few points. The answer is
+    checked: if the prices are not daily, nothing is drawn rather than a wrong chart.
+    """
+    end = end or now.date()
+    to_stamp = lambda d: int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp())
     try:
-        response = http_get(YAHOO_URL.format(ticker=symbol), params={"range": range_, "interval": interval},
+        response = http_get(YAHOO_URL.format(ticker=symbol),
+                            params={"period1": to_stamp(start), "period2": to_stamp(end + timedelta(days=1)),
+                                    "interval": "1d"},
                             headers=HEADERS, timeout=REQUEST_TIMEOUT)
         if response.status_code == 404:
             raise StockDataError("No se encontró ese ticker", 404)
@@ -80,9 +90,25 @@ def fetch_weekly_closes(symbol: str, *, http_get, now: datetime, range_: str = "
     except Exception as error:
         raise StockDataError(f"Datos históricos no disponibles: {type(error).__name__}") from None
     points = [(c.day, c.close) for c in data["candles"] if c.close > 0]
-    if interval == "1wk":
-        points = to_weekly(points)
+    if not is_daily(points, data.get("granularity")):
+        raise StockDataError("Yahoo no envió precios diarios para este periodo")
     return points, data
+
+
+def is_daily(points, granularity=None) -> bool:
+    """True when the prices are daily: Yahoo says so, or the typical gap is at most 5 days."""
+    if granularity is not None and granularity != "1d":
+        return False
+    if len(points) < 3:
+        return False
+    gaps = sorted((b[0] - a[0]).days for a, b in zip(points, points[1:]))
+    return gaps[len(gaps) // 2] <= 5
+
+
+def fetch_weekly_closes(symbol: str, *, http_get, now: datetime, start: date, end: date | None = None):
+    """Weekly [(date, close)] built from verified daily prices."""
+    points, data = fetch_daily_closes(symbol, http_get=http_get, now=now, start=start, end=end)
+    return to_weekly(points), data
 
 
 def to_weekly(points):
@@ -323,7 +349,8 @@ def compare_history(symbol: str, *, http_get=None, now: datetime | None = None, 
         http_get = requests.get
     now = now or datetime.now(timezone.utc)
     yahoo, label, is_crypto = resolve_symbol(symbol)
-    series, meta = fetch_weekly_closes(yahoo, http_get=http_get, now=now)
+    series, meta = fetch_weekly_closes(yahoo, http_get=http_get, now=now,
+                                       start=now.date() - timedelta(days=OWN_HISTORY_DAYS))
     current = current_fall(series)
     if current is None:
         raise StockDataError("No hay suficiente historia de precios", 422)
@@ -339,15 +366,19 @@ def compare_history(symbol: str, *, http_get=None, now: datetime | None = None, 
                          **stats})
 
     cache = reference_cache if reference_cache is not None else {}
-    failed = set()
     for episode in EPISODES:
-        reference = cache.get(episode["symbol"])
-        if reference is None and episode["symbol"] not in failed:
+        # Each crisis gets its own window of daily prices: from half a year before the peak to
+        # the five years that are drawn, plus a margin for the rebound after the bottom.
+        reference = cache.get(episode["id"])
+        if reference is None:
+            hint = date.fromisoformat(episode["peak_hint"])
             try:
-                reference = fetch_weekly_closes(episode["symbol"], http_get=http_get, now=now)[0]
-                cache[episode["symbol"]] = reference  # failures are not cached
+                reference = fetch_weekly_closes(
+                    episode["symbol"], http_get=http_get, now=now, start=hint - timedelta(weeks=26),
+                    end=min(now.date(), hint + timedelta(weeks=MAX_WEEKS + 60)))[0]
+                cache[episode["id"]] = reference  # failures are not cached
             except StockDataError:
-                failed.add(episode["symbol"])
+                reference = None
         peak_index = find_peak_near(reference, date.fromisoformat(episode["peak_hint"])) if reference else None
         if peak_index is None:
             notes.append(f"Sin datos para {episode['name']}.")
@@ -356,7 +387,8 @@ def compare_history(symbol: str, *, http_get=None, now: datetime | None = None, 
                         | episode_stats(reference, peak_index))
 
     try:
-        daily, daily_meta = fetch_weekly_closes(yahoo, http_get=http_get, now=now, range_="2y", interval="1d")
+        daily, daily_meta = fetch_daily_closes(yahoo, http_get=http_get, now=now,
+                                               start=now.date() - timedelta(days=2 * 366))
     except StockDataError:
         daily, daily_meta = [], {"candles": []}
     # The candle structure needs only a few months, so it is shown even when the phase cannot be computed.
