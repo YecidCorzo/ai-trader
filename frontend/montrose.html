@@ -110,6 +110,22 @@
     .structure-Alcista { color: #22c55e; } .structure-Bajista { color: #ef4444; }
     .structure-Comprimiéndose { color: #f0c674; } .structure-Sin-dirección { color: #cbd5e1; }
     .news a { color: #93b4ff; }
+    .alert-wrap { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 22px; align-items: start; margin: 14px 0 6px; }
+    .alert-card { background: #111a2c; border: 1px solid #2a3a58; border-radius: 16px; padding: 18px 20px; }
+    .alert-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .alert-title strong { font-size: 20px; }
+    .alert-badge { background: #3b2f12; color: #f0c674; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 800; letter-spacing: .04em; }
+    .alert-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid #1f2a40; }
+    .alert-row:last-of-type { border-bottom: 0; }
+    .num { flex: 0 0 26px; height: 26px; border-radius: 50%; background: #3b82f6; color: #fff; font-weight: 800; font-size: 13px;
+           display: flex; align-items: center; justify-content: center; }
+    .alert-label { color: #96a4bc; flex: 0 0 auto; }
+    .alert-value { margin-left: auto; text-align: right; font-weight: 800; font-size: 17px; font-variant-numeric: tabular-nums; }
+    .alert-value small { display: block; font-weight: 400; font-size: 11px; color: #96a4bc; }
+    .alert-value.pos { color: #4ade80; } .alert-value.neg { color: #f87171; } .alert-value.wait { color: #f0c674; }
+    .alert-legend .item { display: flex; gap: 12px; margin-bottom: 14px; }
+    .alert-legend .item p { margin: 2px 0 0; color: #b6c2d6; line-height: 1.45; }
+    @media (max-width: 860px) { .alert-wrap { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -216,6 +232,7 @@
   </div>
 
   <script src="/dashboard/approval_journal.js"></script>
+  <script src="/dashboard/trade_alert.js"></script>
   <script>
 "use strict";
 const A = window.AITraderApproval;
@@ -289,6 +306,7 @@ function renderTicket(ticket) {
       el("span", { class: "muted small", text: (ticket.exchange || "") + " · cierre del " + ticket.asOf + " · " + (ticket.source || "") })
     ]),
     badges,
+    renderAlert(AITraderAlert.ticketAlert(ticket, { records: loadRecords() }), "Alerta de trading"),
     el("div", { class: "decision " + decisionClass, text: ticket.aiDecision }),
     el("div", { class: "explain", text: ticket.headline })
   ]);
@@ -384,6 +402,10 @@ function stockTicket(data) {
     headline: data.headline, reasons: data.reasons, validation: data.validation,
     validationText: data.validation_text, notes: data.notes,
     entry: plan ? plan.entry : data.indicators.last_close, stop: plan ? plan.stop : null,
+    atr: data.indicators.atr14,
+    ownPlan: data.contrarian_plan ? { entry: data.contrarian_plan.entry, stop: data.contrarian_plan.stop } : null,
+    comment: data.headline + " RSI " + fmt(data.indicators.rsi14, 0) + " · " + (data.indicators.votes === 0
+      ? "precio por debajo de sus 3 medias." : "precio por encima de " + data.indicators.votes + " de sus 3 medias."),
     target: plan ? plan.target : null,
     size: plan ? plan.shares + (plan.shares === 1 ? " acción (" : " acciones (") + fmt(plan.cost) + " " + data.currency + ")" : "",
     plan: plan ? plan.explanation + " Costes estimados: " + fmt(plan.fees_estimate) + " " + data.currency + "." : null,
@@ -852,6 +874,10 @@ function renderLadder(data) {
     return box;
   }
   const cur = data.currency ? " " + data.currency : "";
+  const info = data.ticketInfo || { ticker: data.symbol };
+  box.appendChild(renderAlert(AITraderAlert.ladderAlert(info, ladder, data.current.peak,
+    (data.phase ? "Fase: " + data.phase.phase + ". " : "") + "Compra en 3 partes; si cierra por debajo del SL, se vende todo.",
+    { plans: loadLadders() }), "Alerta: plan de 3 entradas", false));
   box.appendChild(el("p", { class: "explain", text: ladder.explanation }));
   const head = el("tr", {}, ["Entrada", "Precio", "Desde el máximo", "Dinero", "Cantidad", "Coste", "De dónde sale"].map((h) => el("th", { text: h })));
   const rows = ladder.entries.map((e) => el("tr", {}, [
@@ -926,6 +952,41 @@ function renderLadderRows() {
   });
 }
 
+// ---------- "Alerta de trading" card ----------
+function alertValue(row) {
+  if (row.value === null || row.value === undefined || row.value === "") return "–";
+  if (!Array.isArray(row.value)) return String(row.value);
+  const joiner = row.joiner || (row.value.length === 2 && row.label === "Entrada" ? " – " : " · ");
+  return row.value.map((v) => fmt(v)).join(joiner);
+}
+
+function renderAlert(alert, title, withLegend = true) {
+  const rows = alert.rows.map((row, i) => {
+    const value = el("div", { class: "alert-value" + (row.tone ? " " + row.tone : ""), text: alertValue(row) });
+    if (row.label === "Comentario" && row.value) value.textContent = "“" + row.value + "”";
+    if (row.status) value.setAttribute("data-alert-status", alert.ticker);
+    if (row.note) value.appendChild(el("small", { text: row.note }));
+    return el("div", { class: "alert-row" }, [el("span", { class: "num", text: String(i + 1) }), el("span", { class: "alert-label", text: row.label }), value]);
+  });
+  const card = el("div", { class: "alert-card" }, [
+    el("div", { class: "alert-title" }, [el("strong", { text: "🔔 " + title }), el("span", { class: "alert-badge", text: "IA · PAPER" })])
+  ].concat(rows, [el("p", { class: "muted small", text: "Calculada por la IA con fines educativos. No es una recomendación ni se envía ninguna orden." })]));
+  const legend = el("details", { class: "alert-legend", open: "" }, [el("summary", { text: "¿Qué significa cada línea?" })].concat(
+    AITraderAlert.LEGEND.map(([name, text], i) => el("div", { class: "item" }, [
+      el("span", { class: "num", text: String(i + 1) }), el("div", {}, [el("strong", { text: name }), el("p", { text: text })])
+    ]))));
+  return withLegend ? el("div", { class: "alert-wrap" }, [card, legend]) : el("div", { class: "alert-wrap", style: "grid-template-columns: minmax(0, 560px)" }, [card]);
+}
+
+function refreshAlertStatus() {
+  const records = loadRecords(), plans = loadLadders();
+  document.querySelectorAll("[data-alert-status]").forEach((node) => {
+    const ticker = node.getAttribute("data-alert-status");
+    const isLadder = Boolean(node.closest(".history"));
+    node.textContent = isLadder ? AITraderAlert.ladderStatus(plans, ticker) : AITraderAlert.statusFor(records, ticker, new Date());
+  });
+}
+
 // ---------- scoreboard ----------
 function signed(value) {
   return (value > 0 ? "+" : "") + fmt(value) + " %";
@@ -933,6 +994,7 @@ function signed(value) {
 
 function renderScore() {
   renderLadderRows();
+  refreshAlertStatus();
   const records = loadRecords();
   const s = A.scoreboard(records);
   const ai = document.getElementById("score-ai");

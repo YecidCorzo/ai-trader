@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: "20"
       - name: Run dashboard multi-timeframe tests
-        run: node --test tests/frontend/test_multi_timeframe.js tests/frontend/test_demo_journal.js tests/frontend/test_approval_journal.js
+        run: node --test tests/frontend/test_multi_timeframe.js tests/frontend/test_demo_journal.js tests/frontend/test_approval_journal.js tests/frontend/test_trade_alert.js
       - name: Install pinned runtime dependencies
         run: python -m pip install -r requirements-dev.txt
       - name: Verify dependency consistency

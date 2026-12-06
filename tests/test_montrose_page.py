@@ -37,6 +37,7 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIn("Plan de 3 entradas", self.page)
         self.assertIn("buildPriceChart", self.page)
         self.assertIn("buildCrisisBars", self.page)
+        self.assertIn('src="/dashboard/trade_alert.js"', self.page)
 
     def test_page_never_sends_orders_or_injects_html(self):
         self.assertIn("NO SE ENVÍAN ÓRDENES", self.page)
