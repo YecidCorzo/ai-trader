@@ -202,5 +202,60 @@ class HistoryRouteTests(unittest.TestCase):
             self.assertEqual(self.client.get("/api/history/compare", params={"symbol": "7203.T"}).status_code, 400)
 
 
+
+def wave(turns, steps=8, tail=7):
+    """Daily candles moving linearly between turning points (high = close + 0.5, low = close - 0.5)."""
+    from backend.services.stock_market_service import StockCandle
+    closes = []
+    for a, b in zip(turns, turns[1:]):
+        closes += [a + (b - a) * k / steps for k in range(steps)]
+    closes.append(turns[-1])
+    direction = 1 if turns[-1] > turns[-2] else -1
+    closes += [turns[-1] + direction * 0.3 * (k + 1) for k in range(tail)]
+    start = date(2026, 1, 1)
+    return [StockCandle(start + timedelta(days=i), c, c + 0.5, c - 0.5, c) for i, c in enumerate(closes)]
+
+
+class StructureTests(unittest.TestCase):
+    def test_labels_and_downtrend(self):
+        result = mh.market_structure(wave([110, 100, 85, 90, 75, 80, 65, 68]))
+        labels = [(p["kind"], p["label"]) for p in result["points"]]
+        self.assertIn(("high", "LH"), labels)
+        self.assertIn(("low", "LL"), labels)
+        self.assertEqual(result["verdict"], "Bajista")
+        self.assertIn("rompe la estructura bajista", result["key_text"])
+        self.assertEqual(result["upper"], 80.5)
+
+    def test_uptrend(self):
+        result = mh.market_structure(wave([50, 60, 55, 70, 62, 80, 72, 76]))
+        self.assertEqual(result["verdict"], "Alcista")
+        self.assertEqual(result["lower"], 71.5)
+
+    def test_first_higher_low_after_a_fall_is_flagged(self):
+        result = mh.market_structure(wave([110, 100, 85, 90, 75, 80, 65, 78, 70, 74]))
+        self.assertEqual(result["verdict"], "Comprimiéndose")
+        self.assertIn("primera señal de suelo", result["text"])
+        self.assertEqual(result["last_low_label"], "HL")
+
+    def test_expanding_range_and_too_little_data(self):
+        self.assertEqual(mh.market_structure(wave([70, 80, 65, 90, 55, 60]))["verdict"], "Sin dirección")
+        short = mh.market_structure(wave([10, 12])[:8])
+        self.assertIsNone(short["verdict"])
+        self.assertEqual(len(short["candles"]), 8)
+
+    def test_compare_history_includes_structure(self):
+        http_get, _ = CompareHistoryTests().make_get()
+        result = mh.compare_history("COIN", http_get=http_get, now=NOW)
+        self.assertIn("structure", result)
+        self.assertEqual(len(result["structure"]["candles"]), 126)
+
+    def test_structure_is_kept_when_history_is_too_short_for_the_phase(self):
+        http_get, _ = CompareHistoryTests().make_get()
+        with mock.patch.object(mh, "cycle_phase", side_effect=ValueError("corta")):
+            result = mh.compare_history("COIN", http_get=http_get, now=NOW)
+        self.assertIsNone(result["phase"])
+        self.assertIsNotNone(result["structure"])
+
+
 if __name__ == "__main__":
     unittest.main()

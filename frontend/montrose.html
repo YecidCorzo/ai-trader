@@ -102,6 +102,9 @@
     .legend button[aria-pressed="false"] { opacity: .4; }
     .swatch { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
     .news li { margin: 8px 0; line-height: 1.45; }
+    .structure-verdict { font-weight: 800; }
+    .structure-Alcista { color: #22c55e; } .structure-Bajista { color: #ef4444; }
+    .structure-Comprimiéndose { color: #f0c674; } .structure-Sin-dirección { color: #cbd5e1; }
     .news a { color: #93b4ff; }
   </style>
 </head>
@@ -539,6 +542,90 @@ function renderChart(holder, legend, data, hidden) {
   });
 }
 
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const LABEL_TEXT = { HH: "máximo más alto", LH: "máximo más bajo", HL: "mínimo más alto", LL: "mínimo más bajo" };
+
+function buildCandles(structure) {
+  const candles = structure.candles;
+  const W = 820, H = 330, L = 58, R = 70, T = 22, B = 30;
+  const levels = [structure.upper, structure.lower].filter((v) => typeof v === "number");
+  const lo = Math.min(...candles.map((c) => c.low), ...levels);
+  const hi = Math.max(...candles.map((c) => c.high), ...levels);
+  const pad = (hi - lo) * 0.08 || 1;
+  const yMin = lo - pad, yMax = hi + pad;
+  const step = (W - L - R) / candles.length;
+  const x = (i) => L + step * (i + 0.5);
+  const y = (v) => T + ((yMax - v) / (yMax - yMin)) * (H - T - B);
+  const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img",
+    "aria-label": "Velas diarias con máximos y mínimos importantes marcados" });
+  for (let k = 0; k <= 4; k += 1) {
+    const v = yMin + ((yMax - yMin) * k) / 4;
+    svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "#1f2a40", "stroke-width": 1 }));
+    const label = svgEl("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", fill: "#96a4bc", "font-size": 11 });
+    label.textContent = fmt(v);
+    svg.appendChild(label);
+  }
+  let lastMonth = null;
+  candles.forEach((c, i) => {
+    const month = c.date.slice(0, 7);
+    if (month !== lastMonth) {
+      lastMonth = month;
+      const label = svgEl("text", { x: x(i), y: H - 10, fill: "#96a4bc", "font-size": 11 });
+      label.textContent = MONTHS[Number(c.date.slice(5, 7)) - 1];
+      svg.appendChild(label);
+    }
+    const up = c.close >= c.open;
+    const color = up ? "#22c55e" : "#ef4444";
+    svg.appendChild(svgEl("line", { x1: x(i), x2: x(i), y1: y(c.high), y2: y(c.low), stroke: color, "stroke-width": 1 }));
+    const top = y(Math.max(c.open, c.close));
+    svg.appendChild(svgEl("rect", { x: x(i) - Math.max(1, step * 0.35), y: top, width: Math.max(2, step * 0.7),
+      height: Math.max(1, y(Math.min(c.open, c.close)) - top), fill: color }));
+  });
+  [[structure.upper, "#f0c674"], [structure.lower, "#60a5fa"]].forEach(([v, color]) => {
+    if (typeof v !== "number") return;
+    svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: color, "stroke-width": 1.5, "stroke-dasharray": "6 5" }));
+    const label = svgEl("text", { x: W - R + 6, y: y(v) + 4, fill: color, "font-size": 12, "font-weight": 700 });
+    label.textContent = fmt(v);
+    svg.appendChild(label);
+  });
+  const index = new Map(candles.map((c, i) => [c.date, i]));
+  structure.points.forEach((p) => {
+    const i = index.get(p.date);
+    if (i === undefined) return;
+    const good = p.label === "HH" || p.label === "HL";
+    const color = p.label ? (good ? "#22c55e" : "#ef4444") : "#94a3b8";
+    const yy = p.kind === "high" ? y(p.price) - 8 : y(p.price) + 16;
+    const tag = svgEl("text", { x: x(i), y: yy, "text-anchor": "middle", fill: color, "font-size": 11, "font-weight": 800 });
+    tag.textContent = p.label || "•";
+    const title = svgEl("title");
+    title.textContent = (p.label ? LABEL_TEXT[p.label] : (p.kind === "high" ? "máximo" : "mínimo")) + " · " + fmt(p.price) + " · " + p.date;
+    tag.appendChild(title);
+    svg.appendChild(tag);
+  });
+  return svg;
+}
+
+function renderStructure(structure) {
+  const box = el("div", {}, []);
+  if (!structure || !structure.candles || !structure.candles.length) {
+    box.appendChild(el("p", { class: "muted", text: "No hay velas diarias disponibles." }));
+    return box;
+  }
+  const verdict = structure.verdict || "Sin datos suficientes";
+  box.appendChild(el("p", { class: "explain" }, [
+    el("span", { text: "Estructura: " }),
+    el("span", { class: "structure-verdict structure-" + verdict.replace(" ", "-"), text: verdict }),
+    el("span", { text: ". " + structure.text })
+  ]));
+  if (structure.key_text) box.appendChild(el("p", { class: "explain", text: "Nivel clave: " + structure.key_text }));
+  box.appendChild(el("div", { class: "chart-wrap" }, [buildCandles(structure)]));
+  box.appendChild(el("p", { class: "muted small", text:
+    "HH = máximo más alto · LH = máximo más bajo · HL = mínimo más alto · LL = mínimo más bajo. Verde favorece subidas, rojo favorece bajadas. " +
+    "Un máximo o mínimo cuenta cuando es el más alto o más bajo de las 5 velas de cada lado, así que el último se confirma con unos días de retraso. " +
+    "Línea amarilla: último máximo importante · línea azul: último mínimo importante." }));
+  return box;
+}
+
 function renderPhase(phase) {
   if (!phase) return el("p", { class: "muted", text: "No se pudo calcular la fase del ciclo." });
   const steps = el("div", { class: "phase-steps", "aria-label": "Fases del ciclo" },
@@ -586,6 +673,8 @@ function renderHistory(container, data) {
   container.replaceChildren();
   container.appendChild(el("h3", { text: "¿En qué fase del ciclo está " + data.label + "?" }));
   container.appendChild(renderPhase(data.phase));
+  container.appendChild(el("h3", { text: "Velas: máximos y mínimos de los últimos meses" }));
+  container.appendChild(renderStructure(data.structure));
 
   container.appendChild(el("h3", { text: "Esta caída comparada con caídas históricas" }));
   container.appendChild(el("p", { class: "explain", text: comparisonSentence(data) }));
