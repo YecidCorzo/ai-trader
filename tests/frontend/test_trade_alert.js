@@ -69,3 +69,8 @@ test("targets use resistance zones first and fill the rest with risk multiples",
   assert.match(tp.note, /2 en resistencias/);
   assert.match(a.rows.find((r) => r.label === "SL").note, /soporte cercano 88–91 \(/);
 });
+
+test("tight stops keep all three risk multiples when no zone is in the way", () => {
+  assert.deepEqual(T.zoneTargets(100, "LONG", [], [100.4, 100.8, 101.2]).levels, [100.4, 100.8, 101.2]);
+  assert.deepEqual(T.zoneTargets(100, "SHORT", [], [99.6, 99.2, 98.8]).levels, [99.6, 99.2, 98.8]);
+});

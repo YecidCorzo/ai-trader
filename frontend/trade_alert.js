@@ -47,7 +47,7 @@
     (fallback || []).forEach(function (f) {
       if (levels.length >= 3) return;
       const edge = levels.length ? levels[levels.length - 1] : entry;
-      const gap = entry * 0.01;  // skip a multiple that would sit right next to a zone target
+      const gap = levels.length ? entry * 0.01 : 0;  // skip a multiple right next to a zone target, never next to the entry
       if (short ? f < edge - gap : f > edge + gap) levels.push(f);
     });
     return { levels: levels, fromZones: fromZones };
