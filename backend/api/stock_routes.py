@@ -138,8 +138,13 @@ def get_timeframe_plan(
     tf: str = Query("1d", min_length=2, max_length=3),
     capital: float = Query(1000.0, gt=0, le=1e9),
     risk_percent: float = Query(1.0, gt=0, le=1.0),
+    direction: str | None = Query(None, pattern="^(LONG|SHORT)$"),
 ):
-    """Ticket for a stock or BTC/ETH/SOL on the chosen timeframe (5m to 1 week). Read-only, PAPER only."""
+    """Ticket for a stock or BTC/ETH/SOL on the chosen timeframe (5m to 1 week). Read-only, PAPER only.
+
+    ``direction`` (BTC/ETH on 1d only) takes the decision from the validated trend strategy and
+    adds a protective 2-ATR stop, targets and sizing to it.
+    """
     import requests
     from datetime import datetime, timezone
 
@@ -148,6 +153,8 @@ def get_timeframe_plan(
         upper = symbol.strip().upper()
         is_crypto = upper in CRYPTO
         ttl = TF_CACHE_SECONDS[frame.code]
+        if direction is not None and not (upper in ("BTCUSDT", "ETHUSDT") and frame.code == "1d"):
+            raise StockDataError("La dirección validada solo existe para BTC y ETH en 1D", 400)
         if is_crypto:
             candles = _timeframe_candles((upper, frame.code), ttl, lambda: binance_candles(upper, frame))
             meta = {"ticker": upper, "name": CRYPTO[upper], "region": "CRYPTO", "currency": "USDT",
@@ -163,7 +170,10 @@ def get_timeframe_plan(
             periods_per_year=frame.crypto_per_year if is_crypto else frame.stock_per_year,
             allow_short=is_crypto, fractional=is_crypto,
             unit_names=("moneda", "monedas") if is_crypto else ("acción", "acciones"),
-            validation_text=validation_text(is_crypto, upper, frame))
+            force_direction=direction,
+            validation_text=("Decisión de tu estrategia de tendencia validada (velas diarias). El stop a 2 ATR "
+                             "limita la pérdida; la estrategia además cierra la posición si la tendencia cambia.")
+            if direction else validation_text(is_crypto, upper, frame))
     except StockDataError as error:
         raise HTTPException(status_code=error.status_code, detail=str(error)) from None
     except StockPlanError as error:

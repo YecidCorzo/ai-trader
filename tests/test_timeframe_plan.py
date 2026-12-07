@@ -147,6 +147,34 @@ class CryptoShortTests(unittest.TestCase):
         self.assertEqual(stock["decision"], "NO COMPRAR")
 
 
+class ValidatedDirectionTests(unittest.TestCase):
+    def test_forced_short_gets_a_two_atr_stop_and_three_targets(self):
+        # Uptrend candles, but the validated strategy says SHORT: the direction is kept, the stop is near.
+        result = build_stock_plan(candles(wave_closes()), capital=1000, allow_short=True, fractional=True,
+                                  force_direction="SHORT")
+        plan = result["plan"]
+        self.assertEqual(result["decision"], "SHORT")
+        self.assertEqual(plan["direction"], "SHORT")
+        self.assertLess(plan["stop"] - plan["entry"], 0.1 * plan["entry"])   # a real stop, not 50% away
+        self.assertGreater(plan["target"], 0)
+        self.assertIn("validada", result["headline"])
+        with self.assertRaises(Exception):
+            build_stock_plan(candles(wave_closes()), capital=1000, force_direction="SHORT")   # stocks: never
+
+    def test_route_accepts_direction_only_for_btc_eth_daily(self):
+        client = TestClient(app)
+        stock_routes._tf_cache.clear()
+        with mock.patch.object(stock_routes, "binance_candles", return_value=candles(wave_closes(), minutes=1440)):
+            ok = client.get("/api/plan", params={"symbol": "BTCUSDT", "tf": "1d", "direction": "SHORT"})
+            bad_tf = client.get("/api/plan", params={"symbol": "BTCUSDT", "tf": "1h", "direction": "SHORT"})
+            bad_symbol = client.get("/api/plan", params={"symbol": "SOLUSDT", "tf": "1d", "direction": "LONG"})
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.json()["decision"], "SHORT")
+        self.assertIn("validada", ok.json()["validation_text"])
+        self.assertEqual(bad_tf.status_code, 400)
+        self.assertEqual(bad_symbol.status_code, 400)
+
+
 class PlanRouteTests(unittest.TestCase):
     def setUp(self):
         stock_routes._tf_cache.clear()

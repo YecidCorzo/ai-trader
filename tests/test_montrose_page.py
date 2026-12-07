@@ -61,6 +61,12 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIn("3. Diagrama de flujo del proyecto", docs)
         self.assertNotIn("<script", docs)
 
+    def test_validated_btc_eth_daily_ticket_uses_a_real_stop(self):
+        # The trend-change level is a note, the SL comes from /api/plan (2 ATR) with the validated direction.
+        self.assertNotIn("cryptoTicket", self.page)
+        self.assertIn('"&direction="', self.page)
+        self.assertIn("exit_level", self.page)
+
     def test_page_never_sends_orders_or_injects_html(self):
         self.assertIn("NO SE ENVÍAN ÓRDENES", self.page)
         self.assertNotIn("innerHTML", self.page)
