@@ -1,4 +1,4 @@
-"""Read-only stock plan route for the "Modo Montrose" page (PAPER only)."""
+"""Read-only stock plan route for the "Trading Faro" page (PAPER only)."""
 from __future__ import annotations
 
 import time

@@ -1,5 +1,5 @@
-// "Vista Montrose" on the main crypto dashboard: one mini alert per BTC, ETH and SOL for the
-// chosen timeframe, with a link that opens the full ticket on the Modo Montrose page.
+// "Vista Trading Faro" on the main crypto dashboard: one mini alert per BTC, ETH and SOL for the
+// chosen timeframe, with a link that opens the full ticket on the Trading Faro page.
 // Read-only and PAPER only: it calls GET /api/plan and never sends any order.
 (function () {
   "use strict";
