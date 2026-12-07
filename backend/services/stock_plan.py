@@ -1,4 +1,4 @@
-"""Buy plan for one stock, explained for beginners ("Modo Montrose", PAPER only).
+"""Buy plan for one stock, explained for beginners ("Trading Faro", PAPER only).
 
 The AI prepares the ticket; the person approves or rejects it on the page.
 Nothing here places, changes or closes any order.

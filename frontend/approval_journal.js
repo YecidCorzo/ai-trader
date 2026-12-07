@@ -5,7 +5,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  // "Modo Montrose": the AI prepares a ticket and the person approves or rejects it.
+  // "Trading Faro": the AI prepares a ticket and the person approves or rejects it.
   // Pure functions only; the page keeps decisions in this browser.
   // Nothing here places, changes or closes any order.
   const STORAGE_KEY = "aiTraderApproval.v1";

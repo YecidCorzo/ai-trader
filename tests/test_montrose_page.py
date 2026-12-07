@@ -1,4 +1,4 @@
-"""Static checks for the "Modo Montrose" page and the dashboard's left icon bar."""
+"""Static checks for the "Trading Faro" page and the dashboard's left icon bar."""
 from pathlib import Path
 import re
 import unittest
@@ -16,7 +16,7 @@ class MontrosePageTests(unittest.TestCase):
         nav = re.search(r'<nav class="side-nav".*?</nav>', self.dashboard, re.DOTALL)
         self.assertIsNotNone(nav)
         self.assertIn('href="/dashboard/montrose.html"', nav.group(0))
-        self.assertIn("Modo Montrose", nav.group(0))
+        self.assertIn("Trading Faro", nav.group(0))
         # Line icons: a coin for crypto, a stock chart for shares and a document for the
         # documentation page, all hidden from screen readers.
         self.assertEqual(nav.group(0).count('class="nav-icon"'), 3)
@@ -66,6 +66,14 @@ class MontrosePageTests(unittest.TestCase):
         self.assertNotIn("cryptoTicket", self.page)
         self.assertIn('"&direction="', self.page)
         self.assertIn("exit_level", self.page)
+
+    def test_page_is_called_trading_faro_everywhere(self):
+        docs = (FRONTEND / "docs.html").read_text(encoding="utf-8")
+        panel = (FRONTEND / "montrose_panel.js").read_text(encoding="utf-8")
+        for text in (self.page, self.dashboard, docs, panel):
+            self.assertNotIn("Montrose", re.sub(r"montrose[\w.-]*", "", text))
+        self.assertIn("<title>AI TRADER · Trading Faro</title>", self.page)
+        self.assertIn("Vista Trading Faro", self.dashboard)
 
     def test_page_never_sends_orders_or_injects_html(self):
         self.assertIn("NO SE ENVÍAN ÓRDENES", self.page)
