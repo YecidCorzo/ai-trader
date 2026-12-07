@@ -476,31 +476,6 @@ function stockTicket(data) {
   };
 }
 
-function cryptoTicket(data, capital) {
-  const c = data.current;
-  const symbol = data.symbol;
-  const notional = capital * Number(c.leverage);
-  const direction = c.direction;
-  const voteText = c.votes.filter((v) => v > 0).length;
-  return {
-    market: "crypto", ticker: symbol, name: symbol.replace("USDT", " / USDT"), currency: "USDT",
-    tf: "1d", tfLabel: "1D", tfStyle: "Swing: de días a semanas (estrategia de tendencia validada).", bars: "días",
-    exchange: "Binance (futuros perpetuos)", asOf: data.as_of_close, source: "Binance", marketOpen: null,
-    aiDecision: direction, direction: direction,
-    headline: direction === "LONG" ? "La tendencia es alcista: la regla está en LONG." : "La tendencia es bajista: la regla está en SHORT.",
-    reasons: [
-      "El precio está por encima de " + voteText + " de sus 3 medias (50, 100 y 200 días).",
-      "Volatilidad anual: " + fmt(Number(c.annual_vol) * 100, 0) + "%. Por eso la regla usa el " + fmt(Number(c.leverage) * 100, 0) + "% de tu capital.",
-      c.exit_rule + "."
-    ],
-    validation: null, validationText: null, notes: data.notes,
-    entry: Number(c.last_close), stop: Number(c.exit_level), target: null,
-    size: fmt(notional) + " USDT",
-    plan: "Abre un " + direction + " de " + fmt(notional) + " USDT sin apalancamiento cerca de " + fmt(Number(c.last_close)) +
-      ". La regla sale cuando cambia la tendencia (" + fmt(Number(c.exit_level)) + " al cierre diario)."
-  };
-}
-
 async function runStock(event) {
   if (event) event.preventDefault();
   const ticker = document.getElementById("stock-ticker").value.trim();
@@ -537,9 +512,21 @@ async function runCrypto() {
   try {
     // BTC and ETH on daily candles keep the validated trend strategy; everything else uses the timeframe rule.
     if (currentTf === "1d" && (symbol === "BTCUSDT" || symbol === "ETHUSDT")) {
-      const data = await getJson("/api/trend-signals?symbol=" + encodeURIComponent(symbol));
+      // The validated strategy decides LONG/SHORT; /api/plan adds a real 2-ATR stop, TP1-TP3 and sizing.
+      const trend = await getJson("/api/trend-signals?symbol=" + encodeURIComponent(symbol));
+      const c = trend.current;
+      const data = await getJson("/api/plan?symbol=" + encodeURIComponent(symbol) + "&tf=1d&capital=" +
+        encodeURIComponent(capital) + "&direction=" + encodeURIComponent(c.direction));
+      const ticket = stockTicket(data);
+      ticket.tfStyle = "Swing: de días a semanas (estrategia de tendencia validada).";
+      ticket.validation = null;
+      ticket.notes = [("La estrategia validada cierra la posición si la tendencia cambia: cierre diario " +
+        (c.direction === "SHORT" ? "por encima de " : "por debajo de ") + fmt(Number(c.exit_level)) +
+        ". El SL a 2 ATR es tu protección antes de eso."),
+        "El tamaño se calcula para perder como máximo el 1 % si salta el SL (el panel principal usa el tamaño por volatilidad)."]
+        .concat(ticket.notes || []);
       status.textContent = "";
-      renderTicket(cryptoTicket(data, capital));
+      renderTicket(ticket);
     } else {
       const data = await getJson("/api/plan?symbol=" + encodeURIComponent(symbol) + "&tf=" + currentTf + "&capital=" + encodeURIComponent(capital));
       status.textContent = "";

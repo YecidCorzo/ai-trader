@@ -119,6 +119,7 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
                      fee_rate: float = DEFAULT_FEE_RATE, bar_label: str = "días",
                      periods_per_year: int = TRADING_DAYS, allow_short: bool = False,
                      fractional: bool = False, unit_names=("acción", "acciones"),
+                     force_direction: str | None = None,
                      validation_text: str = ("Regla en prueba: copiada de la estrategia de tendencia de cripto y nunca "
                                              "probada con acciones. No le des la misma confianza.")) -> dict:
     """Decision, reasons and a sized plan from completed candles of any timeframe.
@@ -171,6 +172,15 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
     else:
         decision, headline = "NO COMPRAR", "No compres: la tendencia no es alcista."
 
+    if force_direction is not None:
+        # The validated trend strategy (BTC/ETH, daily) already decided the direction; this rule only
+        # adds a protective stop at 2 ATR, targets and the size for the risk limit.
+        if not allow_short or force_direction not in ("LONG", "SHORT"):
+            raise StockPlanError("Dirección no válida")
+        if force_direction == "SHORT" and last - TARGET_R * STOP_ATR * atr <= 0:
+            raise StockPlanError("La volatilidad es demasiado alta para un SHORT con objetivo por encima de cero")
+        decision = force_direction
+        headline = f"Estrategia de tendencia validada: {force_direction}."
     sizing = dict(capital=capital, risk=risk, fee_rate=fee_rate, fractional=fractional, unit_names=unit_names)
     entry = last
     long_stop = entry - STOP_ATR * atr
