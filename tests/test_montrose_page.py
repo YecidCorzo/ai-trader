@@ -17,8 +17,9 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIsNotNone(nav)
         self.assertIn('href="/dashboard/montrose.html"', nav.group(0))
         self.assertIn("Modo Montrose", nav.group(0))
-        # Line icons: a coin for crypto and a stock chart for shares, both hidden from screen readers.
-        self.assertEqual(nav.group(0).count('class="nav-icon"'), 2)
+        # Line icons: a coin for crypto, a stock chart for shares and a document for the
+        # documentation page, all hidden from screen readers.
+        self.assertEqual(nav.group(0).count('class="nav-icon"'), 3)
         self.assertIn("Cripto", nav.group(0))
         self.assertIn("Acciones", nav.group(0))
 
@@ -50,6 +51,15 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIn("/dashboard/montrose.html?symbol=", panel)
         self.assertNotIn("innerHTML", panel)
         self.assertIn("openFromLink", self.page)
+
+    def test_documentation_page_has_its_own_icon_on_every_sidebar(self):
+        docs = (FRONTEND / "docs.html").read_text(encoding="utf-8")
+        for page in (self.dashboard, self.page, docs):
+            nav = re.search(r'<nav class="side-nav".*?</nav>', page, re.DOTALL).group(0)
+            self.assertIn('href="/dashboard/docs.html"', nav)
+        self.assertIn("1. Reglas que usa la IA", docs)
+        self.assertIn("3. Diagrama de flujo del proyecto", docs)
+        self.assertNotIn("<script", docs)
 
     def test_page_never_sends_orders_or_injects_html(self):
         self.assertIn("NO SE ENVÍAN ÓRDENES", self.page)
