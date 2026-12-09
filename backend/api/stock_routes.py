@@ -7,7 +7,8 @@ from fastapi import APIRouter, HTTPException, Query
 
 try:
     from backend.services.stock_market_service import StockDataError, fetch_by_ticker_or_name
-    from backend.services.stock_plan import StockPlanError, build_stock_plan
+    from backend.services.stock_plan import StockPlanError, _wilder_atr, build_stock_plan
+    from backend.services.position_review import PositionError, review_position
     from backend.services.market_history import compare_history
     from backend.services.entry_ladder import LadderError, build_ladder
     from backend.services.market_history import market_structure
@@ -20,7 +21,8 @@ except ImportError:
     from services.entry_ladder import LadderError, build_ladder
     from services.market_history import compare_history
     from services.stock_market_service import StockDataError, fetch_by_ticker_or_name
-    from services.stock_plan import StockPlanError, build_stock_plan
+    from services.stock_plan import StockPlanError, _wilder_atr, build_stock_plan
+    from services.position_review import PositionError, review_position
 
 router = APIRouter()
 
@@ -132,6 +134,27 @@ def _timeframe_candles(key, ttl, load):
     return candles
 
 
+def _load_candles(symbol: str, frame):
+    """(is_crypto, meta, completed candles) for a stock or BTC/ETH/SOL on one timeframe."""
+    import requests
+    from datetime import datetime, timezone
+
+    upper = symbol.strip().upper()
+    is_crypto = upper in CRYPTO
+    ttl = TF_CACHE_SECONDS[frame.code]
+    if is_crypto:
+        candles = _timeframe_candles((upper, frame.code), ttl, lambda: binance_candles(upper, frame))
+        meta = {"ticker": upper, "name": CRYPTO[upper], "region": "CRYPTO", "currency": "USDT",
+                "exchange_name": "Binance (datos públicos)", "exchange": "Binance", "market_open": None,
+                "source": "Binance", "searched_for": None}
+    else:
+        meta = _candles(symbol)
+        candles = meta["candles"] if frame.code == "1d" else _timeframe_candles(
+            (meta["ticker"], frame.code), ttl,
+            lambda: yahoo_candles(meta["ticker"], frame, http_get=requests.get, now=datetime.now(timezone.utc)))
+    return is_crypto, meta, candles
+
+
 @router.get("/api/plan")
 def get_timeframe_plan(
     symbol: str = Query(..., min_length=1, max_length=40),
@@ -145,26 +168,12 @@ def get_timeframe_plan(
     ``direction`` (BTC/ETH on 1d only) takes the decision from the validated trend strategy and
     adds a protective 2-ATR stop, targets and sizing to it.
     """
-    import requests
-    from datetime import datetime, timezone
-
     try:
         frame = get_timeframe(tf)
         upper = symbol.strip().upper()
-        is_crypto = upper in CRYPTO
-        ttl = TF_CACHE_SECONDS[frame.code]
         if direction is not None and not (upper in ("BTCUSDT", "ETHUSDT") and frame.code == "1d"):
             raise StockDataError("La dirección validada solo existe para BTC y ETH en 1D", 400)
-        if is_crypto:
-            candles = _timeframe_candles((upper, frame.code), ttl, lambda: binance_candles(upper, frame))
-            meta = {"ticker": upper, "name": CRYPTO[upper], "region": "CRYPTO", "currency": "USDT",
-                    "exchange_name": "Binance (datos públicos)", "exchange": "Binance", "market_open": None,
-                    "source": "Binance", "searched_for": None}
-        else:
-            meta = _candles(symbol)
-            candles = meta["candles"] if frame.code == "1d" else _timeframe_candles(
-                (meta["ticker"], frame.code), ttl,
-                lambda: yahoo_candles(meta["ticker"], frame, http_get=requests.get, now=datetime.now(timezone.utc)))
+        is_crypto, meta, candles = _load_candles(symbol, frame)
         plan = build_stock_plan(
             candles, capital=capital, risk=risk_percent / 100, bar_label=frame.bars,
             periods_per_year=frame.crypto_per_year if is_crypto else frame.stock_per_year,
@@ -195,4 +204,62 @@ def get_timeframe_plan(
         **plan,
         "structure": market_structure(candles, lookback=126),
         "notes": notes, "mode": "paper", "live_trading_authorized": False,
+    }
+
+
+def _validated_direction(symbol: str):
+    """Current LONG/SHORT of the validated trend strategy (BTC/ETH, daily), or None if unavailable."""
+    try:
+        try:
+            from backend.services.trend_signal_history import fetch_perp_daily_candles, signal_history
+        except ImportError:
+            from services.trend_signal_history import fetch_perp_daily_candles, signal_history
+        return signal_history(fetch_perp_daily_candles(symbol), symbol)["current"]["direction"]
+    except Exception:   # the rule of the page is the fallback; the review never fails because of this
+        return None
+
+
+@router.get("/api/position/review")
+def get_position_review(
+    symbol: str = Query(..., min_length=1, max_length=40),
+    tf: str = Query("1h", min_length=2, max_length=3),
+    direction: str = Query(..., pattern="^(LONG|SHORT)$"),
+    entry: float = Query(..., gt=0, le=1e9),
+    stop: float | None = Query(None, gt=0, le=1e9),
+    quantity: float | None = Query(None, gt=0, le=1e12),
+):
+    """What to do with a trade that is already open: keep, protect, secure or close. PAPER only."""
+    try:
+        frame = get_timeframe(tf)
+        upper = symbol.strip().upper()
+        is_crypto, meta, candles = _load_candles(symbol, frame)
+        if direction == "SHORT" and not is_crypto:
+            raise StockDataError("En acciones solo se revisan posiciones LONG", 400)
+        plan = build_stock_plan(candles, capital=1000, bar_label=frame.bars, allow_short=is_crypto,
+                                fractional=is_crypto,
+                                periods_per_year=frame.crypto_per_year if is_crypto else frame.stock_per_year)
+        signal, signal_source = plan["decision"], f"regla de Trading Faro en {frame.label} («en prueba»)"
+        if upper in ("BTCUSDT", "ETHUSDT") and frame.code == "1d":
+            validated = _validated_direction(upper)
+            if validated:
+                signal, signal_source = validated, "estrategia de tendencia validada (1D)"
+        structure = market_structure(candles, lookback=126)
+        support = (structure.get("nearest_support") or {}).get("high")
+        resistance = (structure.get("nearest_resistance") or {}).get("low")
+        review = review_position(direction=direction, entry=entry, stop=stop, quantity=quantity,
+                                 last=candles[-1].close, atr=_wilder_atr(candles), signal=signal,
+                                 support=support, resistance=resistance)
+    except StockDataError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from None
+    except (StockPlanError, PositionError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    return {
+        "ticker": meta["ticker"], "name": meta["name"], "currency": meta["currency"],
+        "market": "crypto" if is_crypto else "stock", "tf": frame.code, "tf_label": frame.label,
+        "as_of_close": candles[-1].day.isoformat(), "signal_source": signal_source,
+        "structure_verdict": structure.get("verdict"),
+        **review,
+        "notes": ["Solo PAPER: no se envía ninguna orden. Cambia el SL tú mismo en tu exchange si lo decides.",
+                  "El precio es el cierre de la última vela completa; en tu exchange puede ser un poco distinto."],
+        "live_trading_authorized": False,
     }

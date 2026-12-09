@@ -75,6 +75,13 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIn("<title>AI TRADER · Trading Faro</title>", self.page)
         self.assertIn("Vista Trading Faro", self.dashboard)
 
+    def test_open_position_section(self):
+        self.assertIn("Mi posición abierta", self.page)
+        self.assertIn('id="position-form"', self.page)
+        self.assertIn("/api/position/review?", self.page)
+        self.assertIn('id="pos-from-journal"', self.page)
+        self.assertIn("Nunca te dirá que alejes el SL", self.page)
+
     def test_page_never_sends_orders_or_injects_html(self):
         self.assertIn("NO SE ENVÍAN ÓRDENES", self.page)
         self.assertNotIn("innerHTML", self.page)
