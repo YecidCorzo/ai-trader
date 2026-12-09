@@ -59,6 +59,6 @@ Con este «cable» (servidor MCP), Claude Desktop en tu Mac puede consultar tu A
 
 - **No aparecen las herramientas:** revisa que las dos rutas del paso 4 son correctas y que el JSON no tiene comas de más. Reinicia Claude Desktop.
 - **Error «No module named mcp»:** te faltó `pip install -r requirements.txt` con el entorno `.venv` activado (paso 1).
-- **«No se pudieron obtener los datos»:** Binance o Yahoo no responden o no hay internet. Prueba en unos minutos.
+- **Errores como «Datos de Binance no disponibles», «Velas no disponibles» o «Datos de acciones no disponibles»:** Binance o Yahoo no responden, o no hay internet. Prueba en unos minutos.
 
 Recuerda: lo que diga Claude con estos datos no es una recomendación de inversión. La decisión, y mover tu SL en el exchange, siguen siendo cosa tuya.

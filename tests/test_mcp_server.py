@@ -48,6 +48,18 @@ class McpServerTests(unittest.TestCase):
         self.assertNotIn("structure", data)
         self.assertFalse(data["live_trading_authorized"])
 
+    def test_btc_daily_ticket_survives_a_trend_data_outage(self):
+        real_get = mcp_server._get
+
+        def fake_get(path, **params):
+            if path == "/api/trend-signals":
+                raise mcp_server.AITraderError("Binance public market-data service is unavailable")
+            return real_get(path, **params)
+        with mock.patch.object(stock_routes, "binance_candles", return_value=candles(wave_closes(), minutes=1440)), \
+                mock.patch.object(mcp_server, "_get", side_effect=fake_get):
+            _, data = call("plan_trading", mercado="BTC")
+        self.assertEqual(data["ticker"], "BTCUSDT")
+
     def test_structure_without_candles(self):
         with mock.patch.object(stock_routes, "binance_candles", return_value=candles(wave_closes(), minutes=240)):
             _, data = call("estructura_mercado", mercado="ETH", temporalidad="4h")

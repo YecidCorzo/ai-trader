@@ -7,7 +7,7 @@ so nothing is opened to the internet.
 
 It has NO tool that places, changes or cancels orders, and it never uses exchange keys.
 
-Run:  python backend/mcp_server.py   (Claude Desktop starts it for you; see docs/mcp.md)
+Run:  python backend/mcp_server.py   (Claude Desktop starts it for you; see docs/MCP_CLAUDE_DESKTOP.md)
 """
 from __future__ import annotations
 
@@ -99,7 +99,10 @@ def plan_trading(mercado: str, temporalidad: Timeframe = "1d", capital: float = 
     symbol = _symbol(mercado)
     direction = None
     if symbol.upper() in ("BTCUSDT", "ETHUSDT") and temporalidad == "1d":
-        direction = _get("/api/trend-signals", symbol=symbol.upper())["current"]["direction"]
+        try:
+            direction = _get("/api/trend-signals", symbol=symbol.upper())["current"]["direction"]
+        except AITraderError:
+            direction = None   # the page's own rule still gives a ticket
     data = _get("/api/plan", symbol=symbol, tf=temporalidad, capital=capital, direction=direction)
     data.pop("structure", None)   # estructura_mercado gives it
     return _slim(data)
