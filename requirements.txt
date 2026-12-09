@@ -5,6 +5,9 @@ requests==2.34.2
 uvicorn==0.54.0
 httpx==0.28.1
 PyJWT[crypto]==2.10.1
+# Local read-only MCP server for Claude Desktop (backend/mcp_server.py).
+mcp==2.3.0
+mcp-types==2.3.0
 
 # Transitive dependencies pinned for reproducibility. opentelemetry-api 1.46.0
 # (released 2026-12) breaks fastapi 0.162.3 telemetry (get_logger signature).
