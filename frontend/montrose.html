@@ -124,6 +124,10 @@
     .alert-value small { display: block; font-weight: 400; font-size: 11px; color: #96a4bc; }
     .alert-value.pos { color: #4ade80; } .alert-value.neg { color: #f87171; } .alert-value.wait { color: #f0c674; }
     .alert-legend .item { display: flex; gap: 12px; margin-bottom: 14px; }
+    .position-result { margin-top: 14px; }
+    .position-steps { margin: 10px 0 4px; padding-left: 20px; line-height: 1.6; }
+    .position-action.keep { background: #12301f; color: #65e6a5; }
+    .position-action.danger { background: #3a1416; color: #f87171; }
     .alert-legend .item p { margin: 2px 0 0; color: #b6c2d6; line-height: 1.45; }
     @media (max-width: 860px) { .alert-wrap { grid-template-columns: 1fr; } }
     .tf-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
@@ -217,6 +221,42 @@
 
       <p id="ticket-status" class="muted" role="status" aria-live="polite"></p>
       <div id="ticket"></div>
+    </section>
+
+    <section class="card" aria-labelledby="position-heading">
+      <h2 id="position-heading">Mi posición abierta</h2>
+      <p class="explain">La ficha te dice si <strong>entrar ahora</strong>. Aquí le dices a la IA que <strong>ya estás dentro</strong> y te dice qué hacer: <strong>mantener</strong>, <strong>proteger</strong> (mover el SL a tu entrada), <strong>asegurar</strong> ganancia o <strong>cerrar</strong>. Nunca te dirá que alejes el SL.</p>
+      <div class="fields">
+        <label>Desde mis fichas aprobadas
+          <select id="pos-from-journal"><option value="">— elige una (opcional) —</option></select>
+        </label>
+      </div>
+      <form class="fields" id="position-form">
+        <label>Mercado (ticker)
+          <input id="pos-symbol" autocomplete="off" placeholder="SOLUSDT, AAPL" maxlength="40" required>
+        </label>
+        <label>Temporalidad
+          <select id="pos-tf">
+            <option value="5m">5m</option><option value="15m">15m</option><option value="1h" selected>1H</option>
+            <option value="4h">4H</option><option value="1d">1D</option><option value="1w">1S</option>
+          </select>
+        </label>
+        <label>Dirección
+          <select id="pos-direction"><option value="LONG">LONG (compré)</option><option value="SHORT">SHORT (vendí)</option></select>
+        </label>
+        <label>Precio de entrada
+          <input id="pos-entry" type="number" min="0" step="any" required>
+        </label>
+        <label>Mi SL (opcional)
+          <input id="pos-stop" type="number" min="0" step="any">
+        </label>
+        <label>Cantidad (opcional)
+          <input id="pos-quantity" type="number" min="0" step="any">
+        </label>
+        <button type="submit" id="pos-run">Revisar mi posición</button>
+      </form>
+      <p id="position-status" class="muted" role="status" aria-live="polite"></p>
+      <div id="position-result" class="position-result"></div>
     </section>
 
     <section class="card" aria-labelledby="score-heading">
@@ -425,6 +465,7 @@ function decide(action, reason, message) {
     record.lastPrice = record.entry;
     record.lastPriceAt = record.createdAt;
     if (!saveRecords(records.concat([record]))) throw new Error("No se pudo guardar en este navegador");
+    fillJournalChoices();
     message.className = "ok";
     message.textContent = action === "rejected"
       ? "Rechazada. Queda guardada para comparar más adelante."
@@ -1169,6 +1210,7 @@ document.getElementById("clear-journal").addEventListener("click", () => {
     return;
   }
   saveRecords([]);
+  fillJournalChoices();
   saveLadders([]);
   button.dataset.confirm = "";
   button.textContent = "Borrar mi registro";
@@ -1177,6 +1219,107 @@ document.getElementById("clear-journal").addEventListener("click", () => {
 });
 
 renderScore();
+
+// ---------- Mi posición abierta ----------
+const POSITION_KEY = "aiTraderPosition.v1";
+const TF_FROM_LABEL = { "5M": "5m", "15M": "15m", "1H": "1h", "4H": "4h", "1D": "1d", "1S": "1w", "1W": "1w" };
+const POSITION_TONE = { "MANTENER": "keep", "CERRADA": "danger", "CERRAR": "danger", "PON UN SL": "danger" };
+
+function positionFields() {
+  return {
+    symbol: document.getElementById("pos-symbol"), tf: document.getElementById("pos-tf"),
+    direction: document.getElementById("pos-direction"), entry: document.getElementById("pos-entry"),
+    stop: document.getElementById("pos-stop"), quantity: document.getElementById("pos-quantity")
+  };
+}
+
+function fillPosition(values) {
+  const f = positionFields();
+  if (values.symbol) f.symbol.value = values.symbol;
+  if (values.tf && [...f.tf.options].some((o) => o.value === values.tf)) f.tf.value = values.tf;
+  if (values.direction === "LONG" || values.direction === "SHORT") f.direction.value = values.direction;
+  f.entry.value = Number(values.entry) > 0 ? String(values.entry) : "";
+  f.stop.value = Number(values.stop) > 0 ? String(values.stop) : "";
+  f.quantity.value = Number(values.quantity) > 0 ? String(values.quantity) : "";
+}
+
+function fillJournalChoices() {
+  const select = document.getElementById("pos-from-journal");
+  while (select.options.length > 1) select.remove(1);
+  loadRecords().filter((r) => r.userAction !== "rejected" && r.direction && r.entry).slice(-20).reverse().forEach((r, i) => {
+    const option = el("option", { value: r.id, text: r.createdAt.slice(0, 10) + " · " + r.ticker + " · " + r.tf + " · " + r.direction + " desde " + fmt(r.entry) });
+    select.appendChild(option);
+  });
+}
+
+document.getElementById("pos-from-journal").addEventListener("change", (event) => {
+  const record = loadRecords().find((r) => r.id === event.target.value);
+  if (!record) return;
+  // size looks like "1,5 monedas (93,95 USDT)": the first number is the quantity (es-ES format).
+  const first = String(record.size || "").trim().match(/^[0-9.]*[0-9](,[0-9]+)?/);
+  const units = first ? Number(first[0].replace(/\./g, "").replace(",", ".")) : 0;
+  fillPosition({ symbol: record.ticker, tf: TF_FROM_LABEL[String(record.tf || "1D").toUpperCase()] || "1d",
+    direction: record.direction, entry: record.entry, stop: record.stop, quantity: units > 0 ? units : null });
+});
+
+function renderPosition(data) {
+  const box = document.getElementById("position-result");
+  box.replaceChildren();
+  const cur = data.currency ? " " + data.currency : "";
+  const card = el("div", { class: "alert-card" });
+  card.appendChild(el("div", { class: "alert-title" }, [
+    el("strong", { text: data.ticker + " · " + data.direction + " · " + data.tf_label }),
+    el("span", { class: "alert-badge position-action " + (POSITION_TONE[data.action] || ""), text: data.action })
+  ]));
+  card.appendChild(el("p", { class: "explain", text: data.headline + ". " + data.signal_text }));
+  const steps = el("ol", { class: "position-steps" });
+  data.steps.forEach((step) => steps.appendChild(el("li", { text: step })));
+  card.appendChild(steps);
+  const row = (label, value, tone, small) => el("div", { class: "alert-row" }, [
+    el("span", { class: "alert-label", text: label }),
+    el("span", { class: "alert-value" + (tone ? " " + tone : "") }, [document.createTextNode(value)].concat(small ? [el("small", { text: small })] : []))
+  ]);
+  const moveTone = data.move_percent > 0 ? "pos" : data.move_percent < 0 ? "neg" : "";
+  card.appendChild(row("Precio actual", fmt(data.last) + cur, "", "vela cerrada " + data.as_of_close.replace("T", " ").slice(0, 16)));
+  card.appendChild(row("Movimiento", (data.move_percent > 0 ? "+" : "") + fmt(data.move_percent) + " %", moveTone,
+    data.r_multiple === null ? "" : (data.r_multiple > 0 ? "+" : "") + fmt(data.r_multiple) + " R (veces lo que arriesgabas)"));
+  card.appendChild(row("Tu SL", data.stop === null ? "sin SL" : fmt(data.stop) + cur, data.stop === null ? "neg" : ""));
+  if (data.suggested_stop !== null && (data.stop_changed || data.stop === null)) {
+    card.appendChild(row("SL sugerido", fmt(data.suggested_stop) + cur, "wait", "cámbialo tú en tu exchange"));
+  }
+  if (data.pnl !== null) card.appendChild(row("Ganancia/pérdida ahora", fmt(data.pnl) + cur, data.pnl >= 0 ? "pos" : "neg"));
+  if (data.result_at_stop !== null && data.action !== "CERRADA") card.appendChild(row("Si salta tu SL", fmt(data.result_at_stop) + cur, data.result_at_stop >= 0 ? "pos" : "neg"));
+  card.appendChild(row("Señal ahora", data.signal, "", data.signal_source));
+  box.appendChild(card);
+  data.notes.forEach((note) => box.appendChild(el("p", { class: "muted small", text: note })));
+}
+
+document.getElementById("position-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const f = positionFields();
+  const status = document.getElementById("position-status");
+  const values = { symbol: f.symbol.value.trim(), tf: f.tf.value, direction: f.direction.value,
+    entry: Number(f.entry.value), stop: Number(f.stop.value), quantity: Number(f.quantity.value) };
+  if (!values.symbol || !(values.entry > 0)) { status.textContent = "Escribe el mercado y tu precio de entrada."; return; }
+  const params = new URLSearchParams({ symbol: values.symbol, tf: values.tf, direction: values.direction, entry: String(values.entry) });
+  if (values.stop > 0) params.set("stop", String(values.stop));
+  if (values.quantity > 0) params.set("quantity", String(values.quantity));
+  try { window.localStorage.setItem(POSITION_KEY, JSON.stringify(values)); } catch (error) { /* only a convenience */ }
+  status.textContent = "Revisando tu posición…";
+  document.getElementById("position-result").replaceChildren();
+  try {
+    renderPosition(await getJson("/api/position/review?" + params.toString()));
+    status.textContent = "";
+  } catch (error) {
+    status.textContent = "No se pudo revisar: " + error.message;
+  }
+});
+
+try {
+  const saved = JSON.parse(window.localStorage.getItem(POSITION_KEY) || "null");
+  if (saved && typeof saved === "object") fillPosition(saved);
+} catch (error) { /* nothing saved */ }
+fillJournalChoices();
 
 // Open a ticket straight from a link: montrose.html?symbol=BTCUSDT&tf=4h (from the main crypto dashboard).
 (function openFromLink() {
