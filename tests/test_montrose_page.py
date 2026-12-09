@@ -81,6 +81,7 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIn("/api/position/review?", self.page)
         self.assertIn('id="pos-from-journal"', self.page)
         self.assertIn("Nunca te dirá que alejes el SL", self.page)
+        self.assertIn('["BTC", "ETH", "SOL"].includes(coin) ? coin + "USDT"', self.page)
 
     def test_page_never_sends_orders_or_injects_html(self):
         self.assertIn("NO SE ENVÍAN ÓRDENES", self.page)

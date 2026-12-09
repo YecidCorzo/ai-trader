@@ -233,7 +233,7 @@
       </div>
       <form class="fields" id="position-form">
         <label>Mercado (ticker)
-          <input id="pos-symbol" autocomplete="off" placeholder="SOLUSDT, AAPL" maxlength="40" required>
+          <input id="pos-symbol" autocomplete="off" placeholder="SOL, BTC, ETH o AAPL" maxlength="40" required>
         </label>
         <label>Temporalidad
           <select id="pos-tf">
@@ -1298,7 +1298,12 @@ document.getElementById("position-form").addEventListener("submit", async (event
   event.preventDefault();
   const f = positionFields();
   const status = document.getElementById("position-status");
-  const values = { symbol: f.symbol.value.trim(), tf: f.tf.value, direction: f.direction.value,
+  // "SOL", "btc"... mean the coin, not a stock with that ticker.
+  const typed = f.symbol.value.trim();
+  const coin = typed.toUpperCase();
+  const symbol = ["BTC", "ETH", "SOL"].includes(coin) ? coin + "USDT" : typed;
+  f.symbol.value = symbol;
+  const values = { symbol: symbol, tf: f.tf.value, direction: f.direction.value,
     entry: Number(f.entry.value), stop: Number(f.stop.value), quantity: Number(f.quantity.value) };
   if (!values.symbol || !(values.entry > 0)) { status.textContent = "Escribe el mercado y tu precio de entrada."; return; }
   const params = new URLSearchParams({ symbol: values.symbol, tf: values.tf, direction: values.direction, entry: String(values.entry) });
