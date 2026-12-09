@@ -57,6 +57,7 @@ class ReviewRulesTests(unittest.TestCase):
         r = review(direction="SHORT", entry=100, stop=104, last=90, signal="LONG")
         self.assertEqual(r["action"], "ASEGURAR")
         self.assertEqual(r["suggested_stop"], 94)   # 90 + 2 ATR, below the entry
+        self.assertTrue(any("baja el SL" in step for step in r["steps"]))
         self.assertEqual(review(direction="SHORT", stop=104, last=104.5, signal="SHORT")["action"], "CERRADA")
 
     def test_amounts_with_quantity(self):

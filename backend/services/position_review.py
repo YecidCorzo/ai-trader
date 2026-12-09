@@ -104,7 +104,7 @@ def review_position(*, direction: str, entry: float, last: float, atr: float, si
         action = "ASEGURAR"
         suggested = tighter(stop, tighter(entry, trailing))
         steps = ["Vas ganando y la señal se ha girado en contra.",
-                 f"Opción 1: cierra la mitad ahora y sube el SL del resto a {_es(suggested)}.",
+                 f"Opción 1: cierra la mitad ahora y {'sube' if s == 1 else 'baja'} el SL del resto a {_es(suggested)}.",
                  "Opción 2: ciérrala entera y guarda la ganancia."]
     elif against and move >= BREAKEVEN_MIN_ATR * atr:
         action = "PROTEGER"
