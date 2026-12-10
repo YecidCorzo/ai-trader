@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI TRADER · Noticias</title>
+  <link rel="stylesheet" href="/dashboard/faro.css">
+</head>
+<body>
+  <nav class="side-nav" aria-label="Secciones">
+    <a href="/dashboard/" aria-label="Cripto: panel principal (BTC y ETH)"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M9.5 7.5v9M9.5 7.5h3.5a2.1 2.1 0 0 1 0 4.2H9.5M9.5 11.7h4a2.4 2.4 0 0 1 0 4.8h-4M11 6v1.5M11 16.5V18"/></svg><span class="tip">Cripto: panel principal (BTC y ETH)</span></a>
+    <a href="/dashboard/montrose.html" aria-label="Acciones: Trading Faro, tú apruebas"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3v18h18"/><path d="M7 14v3M7 9v2"/><rect x="5.8" y="11" width="2.4" height="3" rx=".4"/><path d="M12 9v2M12 15.5v2"/><rect x="10.8" y="11" width="2.4" height="4.5" rx=".4"/><path d="M17 4.5v2M17 11v2"/><rect x="15.8" y="6.5" width="2.4" height="4.5" rx=".4"/></svg><span class="tip">Acciones: Trading Faro, tú apruebas</span></a>
+    <a href="/dashboard/noticias.html" aria-current="page" aria-label="Noticias: crisis, ciclos, plan de 3 entradas y documentación"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2"/><path d="M7 8.5h7M7 12h7M7 15.5h4"/></svg><span class="tip">Noticias: crisis, ciclos, plan de 3 entradas y documentación</span></a>
+  </nav>
+  <div class="with-nav">
+  <header>
+    <h1>Noticias <span class="muted small">· crisis, ciclos, plan de 3 entradas y titulares</span></h1>
+    <span class="demo">● PAPER · NO SE ENVÍAN ÓRDENES</span>
+  </header>
+  <main>
+    <section class="card" aria-labelledby="news-heading">
+      <h2 id="news-heading">¿Qué mercado quieres mirar?</h2>
+      <p class="explain">Compara la caída de hoy con las grandes crisis (2000, 2008, COVID 2020, 2022), mira en qué <strong>fase del ciclo</strong> está, prepara un <strong>plan de 3 entradas con un stop</strong> y lee los <strong>titulares de ahora</strong>. Siempre con velas diarias.</p>
+      <form class="fields" id="news-form">
+        <label>Acción o cripto (ticker o nombre)
+          <input id="news-symbol" autocomplete="off" placeholder="AAPL, Coinbase, SOL, BTC" maxlength="40" required>
+        </label>
+        <label>Dinero en tu cuenta demo
+          <input id="news-capital" type="number" min="10" step="10" value="1000">
+        </label>
+        <button type="submit" id="news-run">Buscar</button>
+      </form>
+      <div class="chips" aria-label="Atajos">
+        <button type="button" class="chip" data-symbol="BTCUSDT">BTC</button>
+        <button type="button" class="chip" data-symbol="ETHUSDT">ETH</button>
+        <button type="button" class="chip" data-symbol="SOLUSDT">SOL</button>
+      </div>
+      <p id="news-status" class="muted" role="status" aria-live="polite"></p>
+      <div id="history" class="history"></div>
+      <p class="muted small">Tus planes guardados aparecen en Trading Faro, en «Mis planes de 3 entradas». Nada se envía a ningún bróker.</p>
+    </section>
+
+    <div class="docs" id="documentacion">
+      <h2>Documentación</h2>
+    <p class="lead">Trading Faro prepara una ficha para acciones de EE. UU. y Europa o para BTC, ETH y SOL, y tú decides. La decisión sale solo de las medias móviles y el RSI; todo lo demás es contexto. Actualizado el 10 de diciembre de 2026.</p>
+    <p class="toc"><a href="#construido">Qué se construyó</a><a href="#reglas">1. Reglas</a><a href="#contexto">2. Noticias y ciclos</a><a href="#diagrama">3. Diagrama</a><a href="#uso">Uso y límites</a></p>
+
+    <section class="card" id="construido">
+      <h2>Qué se construyó</h2>
+      <p>Todo es solo PAPER: ninguna parte envía órdenes a un bróker. Trading Faro se abre con el icono de gráfico de barras de la izquierda o desde «Vista Trading Faro» en el panel principal. Las crisis, la fase del ciclo, el plan de 3 entradas, las noticias y esta documentación están en la página Noticias (icono de periódico).</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>PR</th><th>Qué añade</th></tr></thead>
+        <tbody>
+          <tr><td>203</td><td>Nueva página «Noticias» con su icono: crisis históricas, fase del ciclo, plan de 3 entradas, titulares y esta documentación (antes estaban en la ficha y en su propio icono)</td></tr>
+          <tr><td>202</td><td>«Mi posición abierta» entiende SOL, BTC y ETH sin escribir USDT</td></tr>
+          <tr><td>201</td><td>MCP local de solo lectura: Claude Desktop en tu Mac puede consultar tu AI Trader (instrucciones en <code>docs/MCP_CLAUDE_DESKTOP.md</code>)</td></tr>
+          <tr><td>200</td><td>«Mi posición abierta»: la IA revisa una operación en la que ya estás y te dice si mantener, proteger, asegurar o cerrar</td></tr>
+          <tr><td>199</td><td>La página pasa a llamarse Trading Faro</td></tr>
+          <tr><td>198</td><td>SL real a 2 ATR en la alerta de BTC/ETH en 1D</td></tr>
+          <tr><td>197</td><td>Esta página de documentación, con su icono en la barra izquierda</td></tr>
+          <tr><td>196</td><td>Detector de consolidación (alcista, bajista o lateral) y «Vista Trading Faro» con BTC, ETH y SOL en el panel principal</td></tr>
+          <tr><td>195</td><td>Zonas de soporte y resistencia en las velas; los objetivos de la alerta se colocan en esas zonas</td></tr>
+          <tr><td>194</td><td>Temporalidades 5m, 15m, 1H, 4H, 1D y 1S; SOL; LONG y SHORT en cripto</td></tr>
+          <tr><td>193</td><td>«Alerta de trading» de 8 líneas con TP1, TP2 y TP3</td></tr>
+          <tr><td>192</td><td>Crisis históricas con precios diarios verificados; capital mínimo cuando el dinero de la demo no alcanza</td></tr>
+          <tr><td>191</td><td>Gráfico del precio con fechas, barras de las crisis y fases del ciclo que se pueden pulsar</td></tr>
+          <tr><td>190</td><td>Plan de 3 entradas y un stop calculado con las crisis históricas</td></tr>
+          <tr><td>189</td><td>Velas con máximos y mínimos marcados HH, LH, HL y LL, y nivel clave</td></tr>
+          <tr><td>188</td><td>Comparación con crisis históricas, fase del ciclo, noticias y botón «Yo compraría igual»</td></tr>
+          <tr><td>186</td><td>Buscar una acción por su nombre (Coinbase → COIN)</td></tr>
+          <tr><td>185</td><td>Página Trading Faro: ficha de acciones, aprobar o rechazar y marcador «Tú vs. la IA»</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="card" id="reglas">
+      <h2>1. Reglas que usa la IA para decidir si sube o baja</h2>
+      <p>La decisión (comprar, vender en corto o esperar) sale solo de las medias móviles y el RSI. Velas, zonas, consolidación, crisis y noticias te informan, pero no cambian la decisión.</p>
+      <h3>La estrategia de tendencia validada (BTC y ETH en 1D)</h3>
+      <p>Compara el cierre diario con sus medias de 50, 100 y 200 días: si está por encima de al menos 2 de 3, LONG; si no, SHORT. El tamaño baja cuando el mercado está muy volátil, sin apalancamiento, y se sale cuando la tendencia cambia. Es la única regla probada con datos históricos. En la ficha de Trading Faro la dirección viene de esta estrategia, pero el stop (SL) se pone a 2 ATR del precio y el tamaño arriesga como máximo el 1 %; el nivel de cambio de tendencia aparece como nota, porque suele estar demasiado lejos para usarlo de SL.</p>
+      <h3>La regla de Trading Faro (acciones, SOL y otras temporalidades, «en prueba»)</h3>
+      <p>Usa la misma idea sobre las velas elegidas (5m a 1S). Cada media es de 50, 100 y 200 velas: en 1H son horas; en 1D, días.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Votos (cierre por encima de sus medias)</th><th>RSI(14)</th><th>Acciones</th><th>Cripto</th></tr></thead>
+        <tbody>
+          <tr><td>2 o 3 de 3</td><td>75 o menos</td><td>COMPRAR</td><td>LONG</td></tr>
+          <tr><td>2 o 3 de 3</td><td>más de 75 (subió demasiado rápido)</td><td>ESPERAR</td><td>ESPERAR</td></tr>
+          <tr><td>0 o 1 de 3</td><td>25 o más</td><td>NO COMPRAR</td><td>SHORT</td></tr>
+          <tr><td>0 o 1 de 3</td><td>menos de 25 (cayó demasiado rápido)</td><td>NO COMPRAR</td><td>ESPERAR</td></tr>
+        </tbody>
+      </table></div>
+      <p>En acciones nunca se vende en corto. En cripto, si el objetivo de un SHORT quedaría por debajo de cero, la IA dice ESPERAR.</p>
+      <h3>Entrada, stop, objetivos y tamaño</h3>
+      <ul>
+        <li><strong>Entrada:</strong> el cierre de la última vela terminada; rango de ±0,25 ATR en acciones y de ±0,5 % en cripto.</li>
+        <li><strong>Stop (SL):</strong> a 2 ATR(14) de la entrada. El ATR es lo que se mueve el precio en una vela normal.</li>
+        <li><strong>Objetivos (TP1 a TP3):</strong> primero en las resistencias que haya en el camino (soportes, en un SHORT); si faltan, a 1, 2 y 3 veces lo que arriesgas.</li>
+        <li><strong>Tamaño:</strong> el que hace que, si salta el stop, pierdas como máximo el 1 % de tu capital, con un 0,1 % de comisión por lado incluido. Si no alcanza, la ficha dice cuánto dinero haría falta.</li>
+      </ul>
+      <h3>Lo que la IA te muestra para que decidas tú</h3>
+      <ul>
+        <li><strong>Velas HH, LH, HL y LL:</strong> una vela cuenta si es la más alta o la más baja de las 5 de cada lado. Máximos y mínimos más altos = alcista; más bajos = bajista; máximos más bajos con mínimos más altos = comprimiéndose.</li>
+        <li><strong>Soportes y resistencias:</strong> zonas donde esos máximos y mínimos se repitieron 2 o más veces.</li>
+        <li><strong>Consolidación:</strong> las últimas 30 velas caben en un rango de como mucho 6 velas normales y las 10 últimas se mueven poco. Alcista con mínimos cada vez más altos contra el mismo techo; bajista al revés; lateral sin dirección. Da el precio de ruptura y un objetivo igual a la altura del rango.</li>
+        <li><strong>Plan de 3 entradas:</strong> la 1.ª al precio de hoy, la 2.ª en la caída media de las crisis más profundas que la actual, la 3.ª en la más profunda y un único stop justo debajo. Dinero 30/30/40 y pérdida total limitada al 1 %.</li>
+      </ul>
+      <h3>Mi posición abierta: qué hacer cuando ya estás dentro</h3>
+      <p>Usa la señal actual en la misma temporalidad (en BTC/ETH 1D, la estrategia validada), tu entrada, tu SL y el ATR. Nunca propone alejar el SL.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Situación</th><th>Consejo</th></tr></thead>
+        <tbody>
+          <tr><td>El precio ya tocó o pasó tu SL</td><td>CERRADA: ciérrala si sigue abierta</td></tr>
+          <tr><td>Sin SL</td><td>PON UN SL a 2 ATR de tu entrada (o CERRAR si el precio ya está más lejos)</td></tr>
+          <tr><td>Señal a favor o neutral</td><td>MANTENER; desde 1 R de ganancia, subir el SL hasta 2 ATR por detrás del precio</td></tr>
+          <tr><td>Señal en contra y ganas 1 R o más</td><td>ASEGURAR: cerrar la mitad o todo, y SL por encima de la entrada</td></tr>
+          <tr><td>Señal en contra y ganas al menos ½ ATR</td><td>PROTEGER: SL a tu precio de entrada</td></tr>
+          <tr><td>Señal en contra y vas perdiendo</td><td>VIGILAR: mantener el SL donde está o cerrar antes</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section class="card" id="contexto">
+      <h2>2. Noticias, ciclos y crisis: cómo afectan a la IA</h2>
+      <p>Ni las noticias ni la fase del ciclo cambian la decisión. Las crisis históricas solo fijan los niveles del plan de 3 entradas.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Elemento</th><th>De dónde sale</th><th>Qué cambia</th></tr></thead>
+        <tbody>
+          <tr><td>Noticias de ahora</td><td>Titulares de Yahoo Finance de esa acción o moneda</td><td>Nada en los cálculos; explican por qué se mueve</td></tr>
+          <tr><td>Historias de las crisis</td><td>Resumen fijo: puntocom 2000, crisis 2008, Covid 2020, inflación 2022, Bitcoin 2018 y FTX 2022</td><td>Nada; cuentan qué pasó</td></tr>
+          <tr><td>Cifras de las crisis</td><td>Precios diarios reales de Yahoo (Nasdaq, S&amp;P 500, Bitcoin y la propia acción)</td><td>Fijan la 2.ª y 3.ª entrada y el stop del plan; alimentan las barras de las crisis</td></tr>
+          <tr><td>Fase del ciclo</td><td>Cierres diarios de los últimos 2 años</td><td>Nada en la decisión; dice en qué punto está y qué señal falta</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Reglas de la fase del ciclo</h3>
+      <ol>
+        <li><strong>Alcista:</strong> por encima de sus medias de 100 y 200 días.</li>
+        <li><strong>Recuperación:</strong> por encima de su media de 50 días, pero no de las de 100 y 200.</li>
+        <li><strong>Caída:</strong> marcó un mínimo nuevo del último año en las últimas 20 sesiones.</li>
+        <li><strong>Posible suelo:</strong> 20 sesiones o más sin mínimo nuevo, aún por debajo de su media de 50 días. Si además el último mínimo de las velas es más alto (HL), la señal es más firme.</li>
+      </ol>
+      <p>La IA de tendencia llega tarde a los rebotes; tú quieres comprar barato. La fase y la consolidación te dicen si la caída se frena, el plan de 3 entradas te deja comprar por partes con un stop decidido, y «Tú vs. la IA» mide quién acierta más.</p>
+    </section>
+
+    <section class="card" id="diagrama">
+      <h2>3. Diagrama de flujo del proyecto</h2>
+      <div class="diagram"><svg viewBox='0 0 760 796' role='img' aria-label='De los datos públicos a tu decisión, sin enviar ninguna orden' font-family='inherit'><defs><marker id='arch-arrow' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M0 0L10 5L0 10z' fill='#4a5b7a'/></marker></defs><text x='24' y='34' font-size='15' font-weight="600" fill='#e8edf8'>De los datos públicos a tu decisión, sin enviar ninguna orden</text><rect x='24' y='52' width='712' height='104' rx='8' fill='#111a2c' stroke='#4a5b7a' stroke-width='1'/><text x='40' y='74' font-size='13' font-weight="600" fill='#e8edf8'>Datos públicos (solo lectura)</text><rect x='40' y='84' width='332' height='56' rx='8' fill='none' stroke='#4a5b7a' stroke-width='1.25'/><text x='52' y='108' font-size='13' font-weight="600" fill='#e8edf8'>Binance · velas de BTC, ETH y SOL</text><text x='52' y='124' font-size='11.5' fill='#96a4bc'>Del minuto a la semana, sin claves ni cuenta</text><rect x='388' y='84' width='332' height='56' rx='8' fill='none' stroke='#4a5b7a' stroke-width='1.25'/><text x='400' y='108' font-size='13' font-weight="600" fill='#e8edf8'>Yahoo Finance · acciones e índices</text><text x='400' y='124' font-size='11.5' fill='#96a4bc'>Precios, crisis históricas y noticias</text><path d='M380 156V180' fill='none' stroke='#4a5b7a' stroke-width='1.25' marker-end='url(#arch-arrow)'/><text x='392' y='172' font-size='11.5' fill='#96a4bc'>precios</text><rect x='24' y='180' width='712' height='208' rx='8' fill='#111a2c' stroke='#4a5b7a' stroke-width='1'/><text x='40' y='202' font-size='13' font-weight="600" fill='#e8edf8'>Backend · cálculos (backend/services)</text><rect x='40' y='212' width='216' height='72' rx='8' fill='none' stroke='#4a5b7a' stroke-width='1.25'/><text x='52' y='236' font-size='13' font-weight="600" fill='#e8edf8'>timeframe_plan.py</text><text x='52' y='252' font-size='11.5' fill='#96a4bc'>Velas de 5m a 1S, sin la</text><text x='52' y='268' font-size='11.5' fill='#96a4bc'>vela que aún se forma</text><rect x='272' y='212' width='216' height='72' rx='8' fill='#3b82f6' fill-opacity='0.14' stroke='#3b82f6' stroke-width='2'/><text x='284' y='236' font-size='13' font-weight="600" fill='#e8edf8'>stock_plan.py · decide</text><text x='284' y='252' font-size='11.5' fill='#e8edf8'>Medias 50/100/200 + RSI;</text><text x='284' y='268' font-size='11.5' fill='#e8edf8'>stop 2 ATR, riesgo 1 %</text><rect x='504' y='212' width='216' height='72' rx='8' fill='none' stroke='#4a5b7a' stroke-width='1.25'/><text x='516' y='236' font-size='13' font-weight="600" fill='#e8edf8'>trend_long_short.py</text><text x='516' y='252' font-size='11.5' fill='#96a4bc'>Estrategia validada:</text><text x='516' y='268' font-size='11.5' fill='#96a4bc'>BTC y ETH en velas diarias</text><rect x='40' y='300' width='448' height='72' rx='8' fill='none' stroke='#4a5b7a' stroke-width='1.25'/><text x='52' y='324' font-size='13' font-weight="600" fill='#e8edf8'>market_history.py · contexto</text><text x='52' y='340' font-size='11.5' fill='#96a4bc'>Velas HH/HL, soportes y resistencias, consolidación,</text><text x='52' y='356' font-size='11.5' fill='#96a4bc'>fase del ciclo, crisis históricas y noticias</text><rect x='504' y='300' width='216' height='72' rx='8' fill='none' stroke='#4a5b7a' stroke-width='1.25'/><text x='516' y='324' font-size='13' font-weight="600" fill='#e8edf8'>entry_ladder.py</text><text x='516' y='340' font-size='11.5' fill='#96a4bc'>Plan de 3 entradas y stop</text><text x='516' y='356' font-size='11.5' fill='#96a4bc'>con las crisis históricas</text><path d='M380 388V412' fill='none' stroke='#4a5b7a' stroke-width='1.25' marker-end='url(#arch-arrow)'/><text x='392' y='404' font-size='11.5' fill='#96a4bc'>resultados</text><rect x='24' y='412' width='712' height='104' rx='8' fill='#111a2c' stroke='#4a5b7a' stroke-width='1'/><text x='40' y='434' font-size='13' font-weight="600" fill='#e8edf8'>Rutas de la API (backend/api)</text><rect x='40' y='444' width='158' height='56' rx='8' fill='none' stroke='#4a5b7a' stroke-width='1.25'/><text x='52' y='468' font-size='11.5' font-weight="600" fill='#e8edf8'>/api/plan</text><text x='52' y='484' font-size='11.5' fill='#96a4bc'>ficha y alerta</text><rect x='214' y='444' width='158' height='56' rx='8' fill='none' stroke='#4a5b7a' stroke-width='1.25'/><text x='226' y='468' font-size='11.5' font-weight="600" fill='#e8edf8'>/api/history/compare</text><text x='226' y='484' font-size='11.5' fill='#96a4bc'>crisis, fase y plan</text><rect x='388' y='444' width='158' height='56' rx='8' fill='none' stroke='#4a5b7a' stroke-width='1.25'/><text x='400' y='468' font-size='11.5' font-weight="600" fill='#e8edf8'>/api/trend-signals</text><text x='400' y='484' font-size='11.5' fill='#96a4bc'>estrategia validada</text><rect x='562' y='444' width='158' height='56' rx='8' fill='none' stroke='#4a5b7a' stroke-width='1.25'/><text x='574' y='468' font-size='11.5' font-weight="600" fill='#e8edf8'>/api/stocks/plan</text><text x='574' y='484' font-size='11.5' fill='#96a4bc'>precio para el registro</text><path d='M380 516V540' fill='none' stroke='#4a5b7a' stroke-width='1.25' marker-end='url(#arch-arrow)'/><text x='392' y='532' font-size='11.5' fill='#96a4bc'>JSON</text><rect x='24' y='540' width='712' height='120' rx='8' fill='#111a2c' stroke='#4a5b7a' stroke-width='1'/><text x='40' y='562' font-size='13' font-weight="600" fill='#e8edf8'>Páginas (frontend)</text><rect x='40' y='572' width='332' height='72' rx='8' fill='none' stroke='#4a5b7a' stroke-width='1.25'/><text x='52' y='596' font-size='13' font-weight="600" fill='#e8edf8'>Panel principal · index.html</text><text x='52' y='612' font-size='11.5' fill='#96a4bc'>Vista Trading Faro: BTC, ETH y SOL</text><text x='52' y='628' font-size='11.5' fill='#96a4bc'>con enlace a la ficha completa</text><rect x='388' y='572' width='332' height='72' rx='8' fill='none' stroke='#4a5b7a' stroke-width='1.25'/><text x='400' y='596' font-size='13' font-weight="600" fill='#e8edf8'>Trading Faro · montrose.html</text><text x='400' y='612' font-size='11.5' fill='#96a4bc'>Alerta, velas, zonas, crisis,</text><text x='400' y='628' font-size='11.5' fill='#96a4bc'>plan de 3 entradas y marcador</text><path d='M190 660V684' fill='none' stroke='#4a5b7a' stroke-width='1.25' marker-end='url(#arch-arrow)'/><text x='202' y='676' font-size='11.5' fill='#96a4bc'>fichas y alertas</text><rect x='24' y='684' width='332' height='72' rx='8' fill='#3b82f6' fill-opacity='0.14' stroke='#3b82f6' stroke-width='2'/><text x='36' y='708' font-size='13' font-weight="600" fill='#e8edf8'>Tú decides</text><text x='36' y='724' font-size='11.5' fill='#e8edf8'>Aprobar, Rechazar, Yo compraría</text><text x='36' y='740' font-size='11.5' fill='#e8edf8'>igual o Guardar plan</text><path d='M356 720H404' fill='none' stroke='#4a5b7a' stroke-width='1.25' marker-end='url(#arch-arrow)'/><rect x='404' y='684' width='332' height='88' rx='8' fill='none' stroke='#4a5b7a' stroke-width='1.25'/><text x='416' y='708' font-size='13' font-weight="600" fill='#e8edf8'>Registro en tu navegador</text><text x='416' y='724' font-size='11.5' fill='#96a4bc'>«Tú vs. la IA» y planes guardados</text><text x='416' y='740' font-size='11.5' fill='#96a4bc'>Solo PAPER: nunca se envía</text><text x='416' y='756' font-size='11.5' fill='#96a4bc'>ninguna orden a un bróker</text></svg></div>
+      <p>Los datos bajan de Binance y Yahoo a los cálculos del backend, que los sirve a las páginas por cuatro rutas. Solo <code>stock_plan.py</code> (y la estrategia validada) decide; <code>market_history.py</code> y <code>entry_ladder.py</code> dan contexto y el plan escalonado.</p>
+    </section>
+
+    <section class="card" id="uso">
+      <h2>Cómo usarlo y límites</h2>
+      <ol>
+        <li>En la Terminal: <code>cd ~/Projects/ai-trader</code>, <code>source .venv/bin/activate</code> y <code>git pull</code>.</li>
+        <li>Arranca: <code>PYTHONPATH=backend python -m uvicorn main:app --host 127.0.0.1 --port 8000</code>.</li>
+        <li>Abre <code>http://127.0.0.1:8000/dashboard/</code>; los iconos de la izquierda llevan al panel de cripto, a Trading Faro y a Noticias (donde está esta documentación).</li>
+        <li>En Trading Faro elige temporalidad, acción o moneda y pulsa Analizar. Desde la ficha, el botón «📰 Crisis, ciclo, plan de 3 entradas y noticias» te lleva a Noticias con ese mercado.</li>
+      </ol>
+      <ul>
+        <li><strong>Solo PAPER:</strong> no se envía ninguna orden; tus decisiones se guardan solo en tu navegador.</li>
+        <li><strong>Reglas «en prueba»:</strong> solo BTC y ETH en 1D usan la estrategia validada.</li>
+        <li><strong>Temporalidades cortas:</strong> más señales falsas y más peso de las comisiones.</li>
+        <li><strong>Datos:</strong> cripto desde Binance y acciones desde Yahoo Finance; en acciones, 5m y 15m cubren solo 60 días.</li>
+        <li><strong>Claude Desktop (MCP):</strong> con <code>backend/mcp_server.py</code>, Claude en tu Mac puede pedir fichas, la estrategia validada, la estructura, las crisis y la revisión de tu posición. Solo lectura, sin órdenes; Mac encendido y Claude Desktop abierto. Pasos en <code>docs/MCP_CLAUDE_DESKTOP.md</code>.</li>
+        <li><strong>No es una recomendación de inversión:</strong> la decisión final es tuya.</li>
+      </ul>
+    </section>
+    </div>
+  </main>
+  </div>
+  <script src="/dashboard/approval_journal.js"></script>
+  <script src="/dashboard/trade_alert.js"></script>
+  <script src="/dashboard/faro_common.js"></script>
+  <script src="/dashboard/noticias.js"></script>
+</body>
+</html>

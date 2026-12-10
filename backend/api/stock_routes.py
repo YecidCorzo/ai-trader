@@ -6,7 +6,7 @@ import time
 from fastapi import APIRouter, HTTPException, Query
 
 try:
-    from backend.services.stock_market_service import StockDataError, fetch_by_ticker_or_name
+    from backend.services.stock_market_service import StockDataError, fetch_by_ticker_or_name, search_ticker
     from backend.services.stock_plan import StockPlanError, _wilder_atr, build_stock_plan
     from backend.services.position_review import PositionError, review_position
     from backend.services.market_history import compare_history
@@ -20,7 +20,7 @@ except ImportError:
     from services.timeframe_plan import CRYPTO, binance_candles, get_timeframe, validation_text, yahoo_candles
     from services.entry_ladder import LadderError, build_ladder
     from services.market_history import compare_history
-    from services.stock_market_service import StockDataError, fetch_by_ticker_or_name
+    from services.stock_market_service import StockDataError, fetch_by_ticker_or_name, search_ticker
     from services.stock_plan import StockPlanError, _wilder_atr, build_stock_plan
     from services.position_review import PositionError, review_position
 
@@ -104,7 +104,15 @@ def get_history_compare(
         if now - _reference_cache["at"] > REFERENCE_CACHE_SECONDS:
             _reference_cache.update(at=now, series={})
         try:
-            result = compare_history(key, reference_cache=_reference_cache["series"])
+            try:
+                result = compare_history(key, reference_cache=_reference_cache["series"])
+            except StockDataError as error:
+                # "Coinbase" is not a ticker: look the company up by name, like the ticket does.
+                if error.status_code != 404 or key in ("BTCUSDT", "ETHUSDT", "SOLUSDT"):
+                    raise
+                import requests
+                found = search_ticker(symbol, http_get=requests.get)
+                result = compare_history(found["ticker"], reference_cache=_reference_cache["series"])
         except StockDataError as error:
             raise HTTPException(status_code=error.status_code, detail=str(error)) from None
         if len(_history_cache) >= CACHE_MAX:
