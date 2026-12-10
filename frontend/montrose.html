@@ -4,144 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AI TRADER · Trading Faro</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; background: radial-gradient(ellipse at top, #17233b 0%, #0b1020 48%); color: #e8edf8;
-           font-family: -apple-system, BlinkMacSystemFont, sans-serif; min-height: 100vh; }
-    .side-nav { position: fixed; left: 0; top: 0; bottom: 0; width: 64px; display: flex; flex-direction: column;
-                align-items: center; gap: 10px; padding: 18px 0; background: rgba(9, 13, 26, .92);
-                border-right: 1px solid #263047; z-index: 10; }
-    .side-nav a { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px;
-                  border-radius: 12px; color: #96a4bc; text-decoration: none; font-size: 21px; border: 1px solid transparent; }
-    .side-nav .nav-icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8;
-                         stroke-linecap: round; stroke-linejoin: round; }
-    .side-nav a:hover, .side-nav a:focus-visible { background: #17233a; color: #e8edf8; outline: none; }
-    .side-nav a[aria-current="page"] { background: #1c2f55; color: #fff; border-color: #3156a5; }
-    .side-nav a .tip { position: absolute; left: 54px; white-space: nowrap; background: #0d1526; border: 1px solid #293953;
-                       padding: 6px 10px; border-radius: 8px; font-size: 13px; color: #e8edf8; opacity: 0; pointer-events: none;
-                       transition: opacity .15s; }
-    .side-nav a:hover .tip, .side-nav a:focus-visible .tip { opacity: 1; }
-    .with-nav { margin-left: 64px; }
-    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 22px 5%;
-             border-bottom: 1px solid #263047; background: rgba(11, 16, 32, .72); }
-    h1 { margin: 0; font-size: 23px; }
-    .muted { color: #96a4bc; }
-    .small { font-size: 13px; }
-    .demo { color: #65e6a5; border: 1px solid #287953; padding: 7px 12px; border-radius: 8px; font-size: 12px; }
-    main { max-width: 1100px; margin: auto; padding: 28px 24px 48px; }
-    .card { background: #131b2e; border: 1px solid #263047; border-radius: 14px; padding: 20px; margin-bottom: 18px; }
-    .card h2 { margin-top: 0; font-size: 19px; }
-    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    .step { background: #0d1526; border: 1px solid #293953; border-radius: 10px; padding: 12px 14px; line-height: 1.5; }
-    .step b { display: block; font-size: 15px; margin-bottom: 4px; }
-    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
-    button { background: #3156a5; color: #fff; border: 0; border-radius: 9px; padding: 10px 16px; font-size: 15px;
-             cursor: pointer; transition: filter .15s; }
-    button:hover:not(:disabled) { filter: brightness(1.12); }
-    button:disabled { opacity: .6; cursor: wait; }
-    button.secondary { background: #1c2740; border: 1px solid #33476b; }
-    button.tab[aria-selected="true"] { background: #3156a5; }
-    button.tab[aria-selected="false"] { background: #1c2740; border: 1px solid #33476b; }
-    button.chip { background: #17233a; border: 1px solid #33476b; padding: 6px 10px; font-size: 13px; }
-    button.approve { background: #16a34a; font-weight: 700; }
-    button.reject { background: #b91c1c; font-weight: 700; }
-    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #7da7ff; outline-offset: 2px; }
-    .fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
-    label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #96a4bc; }
-    input, select { background: #0b1020; color: #e8edf8; border: 1px solid #2a3a58; border-radius: 8px; padding: 10px; font-size: 15px; }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
-    .ticket { border: 1px solid #33476b; border-radius: 12px; padding: 18px; margin-top: 16px; background: #0d1526; }
-    .ticket-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: baseline; }
-    .decision { font-size: 28px; font-weight: 800; margin: 8px 0 4px; }
-    .decision.buy { color: #22c55e; } .decision.wait { color: #f0c674; } .decision.no { color: #ef4444; }
-    .badge { display: inline-block; margin: 6px 6px 0 0; border: 1px solid #a16207; color: #f0c674; border-radius: 999px; padding: 3px 10px; font-size: 12px; }
-    .badge.open { border-color: #287953; color: #65e6a5; }
-    .badge.closed { border-color: #475569; color: #cbd5e1; }
-    .plan { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
-    .plan > div { background: #111a2c; border: 1px solid #263047; border-radius: 10px; padding: 10px 12px; }
-    .plan .value { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .explain { line-height: 1.6; }
-    details { margin-top: 12px; background: #111a2c; border: 1px solid #263047; border-radius: 10px; padding: 10px 14px; }
-    summary { cursor: pointer; font-weight: 600; }
-    details li { margin: 6px 0; line-height: 1.5; }
-    .decide { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 16px; }
-    .error { color: #fca5a5; }
-    .ok { color: #65e6a5; }
-    .score { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    .score > div { background: #0d1526; border: 1px solid #293953; border-radius: 10px; padding: 14px; }
-    .score .value { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
-    .pos { color: #22c55e; } .neg { color: #ef4444; }
-    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 14px; }
-    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #263047; }
-    th { color: #96a4bc; font-weight: 600; }
-    .table-wrap { overflow-x: auto; }
-    @media (max-width: 760px) {
-      .side-nav { top: auto; width: 100%; height: 60px; flex-direction: row; justify-content: center; padding: 0;
-                  border-right: 0; border-top: 1px solid #263047; }
-      .side-nav a .tip { display: none; }
-      .with-nav { margin-left: 0; padding-bottom: 64px; }
-      .steps, .score { grid-template-columns: 1fr; }
-      .plan { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      header { padding: 18px; }
-      main { padding: 20px 14px 36px; }
-    }
-    button.contrarian { background: #7c3aed; font-weight: 700; }
-    .history { margin-top: 18px; border-top: 1px solid #263047; padding-top: 16px; }
-    .phase { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: #111a2c; border: 1px solid #263047;
-             border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
-    .phase-name { font-size: 22px; font-weight: 800; padding: 6px 14px; border-radius: 999px; border: 1px solid; }
-    .phase-Caída { color: #ef4444; border-color: #7f1d1d; } .phase-Posible-suelo { color: #f0c674; border-color: #a16207; }
-    .phase-Recuperación { color: #60a5fa; border-color: #1e40af; } .phase-Alcista { color: #22c55e; border-color: #166534; }
-    .phase-steps { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; }
-    .phase-steps button { padding: 5px 10px; font-size: 13px; border-radius: 6px; background: #0b1020; color: #94a3b8; border: 1px solid #1f2a40; cursor: pointer; }
-    .phase-steps button.on { color: #fff; border-color: #3156a5; background: #1c2f55; }
-    .phase-steps button[aria-expanded="true"] { outline: 2px solid #7da7ff; }
-    .phase-help { background: #0b1020; border: 1px solid #293953; border-radius: 10px; padding: 10px 14px; margin-top: 10px; line-height: 1.55; }
-    .phase-steps span { padding: 3px 8px; border-radius: 6px; background: #0b1020; color: #64748b; border: 1px solid #1f2a40; }
-    .phase-steps span.on { color: #fff; border-color: #3156a5; background: #1c2f55; }
-    .chart-wrap { background: #0b1020; border: 1px solid #263047; border-radius: 12px; padding: 8px; margin-top: 10px; }
-    .chart-wrap svg { width: 100%; height: auto; display: block; }
-    .legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    .legend button { background: #111a2c; border: 1px solid #263047; font-size: 12px; padding: 5px 9px; display: flex; gap: 6px; align-items: center; }
-    .legend button[aria-pressed="false"] { opacity: .4; }
-    .swatch { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
-    .news li { margin: 8px 0; line-height: 1.45; }
-    .structure-verdict { font-weight: 800; }
-    .structure-Alcista { color: #22c55e; } .structure-Bajista { color: #ef4444; }
-    .structure-Comprimiéndose { color: #f0c674; } .structure-Sin-dirección { color: #cbd5e1; }
-    .news a { color: #93b4ff; }
-    .alert-wrap { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 22px; align-items: start; margin: 14px 0 6px; }
-    .alert-card { background: #111a2c; border: 1px solid #2a3a58; border-radius: 16px; padding: 18px 20px; }
-    .alert-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .alert-title strong { font-size: 20px; }
-    .alert-badge { background: #3b2f12; color: #f0c674; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 800; letter-spacing: .04em; }
-    .alert-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid #1f2a40; }
-    .alert-row:last-of-type { border-bottom: 0; }
-    .num { flex: 0 0 26px; height: 26px; border-radius: 50%; background: #3b82f6; color: #fff; font-weight: 800; font-size: 13px;
-           display: flex; align-items: center; justify-content: center; }
-    .alert-label { color: #96a4bc; flex: 0 0 auto; }
-    .alert-value { margin-left: auto; text-align: right; font-weight: 800; font-size: 17px; font-variant-numeric: tabular-nums; }
-    .alert-value small { display: block; font-weight: 400; font-size: 11px; color: #96a4bc; }
-    .alert-value.pos { color: #4ade80; } .alert-value.neg { color: #f87171; } .alert-value.wait { color: #f0c674; }
-    .alert-legend .item { display: flex; gap: 12px; margin-bottom: 14px; }
-    .position-result { margin-top: 14px; }
-    .position-steps { margin: 10px 0 4px; padding-left: 20px; line-height: 1.6; }
-    .position-action.keep { background: #12301f; color: #65e6a5; }
-    .position-action.danger { background: #3a1416; color: #f87171; }
-    .alert-legend .item p { margin: 2px 0 0; color: #b6c2d6; line-height: 1.45; }
-    @media (max-width: 860px) { .alert-wrap { grid-template-columns: 1fr; } }
-    .tf-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
-    .tf-buttons { display: flex; gap: 4px; }
-    button.tf { background: #0b1020; border: 1px solid #33476b; padding: 6px 12px; font-size: 14px; font-weight: 700; }
-    button.tf[aria-pressed="true"] { background: #3156a5; border-color: #3156a5; }
-    #tf-style { color: #cbd5e1; }
-  </style>
+  <link rel="stylesheet" href="/dashboard/faro.css">
 </head>
 <body>
   <nav class="side-nav" aria-label="Secciones">
     <a href="/dashboard/" aria-label="Cripto: panel principal (BTC y ETH)"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M9.5 7.5v9M9.5 7.5h3.5a2.1 2.1 0 0 1 0 4.2H9.5M9.5 11.7h4a2.4 2.4 0 0 1 0 4.8h-4M11 6v1.5M11 16.5V18"/></svg><span class="tip">Cripto: panel principal (BTC y ETH)</span></a>
     <a href="/dashboard/montrose.html" aria-current="page" aria-label="Acciones: Trading Faro, tú apruebas"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3v18h18"/><path d="M7 14v3M7 9v2"/><rect x="5.8" y="11" width="2.4" height="3" rx=".4"/><path d="M12 9v2M12 15.5v2"/><rect x="10.8" y="11" width="2.4" height="4.5" rx=".4"/><path d="M17 4.5v2M17 11v2"/><rect x="15.8" y="6.5" width="2.4" height="4.5" rx=".4"/></svg><span class="tip">Acciones: Trading Faro, tú apruebas</span></a>
-    <a href="/dashboard/docs.html" aria-label="Documentación: cómo decide la IA"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 11h6M9 14.5h6M9 18h4"/></svg><span class="tip">Documentación: cómo decide la IA</span></a>
+    <a href="/dashboard/noticias.html" aria-label="Noticias: crisis, ciclos, plan de 3 entradas y documentación"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2"/><path d="M7 8.5h7M7 12h7M7 15.5h4"/></svg><span class="tip">Noticias: crisis, ciclos, plan de 3 entradas y documentación</span></a>
   </nav>
   <div class="with-nav">
   <header>
@@ -261,7 +130,7 @@
 
     <section class="card" aria-labelledby="score-heading">
       <h2 id="score-heading">Tú vs. la IA</h2>
-      <p class="explain">Aquí no se escribe nada: es tu <strong>registro</strong>. Se llena solo cuando en una ficha pulsas <strong>Aprobar</strong>, <strong>Rechazar</strong>, <strong>🛒 Yo compraría igual</strong> o <strong>📌 Guardar este plan en papel</strong>. Las entradas que propone la IA están dentro de cada ficha, en «Plan de 3 entradas y stop».</p>
+      <p class="explain">Aquí no se escribe nada: es tu <strong>registro</strong>. Se llena solo cuando en una ficha pulsas <strong>Aprobar</strong>, <strong>Rechazar</strong>, <strong>🛒 Yo compraría igual</strong> o <strong>📌 Guardar este plan en papel</strong>. Las 3 entradas que propone la IA están en la página <a href="/dashboard/noticias.html">Noticias</a>, en «Plan de 3 entradas y stop».</p>
       <p class="muted small">Compara seguir siempre a la IA con lo que tú decidiste. Cada ficha suma su movimiento en % desde la entrada hasta el último precio: la IA lo suma en las fichas que propuso; tú, en las que aprobaste y en tus compras propias (🛒). Es aproximado: no mira si se tocó el stop o el objetivo durante el camino.</p>
       <div class="score">
         <div><div class="muted small">Siguiendo siempre a la IA</div><div class="value" id="score-ai">–</div></div>
@@ -292,6 +161,7 @@
 
   <script src="/dashboard/approval_journal.js"></script>
   <script src="/dashboard/trade_alert.js"></script>
+  <script src="/dashboard/faro_common.js"></script>
   <script>
 "use strict";
 const A = window.AITraderApproval;
@@ -313,41 +183,10 @@ function selectTf(tf) {
 document.querySelectorAll("button.tf").forEach((b) => b.addEventListener("click", () => selectTf(b.dataset.tf)));
 selectTf("1d");
 
-function el(tag, attrs, children) {
-  const node = document.createElement(tag);
-  Object.entries(attrs || {}).forEach(([key, value]) => {
-    if (key === "text") node.textContent = value;
-    else if (key === "class") node.className = value;
-    else node.setAttribute(key, value);
-  });
-  (children || []).forEach((child) => node.appendChild(child));
-  return node;
-}
 
-function fmt(value, digits) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "–";
-  return number.toLocaleString("es-ES", { minimumFractionDigits: digits ?? 2, maximumFractionDigits: digits ?? 2 });
-}
 
-function loadRecords() {
-  try { return A.parseStored(window.localStorage.getItem(A.STORAGE_KEY)); } catch (error) { return []; }
-}
 
-function saveRecords(records) {
-  try { window.localStorage.setItem(A.STORAGE_KEY, JSON.stringify(records)); return true; } catch (error) { return false; }
-}
 
-async function getJson(url) {
-  const response = await fetch(url);
-  let body = null;
-  try { body = await response.json(); } catch (error) { body = null; }
-  if (!response.ok) {
-    const detail = body && typeof body.detail === "string" ? body.detail : "Error " + response.status;
-    throw new Error(detail);
-  }
-  return body;
-}
 
 // ---------- tabs ----------
 function selectTab(name) {
@@ -443,11 +282,10 @@ function renderTicket(ticket) {
   } else {
     card.appendChild(el("p", { class: "muted", text: "La IA no propone ninguna operación hoy, así que no hay nada que aprobar." }));
   }
-  const history = el("div", { class: "history" });
-  const historyButton = el("button", { type: "button", class: "secondary", text: "📉 Comparar con caídas históricas y fase del ciclo (siempre en diario)" });
-  historyButton.addEventListener("click", () => loadHistory(ticket, history, historyButton));
-  card.appendChild(historyButton);
-  card.appendChild(history);
+  const capitalInput = document.getElementById(ticket.market === "crypto" ? "crypto-capital" : "stock-capital");
+  const capital = Number(capitalInput && capitalInput.value) > 0 ? Number(capitalInput.value) : 1000;
+  card.appendChild(el("a", { class: "go-news", href: "/dashboard/noticias.html?symbol=" + encodeURIComponent(ticket.ticker) +
+    "&capital=" + encodeURIComponent(capital), text: "📰 Crisis, ciclo, plan de 3 entradas y noticias de " + ticket.ticker }));
   box.appendChild(card);
 }
 
@@ -590,29 +428,12 @@ document.querySelectorAll("button.chip").forEach((chip) => chip.addEventListener
   runStock();
 }));
 
-// ---------- past crises and cycle phase ----------
-const SVG_NS = "http://www.w3.org/2000/svg";
-const PHASES = ["Caída", "Posible suelo", "Recuperación", "Alcista"];
-
-function svgEl(tag, attrs) {
-  const node = document.createElementNS(SVG_NS, tag);
-  Object.entries(attrs || {}).forEach(([key, value]) => node.setAttribute(key, String(value)));
-  return node;
-}
-
-function pctText(value) {
-  return value === null || value === undefined ? "–" : (value > 0 ? "+" : "") + fmt(value, 0) + "%";
-}
-
-function weeksText(weeks) {
-  if (weeks === null || weeks === undefined) return "No (en 5 años)";
-  if (weeks < 52) return weeks + (weeks === 1 ? " semana" : " semanas");
-  const years = Math.round((weeks / 52) * 10) / 10;
-  return (Number.isInteger(years) ? String(years) : fmt(years, 1)) + (years === 1 ? " año" : " años");
-}
+// ---------- candles: highs and lows ----------
 
 
-const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+
+
 const LABEL_TEXT = { HH: "máximo más alto", LH: "máximo más bajo", HL: "mínimo más alto", LL: "mínimo más bajo" };
 
 function buildCandles(structure) {
@@ -745,337 +566,20 @@ function renderStructure(structure) {
   return box;
 }
 
-const PHASE_HELP = {
-  "Caída": "El precio sigue marcando mínimos nuevos del último año. Todavía no hay ninguna señal de que haya tocado fondo.",
-  "Posible suelo": "Lleva unas 4 semanas (20 sesiones) sin marcar un mínimo nuevo, aunque sigue por debajo de su media de 50 días. Puede estar formando un suelo.",
-  "Recuperación": "Vuelve a cerrar por encima de su media de 50 días: los compradores están volviendo.",
-  "Alcista": "Está por encima de sus medias de 100 y 200 días: la tendencia de fondo es buena."
-};
 
-function phaseNeeds(name, phase, label) {
-  const order = PHASES.indexOf(name), now = PHASES.indexOf(phase.phase);
-  if (order === now) return label + " está en esta fase ahora mismo.";
-  if (order < now) return label + " ya pasó por esta fase.";
-  const toPrice = (target) => fmt(target) + " (un " + fmt((target / phase.last - 1) * 100, 0) + "% más que hoy, " + fmt(phase.last) + ")";
-  if (name === "Posible suelo") {
-    const left = Math.max(0, 20 - phase.days_since_year_low);
-    return "Qué le falta a " + label + ": pasar unas " + left + " sesiones más sin marcar un mínimo nuevo por debajo de " + fmt(phase.year_low) + ".";
-  }
-  if (name === "Recuperación") return "Qué le falta a " + label + ": cerrar por encima de su media de 50 días, " + toPrice(phase.sma50) + ".";
-  return "Qué le falta a " + label + ": superar sus medias de 100 y 200 días, es decir, subir por encima de " +
-    toPrice(Math.max(phase.sma100, phase.sma200)) + ".";
-}
 
-function renderPhase(phase, label) {
-  if (!phase) return el("p", { class: "muted", text: "No se pudo calcular la fase del ciclo." });
-  const help = el("div", { class: "phase-help", role: "region", "aria-live": "polite", hidden: "" });
-  const buttons = PHASES.map((name) => el("button", { type: "button", class: name === phase.phase ? "on" : "", "aria-expanded": "false", text: name }));
-  buttons.forEach((button, i) => button.addEventListener("click", () => {
-    const open = button.getAttribute("aria-expanded") === "true";
-    buttons.forEach((b) => b.setAttribute("aria-expanded", "false"));
-    if (open) { help.hidden = true; return; }
-    button.setAttribute("aria-expanded", "true");
-    help.replaceChildren(el("strong", { text: PHASES[i] + ": " }), el("span", { text: PHASE_HELP[PHASES[i]] }),
-      el("p", { class: "explain", text: phaseNeeds(PHASES[i], phase, label) }));
-    help.hidden = false;
-  }));
-  const steps = el("div", { class: "phase-steps", "aria-label": "Fases del ciclo: pulsa una para ver qué significa" }, buttons);
-  return el("div", { class: "phase" }, [
-    el("div", { class: "phase-name phase-" + phase.phase.replace(" ", "-"), text: phase.phase }),
-    el("div", { style: "flex:1; min-width:240px" }, [
-      steps,
-      el("p", { class: "muted small", text: "Pulsa una fase para ver qué significa y qué le falta para llegar." }),
-      help,
-      el("p", { class: "explain", text: phase.text }),
-      el("p", { class: "explain", text: "Próxima señal: " + phase.next_step }),
-      el("p", { class: "muted small", text: "Precio " + fmt(phase.last) + " · media 50 días " + fmt(phase.sma50) +
-        " · media 200 días " + fmt(phase.sma200) + " · " + pctText(phase.pct_from_year_low) + " desde el mínimo del año" })
-    ])
-  ]);
-}
 
-// ---------- simple charts: dated price chart and crisis bars ----------
-function dateEs(iso) {
-  const d = String(iso);
-  return Number(d.slice(8, 10)) + " " + MONTHS[Number(d.slice(5, 7)) - 1] + " " + d.slice(0, 4);
-}
 
-function spreadLabels(items, minGap) {
-  // Keep right-hand labels from overlapping: push each one down if it is too close to the previous.
-  const sorted = items.slice().sort((a, b) => a.y - b.y);
-  for (let i = 1; i < sorted.length; i += 1) {
-    if (sorted[i].y - sorted[i - 1].y < minGap) sorted[i].y = sorted[i - 1].y + minGap;
-  }
-  return sorted;
-}
 
-function buildPriceChart(data) {
-  const points = (data.price_history || []).map((p) => ({ t: Date.parse(p.date), date: p.date, v: p.close }));
-  if (points.length < 2) return el("p", { class: "muted", text: "No hay suficientes precios para el gráfico." });
-  const levels = data.ladder ? data.ladder.entries.map((e) => ({ v: e.price, name: e.n + ".ª entrada", color: "#22c55e" }))
-    .concat([{ v: data.ladder.stop.price, name: "Stop", color: "#ef4444" }]) : [];
-  const W = 820, H = 360, L = 64, R = 150, T = 24, B = 40;
-  const lo = Math.min(...points.map((p) => p.v), ...levels.map((l) => l.v));
-  const hi = Math.max(...points.map((p) => p.v), ...levels.map((l) => l.v));
-  const pad = (hi - lo) * 0.06 || 1;
-  const yMin = Math.max(0, lo - pad), yMax = hi + pad;
-  const t0 = points[0].t, t1 = points[points.length - 1].t;
-  const x = (t) => L + ((t - t0) / (t1 - t0 || 1)) * (W - L - R);
-  const y = (v) => T + ((yMax - v) / (yMax - yMin)) * (H - T - B);
-  const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Precio de " + data.label + " con fechas, tus entradas y el stop" });
-  for (let k = 0; k <= 4; k += 1) {
-    const v = yMin + ((yMax - yMin) * k) / 4;
-    svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "#1f2a40" }));
-    const label = svgEl("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", fill: "#96a4bc", "font-size": 12 });
-    label.textContent = fmt(v, v >= 10 ? 0 : 2);
-    svg.appendChild(label);
-  }
-  // Date labels: every month on short charts, every quarter on long ones; the year is always shown.
-  const months = (t1 - t0) / (30.4 * 86400000);
-  const every = months > 18 ? 3 : months > 8 ? 2 : 1;
-  const first = new Date(t0);
-  for (let d = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 1)); d.getTime() <= t1; d.setUTCMonth(d.getUTCMonth() + every)) {
-    const xx = x(d.getTime());
-    svg.appendChild(svgEl("line", { x1: xx, x2: xx, y1: T, y2: H - B, stroke: "#162033" }));
-    const label = svgEl("text", { x: xx, y: H - B + 18, "text-anchor": "middle", fill: "#96a4bc", "font-size": 12 });
-    label.textContent = MONTHS[d.getUTCMonth()] + " " + String(d.getUTCFullYear()).slice(2);
-    svg.appendChild(label);
-  }
-  svg.appendChild(svgEl("polyline", { points: points.map((p) => x(p.t).toFixed(1) + "," + y(p.v).toFixed(1)).join(" "),
-    fill: "none", stroke: "#93b4ff", "stroke-width": 2.5, "stroke-linejoin": "round" }));
-  const labels = [];
-  levels.forEach((l) => {
-    svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(l.v), y2: y(l.v), stroke: l.color, "stroke-width": 1.5, "stroke-dasharray": "6 5" }));
-    labels.push({ y: y(l.v), text: l.name + " " + fmt(l.v), color: l.color });
-  });
-  spreadLabels(labels, 16).forEach((l) => {
-    const text = svgEl("text", { x: W - R + 8, y: l.y + 4, fill: l.color, "font-size": 12, "font-weight": 700 });
-    text.textContent = l.text;
-    svg.appendChild(text);
-  });
-  const peak = points.reduce((a, b) => (b.v > a.v ? b : a));
-  const last = points[points.length - 1];
-  [[peak, "Máximo " + fmt(peak.v) + " · " + dateEs(peak.date), "#f0c674", -12], [last, "Hoy " + fmt(last.v), "#ffffff", -12]].forEach(([p, text, color, dy]) => {
-    svg.appendChild(svgEl("circle", { cx: x(p.t), cy: y(p.v), r: 5, fill: color }));
-    const anchor = x(p.t) > W - R - 120 ? "end" : x(p.t) < L + 120 ? "start" : "middle";
-    const label = svgEl("text", { x: x(p.t), y: y(p.v) + dy, "text-anchor": anchor, fill: color, "font-size": 13, "font-weight": 700 });
-    label.textContent = text;
-    svg.appendChild(label);
-  });
-  return svg;
-}
 
-function buildCrisisBars(data) {
-  const today = { name: data.label + " hoy (por ahora)", dd: data.current.drawdown_pct, today: true,
-    detail: "lleva " + weeksText(data.current.weeks_since_peak) + " cayendo desde su máximo" };
-  const rows = [today].concat(data.episodes.map((e) => ({
-    name: e.name, dd: e.max_drawdown_pct, today: false,
-    detail: "fondo en " + weeksText(e.weeks_to_bottom) + " · " +
-      (e.weeks_to_recover === null ? "no recuperó en 5 años" : "recuperó en " + weeksText(e.weeks_to_recover))
-  }))).sort((a, b) => b.dd - a.dd);
-  const rowH = 46, W = 860, L = 340, R = 70, T = 34;
-  const H = T + rows.length * rowH + 10;
-  const x = (dd) => L + (Math.min(100, Math.abs(dd)) / 100) * (W - L - R);
-  const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Cuánto cayó cada crisis comparada con la caída de hoy" });
-  [0, 25, 50, 75, 100].forEach((v) => {
-    svg.appendChild(svgEl("line", { x1: x(v), x2: x(v), y1: T - 6, y2: H - 8, stroke: "#1f2a40" }));
-    const label = svgEl("text", { x: x(v), y: T - 12, "text-anchor": "middle", fill: "#96a4bc", "font-size": 11 });
-    label.textContent = v === 0 ? "0%" : "−" + v + "%";
-    svg.appendChild(label);
-  });
-  rows.forEach((row, i) => {
-    const yy = T + i * rowH;
-    const name = svgEl("text", { x: L - 10, y: yy + 17, "text-anchor": "end", fill: row.today ? "#ffffff" : "#e8edf8", "font-size": 13, "font-weight": row.today ? 800 : 600 });
-    name.textContent = row.name;
-    svg.appendChild(name);
-    const detail = svgEl("text", { x: L - 10, y: yy + 33, "text-anchor": "end", fill: "#96a4bc", "font-size": 11 });
-    detail.textContent = row.detail;
-    svg.appendChild(detail);
-    svg.appendChild(svgEl("rect", { x: L, y: yy + 6, width: Math.max(2, x(row.dd) - L), height: 24, rx: 4,
-      fill: row.today ? "#ffffff" : "#ef4444", opacity: row.today ? 0.95 : 0.55 }));
-    const value = svgEl("text", { x: x(row.dd) + 6, y: yy + 23, fill: row.today ? "#ffffff" : "#fca5a5", "font-size": 13, "font-weight": 700 });
-    value.textContent = "−" + fmt(Math.abs(row.dd), 0) + "%";
-    svg.appendChild(value);
-  });
-  if (data.ladder) {
-    data.ladder.entries.slice(1).map((e) => [e.drawdown_pct, e.n + ".ª", "#22c55e"])
-      .concat([[data.ladder.stop.drawdown_pct, "Stop", "#f87171"]]).forEach(([dd, name, color]) => {
-        svg.appendChild(svgEl("line", { x1: x(dd), x2: x(dd), y1: T - 4, y2: H - 8, stroke: color, "stroke-width": 1.5, "stroke-dasharray": "5 4" }));
-        const label = svgEl("text", { x: x(dd), y: H - 0, "text-anchor": "middle", fill: color, "font-size": 11, "font-weight": 700 });
-        label.textContent = name;
-        svg.appendChild(label);
-      });
-  }
-  svg.setAttribute("viewBox", "0 0 " + W + " " + (H + 8));
-  return svg;
-}
 
-function comparisonSentence(data) {
-  const today = data.current;
-  const deeper = data.episodes.filter((e) => e.max_drawdown_pct < today.drawdown_pct);
-  const recovered = data.episodes.filter((e) => e.weeks_to_recover !== null);
-  let text = data.label + " está un " + fmt(Math.abs(today.drawdown_pct), 0) + "% por debajo de su máximo de los últimos 3 años (" +
-    fmt(today.peak) + " el " + dateEs(today.peak_date) + "), hace " + weeksText(today.weeks_since_peak) + ". ";
-  text += deeper.length
-    ? deeper.length + " de las " + data.episodes.length + " caídas comparadas llegaron más abajo que esto. "
-    : "Ya cayó más que todas las crisis comparadas. ";
-  text += recovered.length + " de " + data.episodes.length + " recuperaron su máximo en menos de 5 años.";
-  return text;
-}
 
-function historyTable(data) {
-  const head = el("tr", {}, ["Caída", "Medido con", "Caída máxima", "Hasta el fondo", "Recuperó el máximo", "Rebote 6 meses", "Rebote 1 año"]
-    .map((h) => el("th", { text: h })));
-  const rows = [el("tr", {}, [
-    el("td", { text: "HOY" }), el("td", { text: data.label }), el("td", { text: pctText(data.current.drawdown_pct) + " (por ahora)" }),
-    el("td", { text: weeksText(data.current.weeks_since_peak) + " (sigue)" }), el("td", { text: "–" }), el("td", { text: "–" }), el("td", { text: "–" })
-  ])].concat(data.episodes.map((e) => el("tr", {}, [
-    el("td", { text: e.name }), el("td", { text: e.measure }), el("td", { text: pctText(e.max_drawdown_pct) }),
-    el("td", { text: weeksText(e.weeks_to_bottom) }), el("td", { text: weeksText(e.weeks_to_recover) }),
-    el("td", { text: pctText(e.rebound_26w_pct) }), el("td", { text: pctText(e.rebound_52w_pct) })
-  ])));
-  return el("div", { class: "table-wrap" }, [el("table", {}, [el("thead", {}, [head]), el("tbody", {}, rows)])]);
-}
 
-function renderHistory(container, data) {
-  container.replaceChildren();
-  container.appendChild(el("h3", { text: "¿En qué fase del ciclo está " + data.label + "?" }));
-  container.appendChild(renderPhase(data.phase, data.label));
-  container.appendChild(el("h3", { text: "Velas: máximos y mínimos de los últimos meses" }));
-  container.appendChild(renderStructure(data.structure));
 
-  container.appendChild(el("h3", { text: "El precio de " + data.label + " y tus entradas" }));
-  container.appendChild(el("p", { class: "muted small", text: "Precio de cierre de cada semana (últimos 3 años como máximo). Las líneas verdes son tus 3 entradas y la roja el stop del plan de abajo." }));
-  container.appendChild(el("div", { class: "chart-wrap" }, [buildPriceChart(data)]));
 
-  container.appendChild(el("h3", { text: "¿Cuánto cayeron otras crisis?" }));
-  container.appendChild(el("p", { class: "explain", text: comparisonSentence(data) }));
-  container.appendChild(el("div", { class: "chart-wrap" }, [buildCrisisBars(data)]));
-  container.appendChild(el("p", { class: "muted small", text: "Cada barra es lo máximo que cayó desde su máximo. La barra blanca es la caída de hoy. Las líneas verticales marcan dónde están tu 2.ª entrada, tu 3.ª entrada y el stop." }));
-  container.appendChild(historyTable(data));
 
-  container.appendChild(renderLadder(data));
 
-  const stories = el("details", {}, [el("summary", { text: "¿Qué pasó en cada crisis? (noticias de entonces)" })]);
-  stories.appendChild(el("ul", {}, data.episodes.map((e) => el("li", {}, [
-    el("strong", { text: e.name + ": " }),
-    el("span", { text: e.story + " Máximo el " + dateEs(e.peak_date) + ", fondo el " + dateEs(e.bottom_date) + "." })
-  ]))));
-  container.appendChild(stories);
 
-  container.appendChild(el("h3", { text: "Noticias de ahora" }));
-  const safeNews = (data.news || []).filter((n) => typeof n.link === "string" && n.link.startsWith("https://"));
-  if (safeNews.length) {
-    container.appendChild(el("ul", { class: "news" }, safeNews.map((n) => {
-      const link = el("a", { href: n.link, target: "_blank", rel: "noopener noreferrer", text: n.title });
-      return el("li", {}, [link, el("span", { class: "muted small", text: " · " + (n.publisher || "") + (n.date ? " · " + n.date : "") })]);
-    })));
-  } else {
-    container.appendChild(el("p", { class: "muted", text: "No hay titulares disponibles ahora mismo." }));
-  }
-  (data.notes || []).forEach((note) => container.appendChild(el("p", { class: "muted small", text: note })));
-}
-
-async function loadHistory(ticket, container, button) {
-  const symbol = ticket.ticker;
-  const capital = Number(document.getElementById(ticket.market === "crypto" ? "crypto-capital" : "stock-capital").value);
-  button.disabled = true;
-  container.replaceChildren(el("p", { class: "muted", role: "status", text: "Buscando caídas históricas y noticias…" }));
-  try {
-    const data = await getJson("/api/history/compare?symbol=" + encodeURIComponent(symbol) +
-      "&capital=" + encodeURIComponent(capital > 0 ? capital : 1000));
-    data.ticketInfo = { ticker: ticket.ticker, market: ticket.market, currency: data.currency || ticket.currency };
-    renderHistory(container, data);
-    button.hidden = true;
-  } catch (error) {
-    container.replaceChildren(el("p", { class: "error", text: error.message }));
-  } finally {
-    button.disabled = false;
-  }
-}
-
-// ---------- plan of three entries ----------
-function loadLadders() {
-  try { return A.parseLadders(window.localStorage.getItem(A.LADDER_KEY)); } catch (error) { return []; }
-}
-
-function saveLadders(plans) {
-  try { window.localStorage.setItem(A.LADDER_KEY, JSON.stringify(plans)); return true; } catch (error) { return false; }
-}
-
-function unitsText(units, unitName) {
-  if (unitName === "monedas") return fmt(units, 6) + " monedas";
-  return units + (units === 1 ? " acción" : " acciones");
-}
-
-function renderLadder(data) {
-  const box = el("div", {}, [el("h3", { text: "Plan de 3 entradas y stop" })]);
-  const ladder = data.ladder;
-  if (!ladder) {
-    box.appendChild(el("p", { class: "muted", text: "No se pudo calcular el plan: " + (data.ladder_error || "faltan datos") + "." }));
-    return box;
-  }
-  const cur = data.currency ? " " + data.currency : "";
-  const info = data.ticketInfo || { ticker: data.symbol };
-  box.appendChild(renderAlert(AITraderAlert.ladderAlert(info, ladder, data.current.peak,
-    (data.phase ? "Fase: " + data.phase.phase + ". " : "") + "Compra en 3 partes; si cierra por debajo del SL, se vende todo.",
-    { plans: loadLadders() }), "Alerta: plan de 3 entradas", false));
-  box.appendChild(el("p", { class: "explain", text: ladder.explanation }));
-  const head = el("tr", {}, ["Entrada", "Precio", "Desde el máximo", "Dinero", "Cantidad", "Coste", "De dónde sale"].map((h) => el("th", { text: h })));
-  const rows = ladder.entries.map((e) => el("tr", {}, [
-    el("td", { text: e.n + ".ª" }), el("td", { text: fmt(e.price) + cur }), el("td", { text: fmt(e.drawdown_pct, 0) + "%" }),
-    el("td", { text: e.weight_pct + "%" }),
-    el("td", { text: e.units > 0 ? unitsText(e.units, ladder.unit_name) : "0 (no alcanza)" }),
-    el("td", { text: fmt(e.cost) + cur }), el("td", { class: "small", text: e.source })
-  ])).concat([el("tr", {}, [
-    el("td", { class: "neg", text: "Stop" }), el("td", { class: "neg", text: fmt(ladder.stop.price) + cur }),
-    el("td", { text: fmt(ladder.stop.drawdown_pct, 0) + "%" }), el("td", { text: "–" }), el("td", { text: "Vender todo" }),
-    el("td", { text: "–" }), el("td", { class: "small", text: ladder.stop.source })
-  ])]);
-  box.appendChild(el("div", { class: "table-wrap" }, [el("table", {}, [el("thead", {}, [head]), el("tbody", {}, rows)])]));
-
-  const sHead = el("tr", {}, ["Si entran…", "Cantidad", "Precio medio", "Dinero usado", "Pérdida si salta el stop", "Ganancia si vuelve a la 1.ª entrada"].map((h) => el("th", { text: h })));
-  const sRows = ladder.scenarios.map((sc) => el("tr", {}, [
-    el("td", { text: sc.filled === 1 ? "solo la 1.ª" : sc.filled === 2 ? "la 1.ª y la 2.ª" : "las 3" }),
-    el("td", { text: unitsText(sc.units, ladder.unit_name) }), el("td", { text: fmt(sc.average) + cur }),
-    el("td", { text: fmt(sc.cost) + cur }), el("td", { class: "neg", text: "−" + fmt(sc.loss_at_stop) + cur }),
-    el("td", { class: "pos", text: (sc.gain_if_back_to_first >= 0 ? "+" : "") + fmt(sc.gain_if_back_to_first) + cur })
-  ]));
-  if (sRows.length) box.appendChild(el("div", { class: "table-wrap" }, [el("table", {}, [el("thead", {}, [sHead]), el("tbody", {}, sRows)])]));
-  if (!ladder.enough) {
-    box.appendChild(el("p", { class: "error", text: ladder.min_capital
-      ? "⚠ Con " + fmt(ladder.capital) + cur + " no alcanza para todas las entradas. Escribe arriba, en «Dinero en tu cuenta demo», al menos " +
-        fmt(ladder.min_capital, 0) + cur + " y vuelve a pulsar Analizar y Comparar."
-      : "⚠ Con este dinero no alcanza para todas las entradas." }));
-  }
-  const used = ladder.scenarios.length ? ladder.scenarios[ladder.scenarios.length - 1].cost : 0;
-  box.appendChild(el("p", { class: "muted small", text:
-    "Usarías " + fmt(used) + cur + " de " + fmt(ladder.capital) + cur + ". Cuanto más lejos está el stop, menos dinero se puede usar para no perder más del " +
-    fmt(ladder.risk_percent, 1) + "% del capital." }));
-  box.appendChild(el("p", { class: "muted small", text: ladder.warning }));
-
-  const save = el("button", { type: "button", class: "contrarian", text: "📌 Guardar este plan en papel" });
-  const message = el("p", { class: "muted", role: "status" });
-  save.addEventListener("click", () => {
-    try {
-      const plans = loadLadders();
-      const info = data.ticketInfo || { ticker: data.symbol, market: data.is_crypto ? "crypto" : "stock" };
-      if (plans.some((p) => p.ticker === info.ticker && !p.stopped)) throw new Error("Ya tienes un plan abierto para " + info.ticker + ".");
-      const plan = A.createLadder(info, ladder, new Date());
-      if (!saveLadders(plans.concat([plan]))) throw new Error("No se pudo guardar en este navegador");
-      message.className = "ok";
-      message.textContent = "Plan guardado. En tu cuenta demo: compra la 1.ª entrada ahora y deja órdenes límite para la 2.ª (" +
-        fmt(ladder.entries[1].price) + ") y la 3.ª (" + fmt(ladder.entries[2].price) + "), con stop en " + fmt(ladder.stop.price) + ".";
-      renderScore();
-    } catch (error) {
-      message.className = "error";
-      message.textContent = error.message;
-    }
-  });
-  if (ladder.scenarios.length) box.appendChild(el("div", { class: "decide" }, [save]));
-  box.appendChild(message);
-  return box;
-}
 
 function renderLadderRows() {
   const rows = document.getElementById("ladder-rows");
@@ -1095,37 +599,12 @@ function renderLadderRows() {
 }
 
 // ---------- "Alerta de trading" card ----------
-function alertValue(row) {
-  if (row.value === null || row.value === undefined || row.value === "") return "–";
-  if (!Array.isArray(row.value)) return String(row.value);
-  const joiner = row.joiner || (row.value.length === 2 && row.label === "Entrada" ? " – " : " · ");
-  return row.value.map((v) => fmt(v)).join(joiner);
-}
 
-function renderAlert(alert, title, withLegend = true) {
-  const rows = alert.rows.map((row, i) => {
-    const value = el("div", { class: "alert-value" + (row.tone ? " " + row.tone : ""), text: alertValue(row) });
-    if (row.label === "Comentario" && row.value) value.textContent = "“" + row.value + "”";
-    if (row.status) value.setAttribute("data-alert-status", alert.ticker);
-    if (row.note) value.appendChild(el("small", { text: row.note }));
-    return el("div", { class: "alert-row" }, [el("span", { class: "num", text: String(i + 1) }), el("span", { class: "alert-label", text: row.label }), value]);
-  });
-  const card = el("div", { class: "alert-card" }, [
-    el("div", { class: "alert-title" }, [el("strong", { text: "🔔 " + title }), el("span", { class: "alert-badge", text: "IA · PAPER" })])
-  ].concat(rows, [el("p", { class: "muted small", text: "Calculada por la IA con fines educativos. No es una recomendación ni se envía ninguna orden." })]));
-  const legend = el("details", { class: "alert-legend", open: "" }, [el("summary", { text: "¿Qué significa cada línea?" })].concat(
-    AITraderAlert.LEGEND.map(([name, text], i) => el("div", { class: "item" }, [
-      el("span", { class: "num", text: String(i + 1) }), el("div", {}, [el("strong", { text: name }), el("p", { text: text })])
-    ]))));
-  return withLegend ? el("div", { class: "alert-wrap" }, [card, legend]) : el("div", { class: "alert-wrap", style: "grid-template-columns: minmax(0, 560px)" }, [card]);
-}
 
 function refreshAlertStatus() {
-  const records = loadRecords(), plans = loadLadders();
+  const records = loadRecords();
   document.querySelectorAll("[data-alert-status]").forEach((node) => {
-    const ticker = node.getAttribute("data-alert-status");
-    const isLadder = Boolean(node.closest(".history"));
-    node.textContent = isLadder ? AITraderAlert.ladderStatus(plans, ticker) : AITraderAlert.statusFor(records, ticker, new Date());
+    node.textContent = AITraderAlert.statusFor(records, node.getAttribute("data-alert-status"), new Date());
   });
 }
 

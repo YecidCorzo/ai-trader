@@ -268,6 +268,33 @@ class HistoryRouteTests(unittest.TestCase):
                                side_effect=mh.StockDataError("Solo EE. UU. y Europa", 400)):
             self.assertEqual(self.client.get("/api/history/compare", params={"symbol": "7203.T"}).status_code, 400)
 
+    def test_company_names_are_looked_up_when_not_a_ticker(self):
+        payload = {"symbol": "COIN", "episodes": [], "mode": "paper"}
+        calls = []
+
+        def compare(symbol, **_):
+            calls.append(symbol)
+            if symbol == "COINBASE":
+                raise mh.StockDataError("No se encontró ese ticker", 404)
+            return payload
+        with mock.patch.object(stock_routes, "compare_history", side_effect=compare), \
+                mock.patch.object(stock_routes, "search_ticker", return_value={"ticker": "COIN", "name": "Coinbase"}) as search:
+            res = self.client.get("/api/history/compare", params={"symbol": "Coinbase"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(calls, ["COINBASE", "COIN"])
+        search.assert_called_once()
+        stock_routes._history_cache.clear()
+        calls.clear()
+        with mock.patch.object(stock_routes, "compare_history", side_effect=compare), \
+                mock.patch.object(stock_routes, "search_ticker", return_value={"ticker": "BAC", "name": "Bank of America"}):
+            res = self.client.get("/api/history/compare", params={"symbol": "Bank of America"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(calls, ["BAC"])
+        with mock.patch.object(stock_routes, "compare_history", side_effect=mh.StockDataError("No se encontró ese ticker", 404)), \
+                mock.patch.object(stock_routes, "search_ticker") as search:
+            self.assertEqual(self.client.get("/api/history/compare", params={"symbol": "SOLUSDT"}).status_code, 404)
+        search.assert_not_called()
+
 
 
 def wave(turns, steps=8, tail=7):

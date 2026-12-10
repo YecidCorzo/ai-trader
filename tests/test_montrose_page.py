@@ -11,33 +11,36 @@ class MontrosePageTests(unittest.TestCase):
     def setUpClass(cls):
         cls.dashboard = (FRONTEND / "index.html").read_text(encoding="utf-8")
         cls.page = (FRONTEND / "montrose.html").read_text(encoding="utf-8")
+        cls.news = (FRONTEND / "noticias.html").read_text(encoding="utf-8")
+        cls.news_js = (FRONTEND / "noticias.js").read_text(encoding="utf-8")
+        cls.common_js = (FRONTEND / "faro_common.js").read_text(encoding="utf-8")
 
     def test_dashboard_links_to_the_new_page_from_the_left_bar(self):
         nav = re.search(r'<nav class="side-nav".*?</nav>', self.dashboard, re.DOTALL)
         self.assertIsNotNone(nav)
         self.assertIn('href="/dashboard/montrose.html"', nav.group(0))
         self.assertIn("Trading Faro", nav.group(0))
-        # Line icons: a coin for crypto, a stock chart for shares and a document for the
-        # documentation page, all hidden from screen readers.
+        # Line icons: a coin for crypto, a stock chart for shares and a newspaper for the
+        # Noticias page (crises, cycles, plan of 3 entries, headlines and documentation).
         self.assertEqual(nav.group(0).count('class="nav-icon"'), 3)
         self.assertIn("Cripto", nav.group(0))
         self.assertIn("Acciones", nav.group(0))
 
     def test_both_pages_share_the_same_icons(self):
-        icons = [re.findall(r'<svg class="nav-icon".*?</svg>', html, re.DOTALL) for html in (self.dashboard, self.page)]
+        icons = [re.findall(r'<svg class="nav-icon".*?</svg>', html, re.DOTALL)
+                 for html in (self.dashboard, self.page, self.news)]
         self.assertEqual(icons[0], icons[1])
+        self.assertEqual(icons[0], icons[2])
 
     def test_page_links_back_and_loads_its_logic(self):
         self.assertIn('href="/dashboard/"', self.page)
         self.assertIn('src="/dashboard/approval_journal.js"', self.page)
         self.assertIn("/api/stocks/plan", self.page)
         self.assertIn("/api/trend-signals", self.page)
-        self.assertIn("/api/history/compare", self.page)
         self.assertIn("Yo compraría igual", self.page)
         self.assertIn("renderStructure", self.page)
-        self.assertIn("Plan de 3 entradas", self.page)
-        self.assertIn("buildPriceChart", self.page)
-        self.assertIn("buildCrisisBars", self.page)
+        self.assertIn('src="/dashboard/faro_common.js"', self.page)
+        self.assertIn('href="/dashboard/faro.css"', self.page)
         self.assertIn('src="/dashboard/trade_alert.js"', self.page)
         self.assertIn("/api/plan?symbol=", self.page)
         self.assertIn('value="SOLUSDT"', self.page)
@@ -52,14 +55,36 @@ class MontrosePageTests(unittest.TestCase):
         self.assertNotIn("innerHTML", panel)
         self.assertIn("openFromLink", self.page)
 
-    def test_documentation_page_has_its_own_icon_on_every_sidebar(self):
-        docs = (FRONTEND / "docs.html").read_text(encoding="utf-8")
-        for page in (self.dashboard, self.page, docs):
+    def test_noticias_page_has_its_own_icon_on_every_sidebar(self):
+        for page in (self.dashboard, self.page, self.news):
             nav = re.search(r'<nav class="side-nav".*?</nav>', page, re.DOTALL).group(0)
-            self.assertIn('href="/dashboard/docs.html"', nav)
-        self.assertIn("1. Reglas que usa la IA", docs)
-        self.assertIn("3. Diagrama de flujo del proyecto", docs)
+            self.assertIn('href="/dashboard/noticias.html"', nav)
+            self.assertNotIn("docs.html", nav)
+        self.assertIn('href="/dashboard/noticias.html" aria-current="page"', self.news)
+
+    def test_crises_cycle_ladder_news_and_docs_live_in_noticias(self):
+        for name in ("buildPriceChart", "buildCrisisBars", "renderPhase", "renderLadder", "historyTable"):
+            self.assertIn("function " + name + "(", self.news_js)
+            self.assertNotIn("function " + name + "(", self.page)
+        self.assertIn("/api/history/compare?symbol=", self.news_js)
+        self.assertIn("Noticias de ahora", self.news_js)
+        self.assertIn("Guardar este plan en papel", self.news_js)
+        self.assertIn('id="documentacion"', self.news)
+        self.assertIn("1. Reglas que usa la IA", self.news)
+        self.assertIn("3. Diagrama de flujo del proyecto", self.news)
+        for src in ("approval_journal.js", "trade_alert.js", "faro_common.js", "noticias.js"):
+            self.assertIn(f'src="/dashboard/{src}"', self.news)
+        # The ticket links to Noticias for its market; the old documentation address redirects there.
+        self.assertIn('"/dashboard/noticias.html?symbol="', self.page)
+        docs = (FRONTEND / "docs.html").read_text(encoding="utf-8")
+        self.assertIn("url=/dashboard/noticias.html#documentacion", docs)
         self.assertNotIn("<script", docs)
+
+    def test_new_scripts_never_inject_html(self):
+        for code in (self.news_js, self.common_js):
+            self.assertNotIn("innerHTML", code)
+            self.assertNotIn("insertAdjacentHTML", code)
+        self.assertIn('n.link.startsWith("https://")', self.news_js)
 
     def test_validated_btc_eth_daily_ticket_uses_a_real_stop(self):
         # The trend-change level is a note, the SL comes from /api/plan (2 ATR) with the validated direction.
@@ -68,9 +93,8 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIn("exit_level", self.page)
 
     def test_page_is_called_trading_faro_everywhere(self):
-        docs = (FRONTEND / "docs.html").read_text(encoding="utf-8")
         panel = (FRONTEND / "montrose_panel.js").read_text(encoding="utf-8")
-        for text in (self.page, self.dashboard, docs, panel):
+        for text in (self.page, self.dashboard, self.news, self.news_js, panel):
             self.assertNotIn("Montrose", re.sub(r"montrose[\w.-]*", "", text))
         self.assertIn("<title>AI TRADER · Trading Faro</title>", self.page)
         self.assertIn("Vista Trading Faro", self.dashboard)
