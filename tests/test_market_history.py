@@ -283,6 +283,13 @@ class HistoryRouteTests(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(calls, ["COINBASE", "COIN"])
         search.assert_called_once()
+        stock_routes._history_cache.clear()
+        calls.clear()
+        with mock.patch.object(stock_routes, "compare_history", side_effect=compare), \
+                mock.patch.object(stock_routes, "search_ticker", return_value={"ticker": "BAC", "name": "Bank of America"}):
+            res = self.client.get("/api/history/compare", params={"symbol": "Bank of America"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(calls, ["BAC"])
         with mock.patch.object(stock_routes, "compare_history", side_effect=mh.StockDataError("No se encontró ese ticker", 404)), \
                 mock.patch.object(stock_routes, "search_ticker") as search:
             self.assertEqual(self.client.get("/api/history/compare", params={"symbol": "SOLUSDT"}).status_code, 404)
