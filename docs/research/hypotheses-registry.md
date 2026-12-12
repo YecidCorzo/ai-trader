@@ -12,6 +12,7 @@ removed or edited, except to add a link.
 | 2 | 2026-11 | AdvancedStrategy multi-symbol `ADV-MULTI-9USDT-1H-…-v2` | 9 USDT pairs, 1h | **NO_GO** | [run #14](advanced-strategy-acceptance-multi-symbol-v2-run-14.md) |
 | 3 | 2026-12-03 | Trend long/short `TREND-LS-BTCETH-PERP-1D-SMA50-100-200-VT20-v1` | BTC+ETH perps 1d, hold-out 2024-01..2026-11 | **GO** (7/7, thin margin) | [hold-out](trend-long-short-v1-holdout-run.md) |
 | 4 | 2026-12-05 | Transfer exam of the unchanged v1 rule to SOLUSDT | SOL perp 1d | **NO_GO** (4/7) | [result](trend-long-short-v1-sol-transfer-result.md) |
+| 5 | 2026-12-12 | EMA 5/21 cross toward EMA 55, stop EMA 13 `EMACROSS-BTCETH-PERP-6H-EMA5-21-T55-S13-v1` | BTC+ETH perps 6h, hold-out 2024-01..2026-11 | Pending (registered, not evaluated) | [pre-registration](ema-cross-6h-v1-preregistration.md) |
 
 Row 4 tested the **already chosen** rule on another coin, so it did not select
 v1 and does not add to v1's selection count. It does count for the family:
