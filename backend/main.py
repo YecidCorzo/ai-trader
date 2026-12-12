@@ -44,6 +44,10 @@ try:
     from backend.api.stock_routes import router as stock_router
 except ImportError:
     from api.stock_routes import router as stock_router
+try:
+    from backend.api.quant_routes import router as quant_router
+except ImportError:
+    from api.quant_routes import router as quant_router
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +72,7 @@ app = FastAPI(title="AI Trader API")
 app.include_router(paper_router)
 app.include_router(coinbase_router)
 app.include_router(stock_router)
+app.include_router(quant_router)
 market_service = MarketService("SOLUSDT")
 
 # Read-only dashboard markets. SOL/USDT stays the default so existing clients
