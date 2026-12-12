@@ -24,7 +24,7 @@ NEXUS («Laboratorio de Trading») es un módulo independiente de AI Trader para
 
 - **Lectura web:** las rutas `/api/nexus/*` abren la base de NEXUS en modo SQLite `mode=ro`. Físicamente no pueden escribir.
 - **Escritura:** solo la herramienta de línea de comandos y el código de investigación (por ahora, tests), a través de `KnowledgeCore`.
-- **Datos de mercado:** adaptadores que envuelven los clientes existentes de AI Trader con un proxy `ReadOnlyView` que solo deja pasar métodos `get_*` autorizados.
+- **Datos de mercado:** adaptadores que usan los clientes existentes de AI Trader a través de `ReadOnlyView` (lista de permisos de diseño, no un sandbox), sin guardar ni exponer el servicio, y que entregan solo datos.
 
 ## 2. Árbol de archivos (Fase 1)
 
@@ -45,7 +45,7 @@ backend/
     storage/
       db.py                       conexiones rw/ro, migraciones con checksum
       knowledge_core.py           registro científico append-only
-      migrations/0001_nexus_core.sql
+      migrations/0001_nexus_core.sql, 0002_datasets_not_empty.sql
     normalization/candles.py      Candle normalizada + informe de calidad
     ingestion/
       base.py                     ReadOnlyView y contrato de fuentes
@@ -80,6 +80,7 @@ La web **nunca crea ni migra** la base de NEXUS: hay que ejecutar `init-db` ante
 Ver `NEXUS_DATA_DICTIONARY.md` (esquema) y `NEXUS_RESEARCH_METHODOLOGY.md` (protocolo). Resumen:
 
 1. **Pre-registro:** `propose` guarda la versión 1 del diseño (pregunta, hipótesis, fundamento, variables, ecuaciones, parámetros, configuración, fuentes, periodo, hold-out sellado, semillas, resultado esperado). No admite resultados.
+   Tampoco se aceptan resultados ni métricas en `APPROVED_FOR_EXPERIMENT` ni en `NEEDS_MORE_DATA`: solo a partir de `RUNNING`.
 2. **Aprobación humana:** pasar a `APPROVED_FOR_EXPERIMENT`, `VALIDATED_RESEARCH` o `PAPER_CANDIDATE` exige actor humano y referencia de aprobación.
 3. **Diseño congelado:** tras la aprobación, cualquier cambio en los campos pre-registrados se rechaza; un diseño nuevo es un experimento nuevo.
 4. **Versiones:** los resultados, métricas, refutaciones y decisión se añaden como versiones nuevas, consecutivas y con motivo. Nada se sobrescribe.

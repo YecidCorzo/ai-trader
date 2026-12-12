@@ -37,7 +37,7 @@ class StorageTests(KnowledgeCoreTestCase):
         self.assertEqual(schema_version(self.db), len(list(MIGRATIONS_DIR.glob("*.sql"))))
         self.db.close()
         self.db = open_writable(self.path)  # reopening is idempotent
-        self.assertEqual(schema_version(self.db), 1)
+        self.assertEqual(schema_version(self.db), len(list(MIGRATIONS_DIR.glob("*.sql"))))
 
     def test_refuses_a_foreign_sqlite_file(self):
         other = Path(self._tmp.name) / "other.sqlite3"
@@ -139,10 +139,34 @@ class ExperimentLifecycleTests(KnowledgeCoreTestCase):
                               change_reason="Nota de limitación")
         self.assertEqual(kc.get_experiment(self.db, experiment_id)["current_version"], 3)
 
-    def test_no_results_before_running(self):
+    def test_results_and_metrics_only_from_running_on(self):
         experiment_id = self.core.propose("x", design(), actor="PO")
+        for outcome in ({"results": {"b": 1}}, {"metrics": {"sharpe": 3}}):
+            with self.subTest(state="PROPOSED", **{"outcome": str(outcome)}), \
+                    self.assertRaises(ImmutableRecordError):
+                self.core.add_version(experiment_id, design(**outcome), actor="PO", change_reason="r")
+        self.core.transition(experiment_id, S.APPROVED_FOR_EXPERIMENT, actor="PO", actor_type="human",
+                             reason="Diseño revisado", approval_reference="acta-1")
+        for outcome in ({"results": {"b": 1}}, {"metrics": {"sharpe": 3}}):
+            with self.subTest(state="APPROVED_FOR_EXPERIMENT", **{"outcome": str(outcome)}), \
+                    self.assertRaises(ImmutableRecordError):
+                self.core.add_version(experiment_id, design(**outcome), actor="nexus", change_reason="r")
+        self.assertEqual(kc.get_experiment(self.db, experiment_id)["current_version"], 1)
+        self.core.transition(experiment_id, S.RUNNING, actor="nexus", actor_type="system", reason="inicio")
+        self.assertEqual(self.core.add_version(experiment_id, design(results={"b": 1}, metrics={"brier": 0.2}),
+                                               actor="nexus", change_reason="Resultados"), 2)
+        # Later states keep the existing integrity rules.
+        self.core.transition(experiment_id, S.VALIDATION_PENDING, actor="nexus", actor_type="system", reason="v")
+        self.assertEqual(self.core.add_version(
+            experiment_id, design(results={"b": 1}, metrics={"brier": 0.2},
+                                  refutation_attempts=["permutación de etiquetas"]),
+            actor="skeptic", change_reason="Refutación"), 3)
         with self.assertRaises(ImmutableRecordError):
-            self.core.add_version(experiment_id, design(metrics={"sharpe": 3}), actor="PO", change_reason="r")
+            self.core.add_version(experiment_id, design(hypothesis="otra", results={"b": 1}),
+                                  actor="nexus", change_reason="r")
+        self.core.transition(experiment_id, S.NEEDS_MORE_DATA, actor="nexus", actor_type="system", reason="d")
+        with self.assertRaises(ImmutableRecordError):
+            self.core.add_version(experiment_id, design(results={"b": 2}), actor="nexus", change_reason="r")
 
     def test_agents_cannot_approve_or_promote(self):
         experiment_id = self.core.propose("x", design(), actor="PO")
@@ -216,6 +240,26 @@ class ImmutabilityAndAuditTests(KnowledgeCoreTestCase):
             actor="nexus", dataset_id=first[0])
         self.assertEqual((first, second), (("DS-0001", 1), ("DS-0001", 2)))
         self.assertEqual(len(kc.list_datasets(self.db)), 2)
+
+    def test_empty_series_cannot_be_registered(self):
+        from nexus.errors import DataQualityError
+        from nexus.normalization.candles import candles_sha256, quality_report
+        empty_quality = quality_report([], interval="1d", now_ms=0)
+        common = dict(source="binance_spot_klines", venue="binance", instrument_type="spot", symbol="BTCUSDT",
+                      interval="1d", period_start=None, period_end=None, content_sha256=candles_sha256([]),
+                      provenance={}, actor="nexus")
+        with self.assertRaises(DataQualityError):
+            self.core.register_dataset(row_count=0, quality=empty_quality, **common)
+        with self.assertRaises(DataQualityError):
+            self.core.register_dataset(row_count=5, quality=empty_quality, **common)
+        # The database refuses it as well, even if the Python check were bypassed.
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO datasets (dataset_id, version, source, venue, instrument_type, symbol, interval, "
+                "row_count, content_sha256, provenance_json, quality_json, created_at) "
+                "VALUES ('DS-0009', 1, 's', 'v', 'spot', 'BTCUSDT', '1d', 0, 'h', '{}', '{}', 'now')")
+        self.assertEqual(kc.list_datasets(self.db), [])
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0], 0)
 
 
 if __name__ == "__main__":

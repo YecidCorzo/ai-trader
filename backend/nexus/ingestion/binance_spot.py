@@ -46,8 +46,9 @@ class BinanceSpotCandleAdapter:
         interval_ms(interval)
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= MAX_LIMIT:
             raise ValueError(f"limit debe estar entre 1 y {MAX_LIMIT}")
-        service = ReadOnlyView(self._factory(symbol), ALLOWED_METHODS)
-        rows = service.get_candles(interval=interval, limit=limit, closed_only=True)
+        # The service lives only inside this call: never stored, returned or exposed.
+        rows = ReadOnlyView(self._factory(symbol), ALLOWED_METHODS).get_candles(
+            interval=interval, limit=limit, closed_only=True)
         candles = [from_binance_kline(row, venue="binance", instrument_type="spot",
                                       symbol=symbol, interval=interval) for row in rows]
         report = quality_report(candles, interval=interval, now_ms=int(self._clock() * 1000))

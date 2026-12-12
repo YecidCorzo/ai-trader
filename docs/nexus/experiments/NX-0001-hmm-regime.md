@@ -27,5 +27,6 @@
 - **Validación:** walk-forward expansivo, reajuste cada 90 días, embargo de 20 días; hold-out final evaluado una sola vez.
 - **Referencias:** persistencia de la volatilidad de 20 días; frecuencia histórica del signo.
 
-## Ensayo previo
-El PR #206 ya observó un resultado en un hold-out móvil de 365 días. Esa observación cuenta como ensayo previo de la familia y no se usa como evidencia.
+## Exploración previa y DSR
+- El PR #206 ya observó un resultado en un hold-out móvil de 365 días. Se conserva como **exploración previa no pre-registrada** y como **limitación metodológica**; no se usa como evidencia.
+- NX-0001 es un experimento de **clasificación de regímenes**, no una estrategia: queda registrado en el Knowledge Core de NEXUS, pero **no cuenta automáticamente como ensayo de estrategia** para el Deflated Sharpe Ratio. Si en el futuro una estrategia usa estos regímenes, será un experimento nuevo que sí contará.

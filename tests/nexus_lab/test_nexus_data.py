@@ -1,7 +1,9 @@
 import unittest
 
 from nexus.errors import DataQualityError
-from nexus.ingestion.base import ReadOnlyView
+import json
+
+from nexus.ingestion.base import ReadOnlyView, to_serializable
 from nexus.ingestion.binance_spot import BinanceSpotCandleAdapter
 from nexus.normalization.candles import (
     candles_sha256, from_binance_kline, quality_report, require_quality,
@@ -48,6 +50,24 @@ class QualityReportTests(unittest.TestCase):
         self.assertEqual(report["misaligned"], 1)
         with self.assertRaises(DataQualityError):
             require_quality(report)
+
+    def test_empty_series_is_not_ok(self):
+        report = quality_report([], interval="1h", now_ms=NOW)
+        self.assertFalse(report["ok"])
+        self.assertTrue(report["empty"])
+        self.assertEqual((report["rows"], report["coverage"]), (0, 0.0))
+        self.assertTrue(any("sin datos" in issue["issue"] for issue in report["issues"]))
+        with self.assertRaisesRegex(DataQualityError, "vacía"):
+            require_quality(report)
+
+    def test_adapter_reports_an_empty_response_as_not_ok(self):
+        class EmptyService(FakeMarketService):
+            def get_candles(self, interval="5m", limit=100, closed_only=False):
+                return []
+        adapter = BinanceSpotCandleAdapter(service_factory=EmptyService, clock=lambda: NOW / 1000)
+        result = adapter.fetch_closed_candles("BTCUSDT", "1h", 10)
+        self.assertFalse(result["quality"]["ok"])
+        self.assertTrue(result["quality"]["empty"])
 
     def test_malformed_rows_are_rejected_not_repaired(self):
         with self.assertRaises(DataQualityError):
@@ -108,6 +128,22 @@ class ReadOnlyAdapterTests(unittest.TestCase):
                 getattr(view, name)
         with self.assertRaises(PermissionError):
             view.anything = 1
+
+    def test_adapter_keeps_no_service_and_returns_only_data(self):
+        result = self.adapter.fetch_closed_candles("BTCUSDT", "1h", 3)
+        service = FakeMarketService.instances[-1]
+        for value in vars(self.adapter).values():
+            self.assertIsNot(value, service)
+            self.assertNotIsInstance(value, (FakeMarketService, ReadOnlyView))
+        plain = to_serializable(result)
+        self.assertEqual(json.loads(json.dumps(plain)), plain)
+        self.assertEqual(plain["candles"][0]["symbol"], "BTCUSDT")
+
+    def test_serializer_refuses_non_data_objects(self):
+        for value in (FakeMarketService("BTCUSDT"), {"svc": ReadOnlyView(object(), frozenset({"get_candles"}))},
+                      [len], object()):
+            with self.subTest(value=type(value).__name__), self.assertRaises(TypeError):
+                to_serializable(value)
 
     def test_read_only_view_refuses_dangerous_allow_lists(self):
         for allowed in ({"place_order"}, {"get_account"}, {"cancel_all"}, {"get_open_orders"}, {"post_trade"}):

@@ -58,6 +58,10 @@ DESIGN_EDITABLE_STATES = frozenset({S.PROPOSED, S.NEEDS_MORE_DATA})
 
 TERMINAL_STATES = frozenset({S.REJECTED})
 
+# No results or metrics may be recorded in these states: an experiment produces
+# results only once it is RUNNING (and in the states that follow it).
+RESULTS_FORBIDDEN_STATES = frozenset({S.PROPOSED, S.APPROVED_FOR_EXPERIMENT, S.NEEDS_MORE_DATA})
+
 
 def check_transition(current: ExperimentStatus, target: ExperimentStatus,
                      actor_type: ActorType, approval_reference: str | None) -> None:

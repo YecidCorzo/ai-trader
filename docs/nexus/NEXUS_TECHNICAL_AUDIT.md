@@ -384,3 +384,12 @@ Resultado de la revisión de la Fase 0: **APROBADO CON CAMBIOS**. Se autoriza la
 | `backend/main.py` | Aprobado con cambios: router propio, `NEXUS_ENABLED=false` por defecto, AI Trader sigue si NEXUS falla, errores registrados, sin `except Exception` genérico | `backend/nexus/integration.py` + función `_mount_optional_nexus` en `main.py` |
 | Barra lateral | Aprobado: 3 HTML + tests; sustituir el test rígido de 3 iconos por comprobaciones de elementos esperados | Se hará en la Fase 3 (dashboard), que es donde existe la página |
 | Dependencias | Aprobado: `requirements-nexus.txt` separado, evaluar NumPy/SciPy/Statsmodels/Arch progresivamente; PySR aplazado | Fase 1 no añade dependencias. El archivo se crea en la Fase 4 cuando haya un primer uso justificado |
+
+### Segunda revisión (PR #208, 2026-12-12): APROBADO CON CAMBIOS
+
+| Corrección pedida | Aplicada |
+|---|---|
+| Sin resultados ni métricas antes de `RUNNING` (también en `APPROVED_FOR_EXPERIMENT`) | `RESULTS_FORBIDDEN_STATES` en `states.py`; test `test_results_and_metrics_only_from_running_on` |
+| Serie vacía: `ok=False`, problema explícito, no registrable como dataset | `quality_report`, `require_quality`, `register_dataset`, migración `0002_datasets_not_empty.sql`; tests de regresión |
+| `ReadOnlyView` descrito como lista de permisos, no sandbox; servicio encapsulado; agentes solo con datos serializados | Docstrings, `to_serializable`, `NEXUS_SECURITY_MODEL.md`; tests de encapsulación y serialización |
+| NX-0001 solo en el registro de NEXUS, sin contar para el DSR; PR #206 como exploración previa | `NX-0001.json` (`experiment_kind`, `dsr_trial_accounting`), metodología y roadmap |

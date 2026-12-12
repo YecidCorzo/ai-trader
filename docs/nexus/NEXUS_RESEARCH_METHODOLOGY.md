@@ -25,7 +25,7 @@ Niveles de evidencia: **exploración** (no se registra como descubrimiento) → 
 2. **Diseño congelado.** Cambiar hipótesis, variables, periodo, parámetros, semillas u hold-out tras aprobar exige un experimento nuevo (y cuenta como ensayo adicional).
 3. **Hold-out sellado por fechas fijas.** Nunca una ventana móvil relativa a "hoy". En Fase 4 se añadirá un contador de accesos.
 4. **Clasificar ≠ operar.** Un modelo (p. ej. de régimen) se evalúa como modelo probabilístico; una estrategia basada en él es otro experimento.
-5. **Contar todos los ensayos.** El número de experimentos de una familia alimenta el Deflated Sharpe Ratio (`services/deflated_sharpe.py`, reutilizable).
+5. **Contar todos los ensayos, cada uno en su familia.** Todos los experimentos quedan en el Knowledge Core. Solo los experimentos de **estrategia de trading** cuentan como ensayos para el Deflated Sharpe Ratio (`services/deflated_sharpe.py`). Los experimentos de clasificación o predicción (como NX-0001, régimen de mercado) no son estrategias y no se suman automáticamente al DSR; si más adelante una estrategia usa sus resultados, esa estrategia será un experimento nuevo que sí contará. Las observaciones previas no pre-registradas se documentan como exploración y limitación metodológica.
 6. **Cálculo determinista.** Los números salen de código versionado con semillas; los LLM pueden redactar, nunca calcular.
 7. **Un backtest positivo no demuestra rentabilidad futura.**
 

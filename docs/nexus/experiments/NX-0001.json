@@ -35,6 +35,8 @@
       "walk_forward": {"scheme": "expanding", "refit_every_days": 90, "embargo_days": 20},
       "baselines": ["volatilidad de los últimos 20 días (persistencia)", "frecuencia histórica del signo"],
       "metrics": ["log-verosimilitud fuera de muestra", "BIC", "ARI entre semillas", "duración media de estados", "Brier score", "log loss", "error de calibración (ECE, 10 bins)", "QLIKE para volatilidad"],
+      "experiment_kind": "classification",
+      "dsr_trial_accounting": "No cuenta como ensayo de estrategia para el Deflated Sharpe Ratio: es un experimento de clasificación de regímenes, no una estrategia de trading.",
       "strategy_evaluation": "fuera de alcance de NX-0001: cualquier regla LONG/SHORT basada en regímenes será un experimento distinto, pre-registrado aparte, con perpetuos y funding"
     },
     "data_sources": [
@@ -50,7 +52,7 @@
     "results": {},
     "metrics": {},
     "limitations": [
-      "Hereda del PR #206 un resultado ya observado (hold-out móvil de 365 días): esa observación cuenta como ensayo previo y no se usa como evidencia.",
+      "Hereda del PR #206 un resultado ya observado (hold-out móvil de 365 días): se conserva como exploración previa no pre-registrada y limitación metodológica; no se usa como evidencia.",
       "Los cortos simulados sobre spot del PR #206 no se usan como evidencia de rentabilidad.",
       "Solo 3 activos; SOL tiene historia desde 2020.",
       "Las features de 20 días introducen retraso en la detección."

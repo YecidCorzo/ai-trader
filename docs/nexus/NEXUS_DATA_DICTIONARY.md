@@ -1,6 +1,6 @@
 # NEXUS — Diccionario de datos
 
-Base: `data/nexus_research.sqlite3` (o `NEXUS_DB_PATH`). `PRAGMA application_id = 0x4E585553` ("NXUS"). Esquema v1: `backend/nexus/storage/migrations/0001_nexus_core.sql`. Fechas en ISO-8601 UTC. JSON canónico (claves ordenadas, sin NaN/infinito).
+Base: `data/nexus_research.sqlite3` (o `NEXUS_DB_PATH`). `PRAGMA application_id = 0x4E585553` ("NXUS"). Esquema v2: `backend/nexus/storage/migrations/0001_nexus_core.sql` y `0002_datasets_not_empty.sql`. Fechas en ISO-8601 UTC. JSON canónico (claves ordenadas, sin NaN/infinito).
 
 ## nexus_schema_migrations
 | Columna | Tipo | Descripción |
@@ -55,10 +55,10 @@ El estado actual es el último evento. La fecha de aprobación es la del último
 |---|---|
 | dataset_id, version | `DS-0000`, versión |
 | source, venue, instrument_type, symbol, interval | Origen y tipo (`spot`, `perpetual`, `stock`, `index`, `news`, `other`) |
-| period_start, period_end, row_count | Cobertura |
+| period_start, period_end, row_count | Cobertura. `row_count ≥ 1`: una serie vacía nunca es un dataset válido (comprobado en código y por el trigger `datasets_not_empty`) |
 | content_sha256 | Hash de las velas normalizadas |
 | provenance_json | Endpoint, fecha de lectura, parámetros |
-| quality_json | Informe de calidad (duplicados, huecos, velas abiertas, valores inválidos…) |
+| quality_json | Informe de calidad (`ok`, `empty`, duplicados, huecos, velas abiertas, valores inválidos…). Cero velas ⇒ `ok=false`, `empty=true` y problema «sin datos» |
 
 ## audit_log (inmutable, encadenado)
 | Columna | Descripción |

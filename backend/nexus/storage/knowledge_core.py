@@ -21,9 +21,9 @@ from contextlib import contextmanager
 
 from ..domain.models import DATASET_ID, EXPERIMENT_ID, PREREGISTERED_FIELDS, ExperimentDesign
 from ..domain.states import (
-    DESIGN_EDITABLE_STATES, TERMINAL_STATES, ActorType, ExperimentStatus, check_transition,
+    DESIGN_EDITABLE_STATES, RESULTS_FORBIDDEN_STATES, TERMINAL_STATES, ActorType, ExperimentStatus, check_transition,
 )
-from ..errors import ImmutableRecordError, InvalidTransitionError, RecordNotFoundError
+from ..errors import DataQualityError, ImmutableRecordError, InvalidTransitionError, RecordNotFoundError
 from ..reproducibility import (
     canonical_json, current_code_commit, environment_fingerprint, sha256_json, sha256_text, utc_now,
 )
@@ -268,8 +268,11 @@ class KnowledgeCore:
                         "El diseño pre-registrado ya está congelado; cambiarlo exige un experimento nuevo. "
                         f"Campos modificados: {', '.join(changed)}"
                     )
-            elif design.results or design.metrics:
-                raise ImmutableRecordError("No se registran resultados antes de aprobar y ejecutar el experimento")
+            if status in RESULTS_FORBIDDEN_STATES and (design.results or design.metrics):
+                raise ImmutableRecordError(
+                    f"{experiment_id} está {status.value}: no se registran resultados ni métricas "
+                    "hasta que el experimento esté RUNNING"
+                )
             version = latest["version"] + 1
             row = self._insert_version(experiment_id, version, design, actor, change_reason, status)
             self._audit(actor, "experiment.version_added", "experiment", experiment_id,
@@ -300,7 +303,15 @@ class KnowledgeCore:
                          interval: str, period_start: str | None, period_end: str | None,
                          row_count: int, content_sha256: str, provenance: dict, quality: dict,
                          actor: str, dataset_id: str | None = None) -> tuple[str, int]:
-        """Record a dataset version (what was read, from where, its hash and quality)."""
+        """Record a dataset version (what was read, from where, its hash and quality).
+
+        An empty series is never a valid dataset: zero rows, or a quality report
+        that says the data is empty, are refused (the database refuses it too).
+        """
+        if not isinstance(row_count, int) or isinstance(row_count, bool) or row_count < 1:
+            raise DataQualityError("Un dataset sin filas no puede registrarse")
+        if quality.get("empty") or quality.get("rows") == 0:
+            raise DataQualityError("El informe de calidad indica que no hay datos")
         with self._transaction():
             if dataset_id is None:
                 row = self._db.execute("SELECT MAX(dataset_id) FROM datasets").fetchone()

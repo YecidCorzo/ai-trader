@@ -116,12 +116,15 @@ def quality_report(candles: list, *, interval: str, now_ms: int) -> dict:
                 issues.append({"index": index, "issue": "hueco", "missing_candles": delta // step - 1,
                                "after_open_time_ms": previous.open_time_ms})
         previous = candle
-    ok = not (duplicates or gaps or out_of_order or forming or invalid or misaligned)
+    empty = not candles
+    if empty:
+        issues.append({"index": None, "issue": "sin datos: la serie no tiene velas"})
+    ok = not (empty or duplicates or gaps or out_of_order or forming or invalid or misaligned)
     first = candles[0].open_time_ms if candles else None
     last = candles[-1].open_time_ms if candles else None
     expected = (last - first) // step + 1 if candles else 0
     return {
-        "ok": ok, "rows": len(candles), "first_open_time_ms": first, "last_open_time_ms": last,
+        "ok": ok, "empty": empty, "rows": len(candles), "first_open_time_ms": first, "last_open_time_ms": last,
         "expected_rows": expected, "coverage": round(len(seen) / expected, 6) if expected else 0.0,
         "duplicates": duplicates, "gaps": gaps, "missing_candles": missing,
         "out_of_order": out_of_order, "misaligned": misaligned, "forming": forming,
@@ -130,6 +133,8 @@ def quality_report(candles: list, *, interval: str, now_ms: int) -> dict:
 
 
 def require_quality(report: dict) -> None:
+    if report.get("empty"):
+        raise DataQualityError("Sin datos de mercado: la serie está vacía")
     if not report["ok"]:
         raise DataQualityError(
             "Datos de mercado con problemas de calidad: "
