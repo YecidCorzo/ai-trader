@@ -109,6 +109,12 @@
     .trend-badge { font-size: 30px; font-weight: 800; letter-spacing: 1px; }
     .trend-long { color: #22c55e; } .trend-short { color: #ef4444; }
     .trend-legend { font-size: 14px; color: #96a4bc; margin-top: 8px; }
+    .ema-toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 10px; }
+    .ema-toolbar button { background: #1b2436; color: #d1d5db; border: 1px solid #33476b; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+    .ema-toolbar button.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+    .ema-chart { width: 100%; height: 460px; }
+    @media (max-width: 700px) { .ema-chart { height: 360px; } }
+    .ema-key { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
     /* Classes that set display (grid, block…) would otherwise override the hidden attribute. */
     [hidden] { display: none !important; }
     .today-capital { display: block; margin: 12px 0; font-size: 16px; color: #c9d3e6; }
@@ -576,6 +582,46 @@
 
     </details>
 
+    <details class="advanced" id="ema-tools">
+      <summary>
+        <span>Gráfico de medias EMA</span>
+        <span class="muted">· velas con EMA 5, 13, 21, 55 y 200, solo para mirar</span>
+      </summary>
+    <section class="card" aria-labelledby="ema-heading">
+      <h2 id="ema-heading"><span class="symbol-label">SOL / USDT</span> <span class="muted">· Medias EMA</span></h2>
+      <div class="ema-toolbar" role="group" aria-label="Duración de cada vela">
+        <button type="button" data-ema-interval="1h">1h</button>
+        <button type="button" data-ema-interval="4h">4h</button>
+        <button type="button" data-ema-interval="6h">6h</button>
+        <button type="button" data-ema-interval="1d">1D</button>
+      </div>
+      <p class="status" id="ema-summary" aria-live="polite"></p>
+      <div id="ema-chart" class="ema-chart"></div>
+      <div class="trend-legend">
+        <span class="ema-key" style="background:#ef4444"></span>EMA 5 ·
+        <span class="ema-key" style="background:#3b82f6"></span>EMA 13 ·
+        <span class="ema-key" style="background:#facc15"></span>EMA 21 ·
+        <span class="ema-key" style="background:#22c55e"></span>EMA 55 ·
+        <span class="ema-key" style="background:#f8fafc"></span>EMA 200 ·
+        ▲ verde / ▼ rojo = la roja cruzó la amarilla (vela cerrada) · barras de abajo = volumen
+      </div>
+      <div id="ema-status" class="status muted small">Se carga al abrir esta sección.</div>
+      <details class="simple-more learn-box" id="ema-learn">
+        <summary>📘 Aprende: cómo leer las medias EMA</summary>
+        <ul>
+          <li><strong>Qué es una EMA:</strong> el precio medio de las últimas velas, dando más peso a las más recientes. Suaviza el ruido para ver hacia dónde va el precio.</li>
+          <li><strong>Rápidas y lentas:</strong> la roja (5 velas) sigue al precio de cerca; la blanca (200 velas) muestra la tendencia de fondo y cambia muy despacio.</li>
+          <li><strong>Orden de las líneas:</strong> si de arriba abajo van roja, azul, amarilla, verde, blanca, la tendencia es alcista. Si van al revés, es bajista. Si están mezcladas, no hay tendencia clara.</li>
+          <li><strong>Cruce 5 / 21:</strong> cuando la roja pasa por encima de la amarilla, el impulso de corto plazo gira al alza (▲); por debajo, a la baja (▼). Llega con retraso y da muchas señales falsas cuando el mercado va de lado.</li>
+          <li><strong>Líneas como soporte o techo:</strong> en un rebote dentro de una tendencia bajista, la verde (55) y la blanca (200) suelen frenar la subida.</li>
+          <li><strong>Vela actual:</strong> la última vela todavía no ha cerrado, así que su precio y el último tramo de cada línea pueden cambiar. Los cruces solo se marcan con velas cerradas.</li>
+          <li><strong>Temporalidad:</strong> cada botón cambia cuánto dura cada vela. En 1h hay más señales y más ruido; en 1D, menos señales y más fiables.</li>
+        </ul>
+      </details>
+      <p class="muted small">Herramienta visual. No cambia la regla diaria, no abre operaciones y no es una recomendación. La estrategia de cruces EMA todavía no ha pasado ningún examen.</p>
+    </section>
+    </details>
+
     <details class="advanced" id="advanced-tools">
       <summary>
         <span>Herramientas avanzadas</span>
@@ -659,6 +705,7 @@
 
   <script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
   <script src="/dashboard/multi_timeframe.js"></script>
+  <script src="/dashboard/ema_chart.js"></script>
   <script src="/dashboard/demo_journal.js"></script>
   <script src="/dashboard/montrose_panel.js" defer></script>
   <script>
@@ -2321,10 +2368,15 @@ function changeSymbol(symbol) {
   const walkForward = document.getElementById("walk-forward-result");
   if (walkForward) walkForward.textContent = "Mercado cambiado a " + symbolLabel() + ". Ejecuta la validación de nuevo.";
   loadCandles().then(() => { if (candleChart) candleChart.timeScale().fitContent(); });
+  if (emaChart) emaChart.refresh();
   // Reload every symbol-dependent panel once (the polling intervals stay unchanged).
   [loadPrice, loadSignal, loadMultiTimeframe, loadVolatility, loadComparison, loadTrend].forEach(load => load());
 }
 
+const emaChart = window.AITraderEmaChart ? window.AITraderEmaChart.mount({
+  detailsId: "ema-tools", containerId: "ema-chart", statusId: "ema-status", summaryId: "ema-summary",
+  getSymbol: () => currentSymbol
+}) : null;
 document.getElementById("market-symbol").addEventListener("change", event => changeSymbol(event.target.value));
 document.querySelectorAll(".pill").forEach(pill =>
   pill.addEventListener("click", () => changeSymbol(pill.dataset.symbol)));

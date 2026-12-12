@@ -5,6 +5,7 @@ from pathlib import Path
 import logging
 import os
 import sys
+import time
 
 from services.market_services import MarketService, MarketDataError
 from services.signal_validation import validate_signal_history
@@ -32,6 +33,9 @@ from services.trend_long_short import TrendSimulationError
 from services.trend_forward_record import build_report as build_forward_report
 from services.strategy_health import DailyCache, health_from_report
 from services.losing_streaks import streak_summary
+from services.ema_chart import (
+    CHART_INTERVALS, DEFAULT_INTERVAL, FETCH_CANDLES, EmaChartError, build_ema_chart,
+)
 try:
     from backend.api.paper_routes import router as paper_router
 except ImportError:
@@ -174,6 +178,26 @@ def get_candles(symbol: str = Query("SOLUSDT")):
             for row in rows
         ]
     }
+@app.get("/api/chart/ema")
+def get_ema_chart(symbol: str = Query("BTCUSDT"), interval: str = Query(DEFAULT_INTERVAL)):
+    """Candles with EMA 5/13/21/55/200 for the dashboard chart. Visual only: no rule uses it."""
+    if interval not in CHART_INTERVALS:
+        raise HTTPException(
+            status_code=400,
+            detail="Intervalo no soportado. Usa uno de: " + ", ".join(CHART_INTERVALS),
+        )
+    service, label = _market(symbol)
+    try:
+        rows = service.get_candles(interval=interval, limit=FETCH_CANDLES)
+    except MarketDataError as error:
+        raise _market_data_http_error(error) from None
+    try:
+        chart = build_ema_chart(rows, int(time.time() * 1000))
+    except EmaChartError:
+        raise HTTPException(status_code=502, detail="Datos de velas no válidos") from None
+    return {"symbol": label, "interval": interval, **chart}
+
+
 @app.get("/api/signal")
 def get_signal():
     try:
