@@ -303,15 +303,22 @@ class KnowledgeCore:
                          interval: str, period_start: str | None, period_end: str | None,
                          row_count: int, content_sha256: str, provenance: dict, quality: dict,
                          actor: str, dataset_id: str | None = None) -> tuple[str, int]:
-        """Record a dataset version (what was read, from where, its hash and quality).
+        """Record a *research* dataset version (source, hash, quality).
 
-        An empty series is never a valid dataset: zero rows, or a quality report
-        that says the data is empty, are refused (the database refuses it too).
+        Only data that passed every quality check can become a dataset that
+        experiments may use: the quality report must say ``ok`` is exactly
+        ``True``. Empty series and defective data are refused here and by the
+        database. Defective data kept for diagnosis will live in a separate
+        store (Phase 2), never in this table.
         """
         if not isinstance(row_count, int) or isinstance(row_count, bool) or row_count < 1:
             raise DataQualityError("Un dataset sin filas no puede registrarse")
         if quality.get("empty") or quality.get("rows") == 0:
             raise DataQualityError("El informe de calidad indica que no hay datos")
+        if quality.get("ok") is not True:
+            raise DataQualityError(
+                "Solo se registran como datasets de investigación los datos que superan la calidad (ok=true)"
+            )
         with self._transaction():
             if dataset_id is None:
                 row = self._db.execute("SELECT MAX(dataset_id) FROM datasets").fetchone()

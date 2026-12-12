@@ -1,78 +1,119 @@
 # NEXUS — Diseño técnico de la Fase 2: integración de datos
 
-**Estado: PROPUESTA. No implementada.** Requiere la aprobación definitiva de la Fase 1 y la autorización de la Fase 2.
+**Estado:** dirección técnica **aprobada** (2026-12-12) con requisitos adicionales, incorporados abajo. **No implementada.** La implementación empieza cuando la Fase 1 se cierre formalmente.
 
-## 1. Objetivo
-Obtener datos de mercado reales de forma **reproducible, de solo lectura y auditada**: cada serie que use un experimento queda registrada como dataset versionado, con procedencia, hash y un informe de calidad, y puede volver a obtenerse y compararse.
+**Criterio fundamental:** cada dato que use NEXUS debe poder rastrearse hasta su fuente, reconstruirse desde una instantánea y verificarse mediante su hash.
 
-## 2. Fuentes (reutilizando AI Trader, sin modificarlo)
+## 1. Alcance
 
-| ID de fuente | Servicio existente | Instrumento | Contenido | Notas |
-|---|---|---|---|---|
-| `binance_spot_klines` | `services.market_services.MarketService` | spot | velas cerradas, volumen taker | Ya existe en F1 |
-| `binance_perp_daily` | `services.binance_vision_data` | perpetuo | velas 1d + funding histórico, checksum SHA-256 | BTC/ETH/SOL |
-| `binance_perp_6h` | `services.binance_vision_intraday` | perpetuo | velas 6h + funding | BTC/ETH/SOL |
-| `coinbase_spot` | `services.coinbase_market_service` | spot | velas normalizadas | Contraste entre venues |
-| `bitunix_perp` | `services.bitunix_market_service` | perpetuo | velas, mark price | Contraste entre venues |
-| `yahoo_daily` | `services.stock_market_service` | acciones/índices | velas diarias | Más adelante |
+| Etapa | Fuente | Estado |
+|---|---|---|
+| 1 | Binance spot (`binance_spot_klines`) | A implementar |
+| 1 | Binance perpetuo USDT-M (`binance_perp_klines` + `binance_perp_funding`) | A implementar |
+| 2 | Coinbase spot | Solo después de validar la etapa 1 |
+| 2 | Bitunix perpetuo | Solo después de validar la etapa 1 |
+| — | Yahoo | Fuera del primer alcance |
 
-Fuera de alcance en F2 (se registran como «sin fuente»): order book histórico, trades tick a tick, open interest histórico, liquidaciones. Se evaluarán datasets adicionales de data.binance.vision en una propuesta aparte, después de comprobar su cobertura real.
+Sin motores matemáticos ni agentes. Se mantienen `RESEARCH_ONLY`, `NEXUS_ENABLED=false` por defecto, solo lectura, sin órdenes ni PAPER, y AI Trader intacto.
 
-## 3. Componentes
+## 2. Ficha de cada fuente (etapa 1)
+
+Los valores de cobertura son **los esperados**. La cobertura real se **medirá** al implementar, leyendo los datos, y se guardará en el catálogo de fuentes y en cada informe de calidad. Lo que no se pueda medir se marcará como «no verificado».
+
+### Binance spot — `services.market_services.MarketService` (`data-api.binance.vision/api/v3/klines`)
+| Aspecto | Descripción |
+|---|---|
+| Cobertura esperada | BTCUSDT y ETHUSDT desde agosto de 2017; SOLUSDT desde agosto de 2020 (a medir) |
+| Intervalos | 1m, 3m, 5m, 15m, 30m, 1h, 2h, 4h, 6h, 8h, 12h, 1d (NEXUS no usará 1s, 3d, 1w ni 1M en la etapa 1) |
+| Zona horaria | UTC; `open_time`/`close_time` en milisegundos epoch; las velas diarias abren a 00:00 UTC |
+| Volumen | `volume` = activo base; `quote_volume` = activo de cotización (USDT); `taker_buy_base_volume` = parte del volumen en la que el comprador fue agresor (aproximación de delta por barra, **no** un CVD tick a tick); `trades` = nº de operaciones |
+| Limitaciones | Solo velas cerradas (`closed_only=True`); paginación de 1000 velas por petición; huecos por mantenimiento del exchange (se informan, no se rellenan); API sin SLA; límites de peticiones |
+| Revisiones | Una vela cerrada no debería cambiar, pero no hay garantía formal: si una relectura produce otro hash, se crea una versión nueva y se conserva la anterior |
+
+### Binance perpetuo USDT-M — `services.binance_vision_data` / `binance_vision_intraday` (`data.binance.vision`)
+| Aspecto | Descripción |
+|---|---|
+| Cobertura esperada | BTCUSDT desde septiembre de 2019, ETHUSDT desde finales de 2019, SOLUSDT desde septiembre de 2020 (a medir). Los archivos mensuales se publican después de cerrar el mes; los recientes, en archivos diarios |
+| Intervalos | Los servicios existentes leen 1d y 6h; otros intervalos de data.binance.vision quedan fuera de la etapa 1 salvo aprobación |
+| Zona horaria | UTC, milisegundos epoch |
+| Volumen | Volumen del contrato en activo base, volumen en USDT y volumen taker. No es comparable sin más con el volumen spot |
+| Funding | Eventos con su hora real (normalmente cada 8 h; el intervalo puede cambiar por símbolo y época: se registra el observado, no se asume) |
+| Integridad de origen | Cada zip se verifica con su `.CHECKSUM` SHA-256 publicado (ya implementado en AI Trader); el checksum del archivo de origen se guarda en la procedencia |
+| Limitaciones | Solo BTC/ETH/SOL en los servicios actuales; meses sin publicar = `NotPublishedError`; huecos y duplicados hacen fallar la carga (sin interpolación) |
+| Revisiones | Binance puede volver a publicar un archivo; la relectura compara el checksum de origen y el hash de contenido y, si cambian, crea una versión nueva |
+
+## 3. Instantáneas reproducibles
+
+1. **Serialización canónica JSONL:** una vela por línea, claves ordenadas, separadores fijos, UTF-8, `\n` final, números como en la fuente (precios en cadena decimal para no perder precisión), orden por `open_time_ms`.
+2. **Hash sobre el contenido canónico sin comprimir:** `content_sha256 = sha256(bytes JSONL canónicos)`. Es el identificador científico del dato. Mismo contenido ⇒ mismo hash, sea cual sea la compresión.
+3. **Compresión determinista:** gzip con `mtime=0` y sin nombre de archivo, para que también el archivo comprimido sea idéntico byte a byte. Se guarda además `file_sha256` del `.gz`.
+4. **Manifiesto** junto a la instantánea: fuente, endpoint, parámetros, hora de lectura UTC, checksums de origen (perpetuos), versión de NEXUS, commit, nº de filas y ambos hashes.
+5. **`dataset-verify`** descomprime, recalcula `content_sha256` y `file_sha256`, y los compara con la base y con el manifiesto. Cualquier modificación, truncado o archivo ausente se informa como fallo.
+
+## 4. Integridad entre archivos y SQLite (escritura atómica y recuperación)
+
+Las instantáneas se guardan **direccionadas por contenido**: `data/nexus_snapshots/<content_sha256>.jsonl.gz` + `<content_sha256>.manifest.json`. Nunca se sobrescriben. Las versiones anteriores se conservan siempre.
+
+Orden de escritura:
+1. Escribir en un temporal del **mismo directorio** (`.tmp-<uuid>`), `flush` + `fsync`.
+2. Verificar el hash del temporal.
+3. `os.replace` al nombre final (atómico en el mismo sistema de archivos) y `fsync` del directorio.
+4. Solo entonces, en **una transacción** SQLite: insertar el dataset (o la versión nueva) con la ruta y los hashes, y su entrada de auditoría.
+
+Consecuencias:
+- **Nunca hay registros sin archivo**, porque el archivo existe antes que el registro. Si alguien lo borra después, `dataset-verify` lo detecta.
+- **Fallo entre 3 y 4:** queda un archivo **huérfano recuperable**, con nombre = hash y manifiesto completo. `nexus_cli.py dataset-recover` lista los huérfanos y permite registrarlos (tras verificar el hash) o moverlos a `data/nexus_snapshots/quarantine/`. No se borra nada automáticamente.
+- **Fallo antes de 3:** solo quedan temporales `.tmp-*`, que `dataset-recover` limpia.
+- Si la transacción falla, el archivo queda como huérfano recuperable.
+
+## 5. Datos defectuosos: almacén de diagnóstico separado
+
+- La tabla `datasets` solo admite `quality.ok == true` (ya aplicado en la Fase 1 con código y trigger).
+- Los datos defectuosos que merezca la pena conservar van a `data/nexus_diagnostics/` y a una tabla separada `data_diagnostics` con identificadores `DG-0000`, con el mismo esquema de hash y manifiesto.
+- Los experimentos **no pueden citar** `DG-*`: el pre-registro solo acepta `DS-*@n` existentes.
+
+## 6. Componentes (etapa 1)
 
 ```
-backend/nexus/ingestion/
-  binance_perp.py      adaptador sobre binance_vision_data / _intraday (funding incluido)
-  coinbase_spot.py     adaptador sobre CoinbaseMarketService
-  bitunix_perp.py      adaptador sobre BitunixMarketService
-  registry.py          catálogo de fuentes (SourceDescription), cobertura conocida y límites
-backend/nexus/normalization/
-  candles.py           (F1) + conversión desde cada formato
-  funding.py           eventos de funding normalizados (UTC ms, tasa como Decimal → str)
-  alignment.py         alineación entre venues: desfase de cierres, velas comunes, diferencias de precio
-backend/nexus/datasets/
-  snapshot.py          lectura → normalización → calidad → archivo de instantánea → registro DS-xxxx
-  store.py             instantáneas en data/nexus_snapshots/<DS-id>/<versión>.jsonl.gz con hash
-scripts/nexus/nexus_cli.py   comandos nuevos: sources, snapshot, datasets, dataset-verify
+backend/nexus/ingestion/binance_perp.py   adaptador sobre binance_vision_data / _intraday
+backend/nexus/ingestion/registry.py       catálogo de fuentes con su ficha (sección 2) y cobertura medida
+backend/nexus/normalization/funding.py    eventos de funding normalizados
+backend/nexus/datasets/canonical.py       JSONL canónico, hashes, gzip determinista
+backend/nexus/datasets/store.py           escritura atómica, verificación, recuperación de huérfanos
+backend/nexus/datasets/snapshot.py        lectura → normalización → calidad → instantánea → registro
+backend/nexus/storage/migrations/0004_*   rutas/hashes de archivo en datasets + tabla data_diagnostics
+scripts/nexus/nexus_cli.py                sources, snapshot, datasets, dataset-verify, dataset-recover
 ```
 
-Reglas de diseño (heredadas de F1):
-- Cada adaptador crea el servicio dentro de la llamada, solo llama a métodos de su lista blanca y devuelve datos serializables. Ningún objeto de servicio sale del adaptador.
-- Nada se repara ni se interpola: los problemas se informan. Una serie vacía o con `ok=false` no se registra como dataset válido (las series con problemas se guardan solo como diagnóstico, marcadas así).
-- La web sigue siendo de solo lectura: las instantáneas se crean por CLI.
+Cada adaptador crea el servicio dentro de la llamada, usa solo su lista blanca y devuelve datos serializables.
 
-## 4. Reproducibilidad de los datos
-1. `snapshot` guarda las filas normalizadas en un archivo comprimido y su SHA-256.
-2. El dataset (`DS-0001@1`) registra: fuente, endpoint, parámetros, hora de lectura, periodo, nº de filas, hash, informe de calidad y versión de NEXUS.
-3. Si se vuelve a leer la misma fuente y el contenido cambia (datos revisados por el proveedor), se crea una **versión nueva**; la anterior se conserva.
-4. `dataset-verify` recalcula el hash del archivo guardado.
-5. Los experimentos citan `DS-xxxx@n`; desde la Fase 4, el pre-registro exige citar datasets existentes.
-
-## 5. Controles de riesgo de la Fase 2
+## 7. Controles de riesgo
 
 | Riesgo | Control |
 |---|---|
-| Datos incompletos / vacíos | Informe de calidad obligatorio; vacíos rechazados |
-| Diferencias temporales entre exchanges | `alignment.py`: tiempos UTC ms, desfase máximo configurable, informe de velas no comunes |
-| Velas duplicadas o ausentes | Ya cubierto (F1) |
-| Datos revisados retrospectivamente | Hash por instantánea + versiones |
-| Costes y límites de APIs | Instantáneas locales reutilizables; límites de filas por llamada; sin lecturas desde la web |
-| Look-ahead | Solo velas cerradas; funding con su marca de tiempo real |
+| Datos incompletos, vacíos o con intervalos mezclados | Informe de calidad; solo `ok=true` es dataset |
+| Diferencias temporales entre exchanges | Alineación entre venues en la etapa 2 (UTC ms, desfase máximo, velas no comunes) |
+| Datos revisados retrospectivamente | Hash de contenido y checksum de origen; versión nueva si cambian |
+| Pérdida o alteración de archivos | Direccionamiento por contenido, `dataset-verify` |
+| Fallos a mitad de escritura | Orden archivo → base; huérfanos recuperables |
+| Costes y límites de APIs | Instantáneas reutilizables; lecturas solo por CLI |
+| Look-ahead | Solo velas cerradas; funding con su hora real |
 
-## 6. Tests previstos
-- Adaptadores con servicios simulados (sin red): lista blanca respetada, servicio no retenido, salida serializable.
-- Normalización de cada formato, incluidos valores malformados.
-- Alineación entre venues con desfases conocidos.
-- Instantánea → hash estable; cambio de contenido → nueva versión; verificación detecta archivos alterados.
-- Aislamiento: los mismos 10 requisitos de la Fase 1 con los adaptadores nuevos; la base de AI Trader intacta.
-- Suite completa en Python 3.11, tests de frontend y `pip check`.
+## 8. Tests previstos
+- Adaptadores con servicios simulados (sin red): lista blanca, servicio no retenido, salida serializable.
+- JSONL canónico: mismo contenido ⇒ mismo hash y mismo `.gz`; contenido distinto ⇒ hash distinto.
+- `dataset-verify` detecta un byte alterado, un archivo truncado y un archivo ausente.
+- Fallo simulado entre archivo y base ⇒ huérfano recuperable; nunca un registro sin archivo.
+- Relectura con contenido distinto ⇒ versión nueva, la anterior se conserva.
+- Datos defectuosos ⇒ almacén de diagnóstico, nunca `datasets`.
+- Los 10 requisitos de aislamiento con los adaptadores nuevos; base de AI Trader intacta.
+- Suite completa en Python 3.11, frontend, `pip check`, `compileall`.
 
-## 7. Criterios de aceptación
-- Cobertura y calidad reales registradas para cada fuente soportada.
-- Al menos un dataset por fuente creado, verificado y reproducible desde su instantánea.
-- Ningún import nuevo de AI Trader fuera de los servicios de datos de mercado listados.
-- Sin dependencias nuevas.
+## 9. Criterios de aceptación (etapa 1)
+- Ficha de Binance spot y perpetuo con la cobertura **medida**.
+- Al menos un dataset por fuente creado, verificado y reconstruido desde su instantánea con el mismo hash.
+- Sin dependencias nuevas; ningún import nuevo de AI Trader fuera de `market_services`, `binance_vision_data` y `binance_vision_intraday`.
 - 690 tests originales + todos los de NEXUS en verde; CI en verde.
 
-## 8. Archivos existentes que se modificarían
-Ninguno del sistema principal. Solo archivos de NEXUS (y la lista de módulos permitidos en el test de aislamiento, que se ampliaría con los servicios de mercado listados arriba).
+## 10. Archivos existentes que se modificarían
+Ninguno del sistema principal. Solo archivos de NEXUS, y la lista de módulos permitidos del test de aislamiento (añadir los dos servicios de data.binance.vision).

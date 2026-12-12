@@ -241,6 +241,30 @@ class ImmutabilityAndAuditTests(KnowledgeCoreTestCase):
         self.assertEqual((first, second), (("DS-0001", 1), ("DS-0001", 2)))
         self.assertEqual(len(kc.list_datasets(self.db)), 2)
 
+    def test_only_quality_ok_data_becomes_a_research_dataset(self):
+        from nexus.errors import DataQualityError
+        common = dict(source="binance_spot_klines", venue="binance", instrument_type="spot", symbol="BTCUSDT",
+                      interval="1d", period_start="2020-01-01", period_end="2020-01-10", row_count=10,
+                      content_sha256="c" * 64, provenance={}, actor="nexus")
+        for quality in ({"ok": False, "rows": 10, "gaps": 1}, {"rows": 10}, {"ok": "true", "rows": 10},
+                        {"ok": 1, "rows": 10}):
+            with self.subTest(quality=quality), self.assertRaises(DataQualityError):
+                self.core.register_dataset(quality=quality, **common)
+        self.assertEqual(kc.list_datasets(self.db), [])
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0], 0)
+        self.assertEqual(self.core.register_dataset(quality={"ok": True, "rows": 10}, **common), ("DS-0001", 1))
+        self.assertEqual(kc.list_datasets(self.db)[0]["quality"]["ok"], True)
+
+    def test_database_refuses_defective_quality_even_if_code_is_bypassed(self):
+        insert = ("INSERT INTO datasets (dataset_id, version, source, venue, instrument_type, symbol, interval, "
+                  "row_count, content_sha256, provenance_json, quality_json, created_at) "
+                  "VALUES ('DS-0001', 1, 's', 'v', 'spot', 'BTCUSDT', '1d', 5, 'h', '{}', ?, 'now')")
+        for quality_json in ('{"ok":false}', '{"rows":5}', '{"ok":1}', 'no-json'):
+            with self.subTest(quality_json=quality_json), self.assertRaises(sqlite3.IntegrityError):
+                self.db.execute(insert, (quality_json,))
+        self.db.execute(insert, ('{"ok":true}',))
+        self.assertEqual(len(kc.list_datasets(self.db)), 1)
+
     def test_empty_series_cannot_be_registered(self):
         from nexus.errors import DataQualityError
         from nexus.normalization.candles import candles_sha256, quality_report

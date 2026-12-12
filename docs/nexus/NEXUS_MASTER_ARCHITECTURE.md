@@ -45,7 +45,7 @@ backend/
     storage/
       db.py                       conexiones rw/ro, migraciones con checksum
       knowledge_core.py           registro científico append-only
-      migrations/0001_nexus_core.sql, 0002_datasets_not_empty.sql
+      migrations/0001_nexus_core.sql, 0002_datasets_not_empty.sql, 0003_datasets_quality_ok.sql
     normalization/candles.py      Candle normalizada + informe de calidad
     ingestion/
       base.py                     ReadOnlyView y contrato de fuentes

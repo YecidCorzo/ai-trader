@@ -393,3 +393,12 @@ Resultado de la revisión de la Fase 0: **APROBADO CON CAMBIOS**. Se autoriza la
 | Serie vacía: `ok=False`, problema explícito, no registrable como dataset | `quality_report`, `require_quality`, `register_dataset`, migración `0002_datasets_not_empty.sql`; tests de regresión |
 | `ReadOnlyView` descrito como lista de permisos, no sandbox; servicio encapsulado; agentes solo con datos serializados | Docstrings, `to_serializable`, `NEXUS_SECURITY_MODEL.md`; tests de encapsulación y serialización |
 | NX-0001 solo en el registro de NEXUS, sin contar para el DSR; PR #206 como exploración previa | `NX-0001.json` (`experiment_kind`, `dsr_trial_accounting`), metodología y roadmap |
+
+### Tercera revisión (PR #208, 2026-12-12): arquitectura de la Fase 1 aprobada, dos correcciones finales
+
+| Corrección pedida | Aplicada |
+|---|---|
+| Intervalos incompatibles deben invalidar la serie | Contador `interval_mismatch` incluido en `ok`; test `test_mixed_intervals_are_never_valid` |
+| Solo datasets con `quality.ok == true` | `register_dataset` exige `ok is True`; migración `0003_datasets_quality_ok.sql` (trigger); tests en código y en base |
+
+La Fase 2 queda autorizada tras el cierre formal de la Fase 1, con el alcance y los requisitos de `NEXUS_PHASE2_DATA_DESIGN.md` (versión revisada).

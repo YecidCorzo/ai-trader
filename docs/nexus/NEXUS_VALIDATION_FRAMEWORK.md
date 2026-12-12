@@ -22,7 +22,7 @@ El motor 6 (validación científica) tiene autoridad para rechazar cualquier des
 
 | Riesgo | Control | Estado |
 |---|---|---|
-| Datos históricos incompletos | Informe de calidad: cobertura, huecos, velas faltantes; nunca se rellenan; serie vacía = `ok=false` y no registrable como dataset | **Implementado (F1)**; cobertura por fuente en F2 |
+| Datos históricos incompletos | Informe de calidad: cobertura, huecos, velas faltantes; nunca se rellenan; serie vacía o con intervalos mezclados = `ok=false`; solo datos con `ok=true` se registran como datasets | **Implementado (F1)**; cobertura por fuente en F2 |
 | Diferencias temporales entre exchanges | Tiempos en UTC ms y venue/instrumento explícitos en cada vela | Base **F1**; comparación de desfases en F2 |
 | Velas duplicadas o ausentes | Detección de duplicados, huecos, orden y desalineación | **Implementado (F1)** |
 | Look-ahead bias | Solo velas cerradas (`closed_only=True` y detección de velas abiertas); filtrado forward en NX-0001 | **F1** (datos); modelos en F4 |

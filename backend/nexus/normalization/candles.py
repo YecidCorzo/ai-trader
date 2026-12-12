@@ -87,12 +87,14 @@ def quality_report(candles: list, *, interval: str, now_ms: int) -> dict:
     """Coverage and quality of a candle series (ascending order expected)."""
     step = interval_ms(interval)
     issues: list[dict] = []
-    duplicates = gaps = missing = out_of_order = misaligned = forming = invalid = 0
+    duplicates = gaps = missing = out_of_order = misaligned = forming = invalid = interval_mismatch = 0
     seen = set()
     previous = None
     for index, candle in enumerate(candles):
         if candle.interval != interval:
-            issues.append({"index": index, "issue": "intervalo distinto"})
+            interval_mismatch += 1
+            issues.append({"index": index, "issue": "intervalo distinto", "interval": candle.interval,
+                           "expected_interval": interval})
         if candle.open_time_ms in seen:
             duplicates += 1
             issues.append({"index": index, "issue": "vela duplicada", "open_time_ms": candle.open_time_ms})
@@ -119,14 +121,15 @@ def quality_report(candles: list, *, interval: str, now_ms: int) -> dict:
     empty = not candles
     if empty:
         issues.append({"index": None, "issue": "sin datos: la serie no tiene velas"})
-    ok = not (empty or duplicates or gaps or out_of_order or forming or invalid or misaligned)
+    ok = not (empty or interval_mismatch or duplicates or gaps or out_of_order or forming or invalid
+              or misaligned)
     first = candles[0].open_time_ms if candles else None
     last = candles[-1].open_time_ms if candles else None
     expected = (last - first) // step + 1 if candles else 0
     return {
         "ok": ok, "empty": empty, "rows": len(candles), "first_open_time_ms": first, "last_open_time_ms": last,
         "expected_rows": expected, "coverage": round(len(seen) / expected, 6) if expected else 0.0,
-        "duplicates": duplicates, "gaps": gaps, "missing_candles": missing,
+        "interval_mismatch": interval_mismatch, "duplicates": duplicates, "gaps": gaps, "missing_candles": missing,
         "out_of_order": out_of_order, "misaligned": misaligned, "forming": forming,
         "invalid_values": invalid, "issues": issues[:200], "repaired": False,
     }
@@ -138,7 +141,7 @@ def require_quality(report: dict) -> None:
     if not report["ok"]:
         raise DataQualityError(
             "Datos de mercado con problemas de calidad: "
-            f"{report['duplicates']} duplicadas, {report['gaps']} huecos, "
+            f"{report.get('interval_mismatch', 0)} con otro intervalo, {report['duplicates']} duplicadas, {report['gaps']} huecos, "
             f"{report['out_of_order']} fuera de orden, {report['forming']} abiertas, "
             f"{report['invalid_values']} valores inválidos, {report['misaligned']} desalineadas"
         )

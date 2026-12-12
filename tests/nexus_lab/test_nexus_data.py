@@ -51,6 +51,19 @@ class QualityReportTests(unittest.TestCase):
         with self.assertRaises(DataQualityError):
             require_quality(report)
 
+    def test_mixed_intervals_are_never_valid(self):
+        series = candles([kline(i) for i in range(4)])
+        odd = from_binance_kline(kline(4), venue="binance", instrument_type="spot", symbol="BTCUSDT",
+                                 interval="4h")
+        report = quality_report(series + [odd], interval="1h", now_ms=NOW)
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["interval_mismatch"], 1)
+        self.assertEqual(report["duplicates"] + report["gaps"] + report["invalid_values"], 0)
+        self.assertTrue(any(i["issue"] == "intervalo distinto" and i["interval"] == "4h" for i in report["issues"]))
+        with self.assertRaisesRegex(DataQualityError, "otro intervalo"):
+            require_quality(report)
+        self.assertEqual(quality_report(series, interval="1h", now_ms=NOW)["interval_mismatch"], 0)
+
     def test_empty_series_is_not_ok(self):
         report = quality_report([], interval="1h", now_ms=NOW)
         self.assertFalse(report["ok"])

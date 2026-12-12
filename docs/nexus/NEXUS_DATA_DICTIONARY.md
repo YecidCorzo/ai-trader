@@ -1,6 +1,6 @@
 # NEXUS — Diccionario de datos
 
-Base: `data/nexus_research.sqlite3` (o `NEXUS_DB_PATH`). `PRAGMA application_id = 0x4E585553` ("NXUS"). Esquema v2: `backend/nexus/storage/migrations/0001_nexus_core.sql` y `0002_datasets_not_empty.sql`. Fechas en ISO-8601 UTC. JSON canónico (claves ordenadas, sin NaN/infinito).
+Base: `data/nexus_research.sqlite3` (o `NEXUS_DB_PATH`). `PRAGMA application_id = 0x4E585553` ("NXUS"). Esquema v3: migraciones `0001_nexus_core.sql`, `0002_datasets_not_empty.sql` y `0003_datasets_quality_ok.sql` en `backend/nexus/storage/migrations/`. Fechas en ISO-8601 UTC. JSON canónico (claves ordenadas, sin NaN/infinito).
 
 ## nexus_schema_migrations
 | Columna | Tipo | Descripción |
@@ -50,7 +50,9 @@ Campos **congelados** tras la aprobación: pregunta, hipótesis, fundamento, var
 
 El estado actual es el último evento. La fecha de aprobación es la del último paso a `APPROVED_FOR_EXPERIMENT`.
 
-## datasets (inmutable, versiones consecutivas)
+## datasets (inmutable, versiones consecutivas; solo datos de investigación válidos)
+
+Solo entran datos que superaron todas las comprobaciones de calidad: `quality_json.ok` debe ser exactamente `true` (código y trigger `datasets_quality_ok`). Los datos defectuosos que se quieran conservar para diagnóstico irán a un almacén separado (Fase 2), nunca a esta tabla, y los experimentos no podrán citarlos.
 | Columna | Descripción |
 |---|---|
 | dataset_id, version | `DS-0000`, versión |
@@ -58,7 +60,7 @@ El estado actual es el último evento. La fecha de aprobación es la del último
 | period_start, period_end, row_count | Cobertura. `row_count ≥ 1`: una serie vacía nunca es un dataset válido (comprobado en código y por el trigger `datasets_not_empty`) |
 | content_sha256 | Hash de las velas normalizadas |
 | provenance_json | Endpoint, fecha de lectura, parámetros |
-| quality_json | Informe de calidad (`ok`, `empty`, duplicados, huecos, velas abiertas, valores inválidos…). Cero velas ⇒ `ok=false`, `empty=true` y problema «sin datos» |
+| quality_json | Informe de calidad (`ok`, `empty`, duplicados, huecos, velas abiertas, valores inválidos…). Cero velas ⇒ `ok=false`, `empty=true` y problema «sin datos». Velas de otro intervalo ⇒ `interval_mismatch > 0` y `ok=false` |
 
 ## audit_log (inmutable, encadenado)
 | Columna | Descripción |
