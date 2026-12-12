@@ -14,6 +14,7 @@ class MontrosePageTests(unittest.TestCase):
         cls.news = (FRONTEND / "noticias.html").read_text(encoding="utf-8")
         cls.news_js = (FRONTEND / "noticias.js").read_text(encoding="utf-8")
         cls.common_js = (FRONTEND / "faro_common.js").read_text(encoding="utf-8")
+        cls.quant = (FRONTEND / "cuantico.html").read_text(encoding="utf-8")
 
     def test_dashboard_links_to_the_new_page_from_the_left_bar(self):
         nav = re.search(r'<nav class="side-nav".*?</nav>', self.dashboard, re.DOTALL)
@@ -21,16 +22,18 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIn('href="/dashboard/montrose.html"', nav.group(0))
         self.assertIn("Trading Faro", nav.group(0))
         # Line icons: a coin for crypto, a stock chart for shares and a newspaper for the
-        # Noticias page (crises, cycles, plan of 3 entries, headlines and documentation).
-        self.assertEqual(nav.group(0).count('class="nav-icon"'), 3)
+        # Noticias page (crises, cycles, plan of 3 entries, headlines and documentation),
+        # plus the separate Lab Cuantitativo page (market regime, experimental).
+        self.assertEqual(nav.group(0).count('class="nav-icon"'), 4)
         self.assertIn("Cripto", nav.group(0))
         self.assertIn("Acciones", nav.group(0))
 
     def test_both_pages_share_the_same_icons(self):
         icons = [re.findall(r'<svg class="nav-icon".*?</svg>', html, re.DOTALL)
-                 for html in (self.dashboard, self.page, self.news)]
+                 for html in (self.dashboard, self.page, self.news, self.quant)]
         self.assertEqual(icons[0], icons[1])
         self.assertEqual(icons[0], icons[2])
+        self.assertEqual(icons[0], icons[3])
 
     def test_page_links_back_and_loads_its_logic(self):
         self.assertIn('href="/dashboard/"', self.page)
@@ -56,7 +59,7 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIn("openFromLink", self.page)
 
     def test_noticias_page_has_its_own_icon_on_every_sidebar(self):
-        for page in (self.dashboard, self.page, self.news):
+        for page in (self.dashboard, self.page, self.news, self.quant):
             nav = re.search(r'<nav class="side-nav".*?</nav>', page, re.DOTALL).group(0)
             self.assertIn('href="/dashboard/noticias.html"', nav)
             self.assertNotIn("docs.html", nav)
