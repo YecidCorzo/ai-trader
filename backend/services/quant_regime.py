@@ -8,8 +8,9 @@ Baum-Welch on two daily features:
 
 States are named by their mean 20-day return: ``alcista`` (highest),
 ``lateral`` and ``bajista`` (lowest). The regime of a day comes from the
-*filtered* probabilities (forward algorithm), which only use data up to that
-day, so the timeline never looks into the future.
+*filtered* probabilities (forward algorithm). The timeline and the crisis
+table use parameters fitted on the whole history, so they are descriptive;
+only the hold-out test is free of look-ahead (model fitted before the test).
 
 Pure Python on purpose: the backend has no numpy dependency.
 

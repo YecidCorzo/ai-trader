@@ -80,7 +80,7 @@
 
     <section class="card" id="history-card" hidden aria-labelledby="history-heading">
       <h2 id="history-heading">Historia de las fases</h2>
-      <p class="muted small">Precio diario (escala logarítmica). El color de fondo es la fase que el modelo veía <strong>ese mismo día</strong>, sin mirar el futuro.</p>
+      <p class="muted small">Precio diario (escala logarítmica). El color de fondo es la fase de cada día según el modelo entrenado con <strong>toda la historia</strong>: sirve para entender las fases, no para medir aciertos. La prueba honesta, sin datos del futuro, es la del año no visto (más abajo).</p>
       <div class="chart-wrap" id="history-chart"></div>
       <div class="legend">
         <span><i style="background:#22c55e66"></i>Tendencia alcista</span>
@@ -89,7 +89,7 @@
         <span><i style="background:#96a4bc44"></i>Incierto</span>
       </div>
       <h3>Las fases en crisis pasadas</h3>
-      <div class="table-wrap"><table id="crisis-table"><thead><tr><th>Crisis</th><th>Fecha</th><th>Fase que veía el modelo</th></tr></thead><tbody></tbody></table></div>
+      <div class="table-wrap"><table id="crisis-table"><thead><tr><th>Crisis</th><th>Fecha</th><th>Fase según el modelo (toda la historia)</th></tr></thead><tbody></tbody></table></div>
     </section>
 
     <section class="card" id="holdout-card" hidden aria-labelledby="holdout-heading">
@@ -121,7 +121,7 @@
         <li>Se descargan las velas diarias de Binance (BTC desde 2017, SOL desde 2020).</li>
         <li>Cada día se calculan dos pistas: la subida o bajada de los últimos 20 días y la volatilidad de esos días.</li>
         <li>Un modelo oculto de Markov de 3 estados aprende cómo son esas pistas en cada fase y con qué frecuencia se pasa de una fase a otra.</li>
-        <li>Cada día se calcula la probabilidad de cada fase usando solo los datos hasta ese día.</li>
+        <li>Cada día se calcula la probabilidad de cada fase con los datos hasta ese día. Los parámetros del gráfico y de la tabla de crisis se aprendieron con toda la historia; en la prueba del año no visto, el modelo solo conoce el pasado.</li>
       </ol>
       <ul>
         <li><strong>Fase 1 de 5:</strong> esta pieza todavía no abre operaciones. Es el primer filtro de la propuesta.</li>
