@@ -98,13 +98,28 @@ def publish_perp_month(vision: FakeVision, symbol: str, year: int, month: int, *
                    csv_text(events, ["calc_time", "funding_interval_hours", "last_funding_rate"]))
 
 
-def manifest_fields(records: list, *, kind: str = "dataset", provenance: dict | None = None) -> dict:
-    """Valid manifest fields for SnapshotStore.write in tests."""
+def kline_records(n: int, *, start: date = date(2024, 1, 1), base: float = 40000.0) -> list:
+    """Canonical kline records for n consecutive days."""
+    from nexus.datasets.records import kline_record
+    return [kline_record(row) for row in daily_rows(start, start + timedelta(days=n - 1), base=base)] if n else []
+
+
+def manifest_fields(records: list, *, kind: str = "dataset", provenance: dict | None = None,
+                    dataset: dict | None = None) -> dict:
+    """Valid manifest fields for SnapshotStore.write in tests (quality recomputed like NEXUS does)."""
+    from nexus.datasets.semantics import expected_quality
+    if dataset is None:
+        first = date(2024, 1, 1)
+        if records:
+            first = datetime.fromtimestamp(records[0]["open_time_ms"] / 1000, timezone.utc).date()
+        last = first + timedelta(days=max(len(records), 1) - 1)
+        dataset = {"source": "binance_spot_klines", "venue": "binance", "instrument_type": "spot",
+                   "symbol": "BTCUSDT", "interval": "1d", "period_start": first.isoformat(),
+                   "period_end": last.isoformat()}
     return {
-        "kind": kind,
-        "dataset": {"source": "test_source", "venue": "binance", "instrument_type": "spot", "symbol": "BTCUSDT",
-                    "interval": "1d", "period_start": "2024-01-01", "period_end": "2024-01-31"},
-        "provenance": provenance or {"endpoint": "test"},
-        "quality": {"ok": kind == "dataset" and bool(records), "rows": len(records)},
+        "kind": kind, "dataset": dataset,
+        "provenance": provenance or {"endpoint": "https://example.test/klines",
+                                     "retrieved_at": "2026-12-12T00:00:00Z"},
+        "quality": expected_quality(dataset, records),
         "nexus_version": "test", "code_commit": "test", "stored_at": "2026-12-12T00:00:00Z",
     }

@@ -43,6 +43,7 @@ from .canonical import (
     COMPRESSION, SERIALIZATION, deterministic_gzip, from_canonical_jsonl, gunzip, sha256_bytes,
     to_canonical_jsonl,
 )
+from .semantics import HEADER_KEY, header_record, semantic_problems
 
 MANIFEST_FORMAT = "nexus-snapshot-manifest-v1"
 DATASET_FIELDS = ("source", "venue", "instrument_type", "symbol", "interval", "period_start", "period_end")
@@ -147,14 +148,22 @@ class SnapshotStore:
         _fsync_directory(final.parent)
 
     def write(self, records: list, manifest_fields: dict) -> StoredSnapshot:
-        """Write the data object, then its manifest. Returns what to register."""
-        content = to_canonical_jsonl(records)
+        """Validate, then write the data object and its manifest. Returns what to register.
+
+        The hashed content starts with a header line holding the store kind and
+        the dataset identity, so the identity is bound to ``content_sha256``.
+        The new manifest is fully validated (structure and semantics) *before*
+        anything is written.
+        """
+        if manifest_fields.get("kind") != self.kind:
+            raise SnapshotStoreError(f"Este almacén solo admite manifiestos de tipo {self.kind}")
+        records = list(records)
+        header = header_record(self.kind, manifest_fields.get("dataset"))
+        content = to_canonical_jsonl([header] + records)
         content_sha256 = sha256_bytes(content)
         compressed = deterministic_gzip(content)
         file_sha256 = sha256_bytes(compressed)
         data_path = self.data_path(content_sha256)
-        self._write_once(data_path, compressed)
-        self._fault("after_data_file")
         manifest = {
             **manifest_fields,
             "format": MANIFEST_FORMAT,
@@ -166,17 +175,19 @@ class SnapshotStore:
             "data_file": data_path.name,
         }
         manifest_bytes = (canonical_json(manifest) + "\n").encode("utf-8")
+        check = dict(actual_file_sha256=file_sha256, actual_rows=len(records), header=header[HEADER_KEY],
+                     records=records)
+        problems = self.manifest_problems(content_sha256, manifest_bytes, **check)
+        if problems:
+            raise SnapshotStoreError(f"Manifiesto no válido para este objeto: {problems}")
+        self._write_once(data_path, compressed)
+        self._fault("after_data_file")
         manifest_path = self.manifest_path(content_sha256)
-        if self.kind == "dataset" and manifest.get("kind") != "dataset":
-            raise SnapshotStoreError("El almacén de investigación solo admite manifiestos de tipo dataset")
-        if self.kind == "diagnostic" and manifest.get("kind") != "diagnostic":
-            raise SnapshotStoreError("El almacén de diagnóstico solo admite manifiestos de tipo diagnostic")
         if manifest_path.exists():
-            # Same content stored before: the first manifest (first provenance) is kept,
+            # Same content (same identity) stored before: the first manifest is kept,
             # but only if it is fully valid for this object.
             existing = manifest_path.read_bytes()
-            problems = self.manifest_problems(content_sha256, existing, actual_file_sha256=file_sha256,
-                                              actual_rows=len(records))
+            problems = self.manifest_problems(content_sha256, existing, **check)
             if problems:
                 raise SnapshotStoreError(f"El manifiesto existente de {content_sha256} no es válido: {problems}")
             manifest_bytes = existing
@@ -189,8 +200,7 @@ class SnapshotStore:
                 if not manifest_path.exists():
                     raise
                 existing = manifest_path.read_bytes()
-                if self.manifest_problems(content_sha256, existing, actual_file_sha256=file_sha256,
-                                          actual_rows=len(records)):
+                if self.manifest_problems(content_sha256, existing, **check):
                     raise
                 manifest_bytes = existing
         self._fault("after_manifest")
@@ -214,7 +224,7 @@ class SnapshotStore:
         return manifest
 
     def manifest_problems(self, content_sha256: str, manifest_raw: bytes, *, actual_file_sha256: str | None,
-                          actual_rows: int | None) -> list[str]:
+                          actual_rows: int | None, header=None, records: list | None = None) -> list[str]:
         """Validate a manifest field by field against the object it describes."""
         try:
             manifest = json.loads(manifest_raw.decode("utf-8"))
@@ -266,23 +276,34 @@ class SnapshotStore:
         for field in ("nexus_version", "code_commit", "stored_at"):
             if not isinstance(get(field), str) or not get(field).strip():
                 problems.append(f"{field} ausente o vacío")
+        if records is None:
+            problems.append("no se pudo comprobar el manifiesto contra los registros del objeto")
+        else:
+            problems += semantic_problems(self.kind, manifest, header, records)
         return problems
 
     def load_records(self, content_sha256: str) -> list:
         """Read, decompress and verify an object; return its records."""
+        return self.load_content(content_sha256)[1]
+
+    def load_content(self, content_sha256: str) -> tuple[dict, list]:
+        """(header, records) of a verified object."""
         path = self.data_path(content_sha256)
         if not path.is_file():
             raise SnapshotStoreError(f"Falta el archivo de la instantánea {content_sha256}")
         content = gunzip(path.read_bytes())
         if sha256_bytes(content) != content_sha256:
             raise SnapshotStoreError(f"El contenido de {content_sha256} no coincide con su hash")
-        return from_canonical_jsonl(content)
+        lines = from_canonical_jsonl(content)
+        if not lines or set(lines[0]) != {HEADER_KEY}:
+            raise SnapshotStoreError(f"El objeto {content_sha256} no tiene cabecera NEXUS")
+        return lines[0][HEADER_KEY], lines[1:]
 
     def verify_object(self, content_sha256: str, *, file_sha256: str | None = None,
                       manifest_sha256: str | None = None, row_count: int | None = None) -> list[str]:
         """Return the list of problems found (empty list = intact)."""
         problems = []
-        actual_rows = None
+        actual_rows = header = records = None
         data_path, manifest_path = self.data_path(content_sha256), self.manifest_path(content_sha256)
         if not data_path.is_file():
             return [f"falta el archivo de datos {self.relative(data_path)}"]
@@ -297,15 +318,21 @@ class SnapshotStore:
             problems.append("el contenido fue modificado (content_sha256 distinto)")
         else:
             try:
-                records = from_canonical_jsonl(content)
+                lines = from_canonical_jsonl(content)
             except ValueError as error:
                 problems.append(f"contenido no canónico: {error}")
             else:
-                actual_rows = len(records)
-                if row_count is not None and len(records) != row_count:
-                    problems.append(f"filas: {len(records)} en el archivo, {row_count} registradas")
-                if sha256_bytes(to_canonical_jsonl(records)) != content_sha256:
+                if sha256_bytes(to_canonical_jsonl(lines)) != content_sha256:
                     problems.append("la reconstrucción canónica no reproduce el hash")
+                if deterministic_gzip(content) != raw:
+                    problems.append("la compresión no es la canónica (gzip nivel 9, mtime=0, sin nombre)")
+                if not lines or set(lines[0]) != {HEADER_KEY}:
+                    problems.append("el contenido no tiene cabecera NEXUS")
+                else:
+                    header, records = lines[0][HEADER_KEY], lines[1:]
+                    actual_rows = len(records)
+                    if row_count is not None and actual_rows != row_count:
+                        problems.append(f"filas: {actual_rows} en el archivo, {row_count} registradas")
         if not manifest_path.is_file():
             problems.append("falta el manifiesto")
         else:
@@ -313,7 +340,7 @@ class SnapshotStore:
             if manifest_sha256 is not None and sha256_bytes(manifest_raw) != manifest_sha256:
                 problems.append("el manifiesto fue modificado (manifest_sha256 distinto)")
             problems += self.manifest_problems(content_sha256, manifest_raw, actual_file_sha256=sha256_bytes(raw),
-                                               actual_rows=actual_rows)
+                                               actual_rows=actual_rows, header=header, records=records)
         return problems
 
     # ------------------------------------------------------------ recovery
@@ -353,8 +380,9 @@ class SnapshotStore:
             moved.append(self.relative(destination))
         if moved:
             _fsync_directory(target)
-            note = target / f"{uuid.uuid4().hex[:8]}-README.txt"
-            note.write_text(f"Motivo: {reason}\nArchivos: {', '.join(moved)}\n", encoding="utf-8")
+            note = target / f"{uuid.uuid4().hex}-README.txt"
+            with open(note, "x", encoding="utf-8") as handle:  # exclusive: never truncates an existing note
+                handle.write(f"Motivo: {reason}\nArchivos: {', '.join(moved)}\n")
         return moved
 
 

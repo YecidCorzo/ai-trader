@@ -10,6 +10,11 @@ from nexus.storage.db import APPLICATION_ID, MIGRATIONS_DIR, open_read_only, ope
 from tests.nexus_lab.helpers import design_dict, temp_dir
 
 
+from tests.nexus_lab.fixtures import kline_records
+
+K2, K2B, K1 = kline_records(2), kline_records(2, base=41000.0), kline_records(1, base=42000.0)
+
+
 def design(**overrides):
     return ExperimentDesign.from_dict(design_dict(**overrides))
 
@@ -231,8 +236,8 @@ class ImmutabilityAndAuditTests(KnowledgeCoreTestCase):
     def _snapshot(self, records):
         from nexus.datasets.store import SnapshotStore
         from tests.nexus_lab.fixtures import manifest_fields
-        store = SnapshotStore(Path(self._tmp.name) / "snapshots")
-        return store.write(records, manifest_fields(records))
+        store = SnapshotStore(Path(self._tmp.name) / "snapshots", kind="dataset" if records else "diagnostic")
+        return store.write(records, manifest_fields(records, kind="dataset" if records else "diagnostic"))
 
     def _register(self, records, quality=None, **overrides):
         fields = dict(source="binance_spot_klines", venue="binance", instrument_type="spot", symbol="BTCUSDT",
@@ -244,10 +249,10 @@ class ImmutabilityAndAuditTests(KnowledgeCoreTestCase):
                                           **fields)
 
     def test_dataset_versions_are_recorded_and_kept(self):
-        first = self._register([{"t": 1}, {"t": 2}])
-        same = self._register([{"t": 1}, {"t": 2}])
-        revised = self._register([{"t": 1}, {"t": 3}])
-        other = self._register([{"t": 9}], symbol="ETHUSDT")
+        first = self._register(K2)
+        same = self._register(K2)
+        revised = self._register(K2B)
+        other = self._register(K1, symbol="ETHUSDT")
         self.assertEqual((first.ref, first.created), ("DS-0001@1", True))
         self.assertEqual((same.ref, same.created), ("DS-0001@1", False))
         self.assertEqual((revised.ref, revised.created), ("DS-0001@2", True))
@@ -261,10 +266,10 @@ class ImmutabilityAndAuditTests(KnowledgeCoreTestCase):
         for quality in ({"ok": False, "rows": 2, "gaps": 1}, {"rows": 2}, {"ok": "true", "rows": 2},
                         {"ok": 1, "rows": 2}):
             with self.subTest(quality=quality), self.assertRaises(DataQualityError):
-                self._register([{"t": 1}, {"t": 2}], quality=quality)
+                self._register(K2, quality=quality)
         self.assertEqual(kc.list_datasets(self.db), [])
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0], 0)
-        self.assertEqual(self._register([{"t": 1}, {"t": 2}]).ref, "DS-0001@1")
+        self.assertEqual(self._register(K2).ref, "DS-0001@1")
         self.assertIs(kc.list_datasets(self.db)[0]["quality"]["ok"], True)
 
     def test_database_refuses_bad_datasets_even_if_code_is_bypassed(self):
@@ -291,7 +296,7 @@ class ImmutabilityAndAuditTests(KnowledgeCoreTestCase):
         with self.assertRaises(DataQualityError):
             self._register([], quality=empty_quality)
         with self.assertRaises(DataQualityError):
-            self._register([{"t": 1}], quality=empty_quality)
+            self._register(K1, quality=empty_quality)
         self.assertEqual(kc.list_datasets(self.db), [])
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0], 0)
 
@@ -301,7 +306,7 @@ class ImmutabilityAndAuditTests(KnowledgeCoreTestCase):
                 design(dataset_versions=[ref])
         with self.assertRaises(RecordNotFoundError):
             self.core.propose("x", design(dataset_versions=["DS-0001@1"]), actor="PO")
-        self._register([{"t": 1}])
+        self._register(K1)
         self.assertEqual(self.core.propose("x", design(dataset_versions=["DS-0001@1"]), actor="PO"), "NX-0001")
 
 

@@ -16,12 +16,14 @@ from nexus.ingestion.binance_spot import BinanceSpotCandleAdapter
 from nexus.storage import knowledge_core as kc
 from nexus.storage.db import open_writable
 from tests.nexus_lab.fixtures import (
-    FakeSpotService, FakeVision, daily_rows, day_ms, manifest_fields, publish_perp_month,
+    FakeSpotService, FakeVision, daily_rows, day_ms, kline_records, manifest_fields, publish_perp_month,
 )
 from tests.nexus_lab.helpers import temp_dir
 
 START, END = date(2024, 1, 1), date(2024, 2, 29)
-ROWS50 = [{"a": i} for i in range(50)]
+ROWS50 = kline_records(50)
+PROV1 = {"endpoint": "https://example.test/a", "retrieved_at": "2026-12-12T00:00:01Z"}
+PROV2 = {"endpoint": "https://example.test/b", "retrieved_at": "2026-12-12T00:00:02Z"}
 NOW_S = day_ms(date(2024, 4, 1)) / 1000
 
 
@@ -89,10 +91,10 @@ class StoreTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_write_is_idempotent_and_never_overwrites(self):
-        first = self.store.write([{"a": 1}], manifest_fields([{"a": 1}], provenance={"run": 1}))
-        again = self.store.write([{"a": 1}], manifest_fields([{"a": 1}], provenance={"run": 2}))
+        first = self.store.write(ROWS50[:1], manifest_fields(ROWS50[:1], provenance=PROV1))
+        again = self.store.write(ROWS50[:1], manifest_fields(ROWS50[:1], provenance=PROV2))
         self.assertEqual(first, again)  # the first manifest (first provenance) is kept
-        self.assertEqual(self.store.read_manifest(first.content_sha256)["provenance"], {"run": 1})
+        self.assertEqual(self.store.read_manifest(first.content_sha256)["provenance"], PROV1)
         self.assertEqual(self.store.temp_files(), [])
         path = self.store.data_path(first.content_sha256)
         original = path.read_bytes()
@@ -108,7 +110,7 @@ class StoreTests(unittest.TestCase):
         data = self.store.data_path(snap.content_sha256)
         manifest = self.store.manifest_path(snap.content_sha256)
         good_data, good_manifest = data.read_bytes(), manifest.read_bytes()
-        tampered_content = deterministic_gzip(gzip.decompress(good_data).replace(b'"a":7', b'"a":8'))
+        tampered_content = deterministic_gzip(gzip.decompress(good_data).replace(b'"trades":5007', b'"trades":5008'))
         cases = {
             "byte alterado": lambda: data.write_bytes(good_data[:-9] + bytes([good_data[-9] ^ 1]) + good_data[-8:]),
             "truncado": lambda: data.write_bytes(good_data[: len(good_data) // 2]),
@@ -535,6 +537,17 @@ MANIFEST_DAMAGE = {
     "quality.ok no booleano": lambda m: m["quality"].update(ok="true"),
     "quality.ok falso": lambda m: m["quality"].update(ok=False),
     "quality.rows distinto": lambda m: m["quality"].update(rows=1),
+    "identidad falsa (símbolo)": lambda m: m["dataset"].update(symbol="ETHUSDT"),
+    "identidad falsa (fuente)": lambda m: m["dataset"].update(source="otra_fuente"),
+    "periodo invertido": lambda m: m["dataset"].update(period_start="2019-06-01", period_end="2018-01-01"),
+    "periodo que no contiene los datos": lambda m: m["dataset"].update(period_start="2019-01-01",
+                                                                       period_end="2019-12-31"),
+    "quality ok=true con huecos": lambda m: m["quality"].update(gaps=7, issues=[{"issue": "hueco"}]),
+    "quality.issues no es lista": lambda m: m["quality"].update(issues="xx"),
+    "quality.empty incoherente": lambda m: m["quality"].update(empty=True),
+    "provenance sin endpoint": lambda m: m.update(provenance={"x": None}),
+    "provenance con archivo sin checksum": lambda m: m["provenance"].update(
+        archives=[{"url": "https://x", "archive_sha256": "0" * 64, "checksum_verified": False}]),
 }
 
 
@@ -631,3 +644,111 @@ class ManifestValidationAndRecoveryTests(unittest.TestCase):
         self.assertTrue(any("difieren en symbol" in p for p in problems), problems)
         self.assertTrue(any("manifest_sha256" in p for p in problems), problems)
         ws.close()
+
+
+class ReviewRegressionTests(unittest.TestCase):
+    """Regressions for the independent review of the audit fixes."""
+
+    def setUp(self):
+        self._tmp = temp_dir()
+        self.base = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def orphan(self, name, fetched=None):
+        def fault(stage):
+            if stage == "before_register":
+                raise FaultInjected(stage)
+        ws = Workspace(self.base / name)
+        with self.assertRaises(FaultInjected):
+            ws.snapshot(fetched or spot_fetch(), fault=fault)
+        return ws
+
+    def test_non_canonical_compression_is_rejected_even_with_matching_file_hash(self):
+        import hashlib
+        ws = self.orphan("gz")
+        digest = ws.research.object_hashes()[0]
+        content = gzip.decompress(ws.research.data_path(digest).read_bytes())
+        other = gzip.compress(content, compresslevel=1, mtime=123456)
+        ws.research.data_path(digest).write_bytes(other)
+        _rewrite_manifest(ws.research, digest,
+                          lambda m: m.update(file_sha256=hashlib.sha256(other).hexdigest()))
+        self.assertTrue(any("compresión no es la canónica" in p for p in ws.research.verify_object(digest)))
+        report = pipeline.recover(ws.core, ws.db, ws.research, ws.diagnostics, actor="t", action="register")
+        self.assertNotIn("registered_as", report["stores"][0]["orphans"][0])
+        self.assertEqual(kc.list_datasets(ws.db), [])
+        ws.close()
+
+    def test_same_records_with_another_identity_are_another_object(self):
+        ws = Workspace(self.base / "ident")
+        a = ws.snapshot(spot_fetch())
+        fetched = spot_fetch()
+        fetched["dataset"] = dict(fetched["dataset"], symbol="ETHUSDT")
+        b = ws.snapshot(fetched)
+        self.assertNotEqual(a["content_sha256"], b["content_sha256"])
+        self.assertNotEqual(a["ref"].split("@")[0], b["ref"].split("@")[0])
+        self.assertTrue(pipeline.verify_datasets(ws.db, ws.research)["ok"])
+        ws.close()
+
+    def test_empty_diagnostics_of_different_series_do_not_share_a_manifest(self):
+        ws = Workspace(self.base / "empty")
+        results = []
+        for symbol in ("BTCUSDT", "ETHUSDT"):
+            fetched = spot_fetch([])
+            fetched["dataset"] = dict(fetched["dataset"], symbol=symbol)
+            results.append(ws.snapshot(fetched))
+        self.assertEqual([r["kind"] for r in results], ["diagnostic", "diagnostic"])
+        self.assertNotEqual(results[0]["content_sha256"], results[1]["content_sha256"])
+        for item, symbol in zip(kc.list_diagnostics(ws.db), ("BTCUSDT", "ETHUSDT")):
+            self.assertEqual(ws.diagnostics.read_manifest(item["content_sha256"])["dataset"]["symbol"], symbol)
+        ws.close()
+
+    def test_registration_always_matches_the_stored_manifest(self):
+        ws = Workspace(self.base / "periods")
+        first = ws.snapshot(spot_fetch())
+        fetched = spot_fetch()
+        fetched["dataset"] = dict(fetched["dataset"], period_end="2024-02-28")
+        fetched["records"] = fetched["records"][:-1]
+        from nexus.datasets.semantics import expected_quality
+        fetched["quality"] = expected_quality(fetched["dataset"], fetched["records"])
+        second = ws.snapshot(fetched)
+        self.assertNotEqual(first["ref"].split("@")[0], second["ref"].split("@")[0])
+        self.assertTrue(pipeline.verify_datasets(ws.db, ws.research)["ok"])
+        ws.close()
+
+    def test_recover_survives_bad_orphans_and_handles_the_rest(self):
+        ws = self.orphan("multi")
+        bad = ws.research.object_hashes()[0]
+        _rewrite_manifest(ws.research, bad, lambda m: m["quality"].update(issues="xx"))
+        perp = BinancePerpArchiveAdapter(fetch=vision_with(), clock=lambda: NOW_S).fetch_klines("BTCUSDT", "1d",
+                                                                                                START, END)
+
+        def fault(stage):
+            if stage == "before_register":
+                raise FaultInjected(stage)
+        with self.assertRaises(FaultInjected):
+            ws.snapshot(perp, fault=fault)
+        report = pipeline.recover(ws.core, ws.db, ws.research, ws.diagnostics, actor="t", action="register")
+        orphans = {o["content_sha256"]: o for o in report["stores"][0]["orphans"]}
+        self.assertNotIn("registered_as", orphans[bad])
+        good = next(h for h in orphans if h != bad)
+        self.assertEqual(orphans[good]["registered_as"], "DS-0001@1")
+        self.assertTrue(pipeline.verify_datasets(ws.db, ws.research)["ok"])
+        ws.close()
+
+    def test_quarantine_never_truncates_an_existing_note(self):
+        from unittest import mock
+        import uuid
+        store = SnapshotStore(self.base / "q")
+        (store.root / "quarantine").mkdir(parents=True)
+        fixed = uuid.UUID(int=1)
+        note = store.root / "quarantine" / f"{fixed.hex}-README.txt"
+        note.write_text("nota original", encoding="utf-8")
+        victim = store.root / "objects" / "aa" / "x.jsonl.gz"
+        victim.parent.mkdir(parents=True)
+        victim.write_bytes(b"1")
+        with mock.patch("nexus.datasets.store.uuid.uuid4", return_value=fixed), \
+                self.assertRaises(FileExistsError):
+            store.quarantine([victim], "colisión")
+        self.assertEqual(note.read_text(encoding="utf-8"), "nota original")

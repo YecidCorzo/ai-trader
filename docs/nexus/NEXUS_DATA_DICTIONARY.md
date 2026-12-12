@@ -78,6 +78,9 @@ Instantánea almacenada que respalda cada versión de dataset. Se inserta en la 
 ## data_diagnostics (inmutable; Fase 2)
 Datos defectuosos guardados **solo para diagnóstico** (`DG-0000`), en un almacén separado (`NEXUS_DIAGNOSTICS_DIR`). Mismas columnas de hash y ruta, más `reason`, `quality_json` y `provenance_json`. Los experimentos no pueden citar `DG-*` (validación del modelo + comprobación de existencia de `DS-*@n`).
 
+## Contenido de una instantánea (`nexus-snapshot-content-v1`)
+La primera línea es una cabecera `{"nexus_header": {"format": "nexus-snapshot-content-v1", "kind": "dataset"|"diagnostic", "dataset": {…identidad…}}}`, seguida de un registro por línea. La identidad (fuente, venue, instrumento, símbolo, intervalo y periodo) forma parte del contenido sobre el que se calcula `content_sha256`: no se puede cambiar sin cambiar el hash, y los mismos registros con otra identidad son otro objeto. `row_count` cuenta los registros, sin la cabecera.
+
 ## Registros canónicos de las instantáneas
 - **Vela (spot y perpetuo):** `open_time_ms`, `close_time_ms` (UTC ms), `open`, `high`, `low`, `close`, `volume` (activo base), `quote_volume` (USDT), `taker_buy_base_volume`, `taker_buy_quote_volume`, `trades`. Precios y volúmenes con el **texto decimal exacto** de la fuente.
 - **Funding:** `funding_time_ms` (hora real del evento, UTC ms) y `rate` (texto decimal).

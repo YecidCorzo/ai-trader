@@ -23,6 +23,8 @@ from ..reproducibility import current_code_commit, utc_now
 from ..storage import knowledge_core as kc
 from .canonical import sha256_bytes, to_canonical_jsonl
 from .store import DATASET_FIELDS as _DATASET_KEYS
+from ..errors import DataQualityError
+from .semantics import HEADER_KEY
 from .store import SnapshotStore, SnapshotStoreError, StoredSnapshot
 
 
@@ -47,12 +49,16 @@ def snapshot_and_register(core: kc.KnowledgeCore, research: SnapshotStore, diagn
     }
     snapshot = store.write(records, manifest_fields)
     fault("before_register")
+    # Register exactly what the stored manifest says (if this content was stored
+    # before, its first manifest is the one kept and anchored by manifest_sha256).
+    manifest = store.read_manifest(snapshot.content_sha256)
     if usable:
-        ref = core.register_dataset(**dataset, snapshot=snapshot, provenance=fetched["provenance"],
-                                    quality=quality, actor=actor)
+        ref = core.register_dataset(**manifest["dataset"], snapshot=snapshot, provenance=manifest["provenance"],
+                                    quality=manifest["quality"], actor=actor)
         return {"kind": "dataset", "ref": ref.ref, "created": ref.created, **_snapshot_info(snapshot)}
-    diagnostic_id = core.register_diagnostic(**dataset, snapshot=snapshot, provenance=fetched["provenance"],
-                                             quality=quality, reason=_failure_reason(quality), actor=actor)
+    diagnostic_id = core.register_diagnostic(**manifest["dataset"], snapshot=snapshot,
+                                             provenance=manifest["provenance"], quality=manifest["quality"],
+                                             reason=_failure_reason(manifest["quality"]), actor=actor)
     return {"kind": "diagnostic", "ref": diagnostic_id, "created": True, **_snapshot_info(snapshot)}
 
 
@@ -63,7 +69,8 @@ def _snapshot_info(snapshot: StoredSnapshot) -> dict:
 
 
 def _failure_reason(quality: dict) -> str:
-    issues = sorted({issue.get("issue", "?") for issue in quality.get("issues", [])})
+    raw = quality.get("issues", []) if isinstance(quality, dict) else []
+    issues = sorted({str(i.get("issue", "?")) for i in raw if isinstance(i, dict)}) if isinstance(raw, list) else []
     return "Calidad no superada: " + (", ".join(issues) if issues else "sin detalle")
 
 
@@ -106,6 +113,10 @@ def _registry_vs_manifest(store: SnapshotStore, item: dict) -> list[str]:
         problems.append("el manifiesto y el registro difieren en file_sha256")
     if manifest.get("row_count") != item.get("row_count"):
         problems.append("el manifiesto y el registro difieren en row_count")
+    if manifest.get("quality") != item.get("quality"):
+        problems.append("el manifiesto y el registro difieren en quality")
+    if manifest.get("provenance") != item.get("provenance"):
+        problems.append("el manifiesto y el registro difieren en provenance")
     return problems
 
 
@@ -113,8 +124,8 @@ def reconstruct(connection: sqlite3.Connection, research: SnapshotStore, ref: st
     """Rebuild a dataset from its snapshot and prove the hash is identical."""
     dataset_id, version = ref.split("@")
     item = kc.get_dataset(connection, dataset_id, int(version))
-    records = research.load_records(item["content_sha256"])
-    rebuilt = sha256_bytes(to_canonical_jsonl(records))
+    header, records = research.load_content(item["content_sha256"])
+    rebuilt = sha256_bytes(to_canonical_jsonl([{HEADER_KEY: header}] + records))
     return {"ref": ref, "rows": len(records), "registered_content_sha256": item["content_sha256"],
             "reconstructed_content_sha256": rebuilt, "identical": rebuilt == item["content_sha256"],
             "records": records}
@@ -151,22 +162,15 @@ def recover(core: kc.KnowledgeCore, connection: sqlite3.Connection, research: Sn
             problems = store.verify_object(digest)
             item = {"content_sha256": digest, "intact": not problems, "problems": problems}
             if action == "register" and not problems:
-                manifest = store.read_manifest(digest)
-                snapshot = StoredSnapshot(
-                    content_sha256=digest, file_sha256=manifest["file_sha256"],
-                    manifest_sha256=sha256_bytes(store.manifest_path(digest).read_bytes()),
-                    relative_path=store.relative(store.data_path(digest)), row_count=manifest["row_count"],
-                )
-                fields = {key: manifest["dataset"][key] for key in _DATASET_KEYS}
-                if kind == "dataset":
-                    ref = core.register_dataset(**fields, snapshot=snapshot, provenance=manifest["provenance"],
-                                                quality=manifest["quality"], actor=actor)
-                    item["registered_as"] = ref.ref
-                else:
-                    item["registered_as"] = core.register_diagnostic(
-                        **fields, snapshot=snapshot, provenance=manifest["provenance"],
-                        quality=manifest["quality"], reason=_failure_reason(manifest["quality"]), actor=actor)
-            elif action == "quarantine" or (action == "register" and problems):
+                try:
+                    item["registered_as"] = _register_orphan(core, store, digest, actor)
+                except (DataQualityError, SnapshotStoreError, ValueError) as error:
+                    # Registration refused: report it, quarantine the object, keep going.
+                    problems = item["problems"] = [f"registro rechazado: {error}"]
+                    item["intact"] = False
+                    item["quarantined"] = store.quarantine(
+                        [store.data_path(digest), store.manifest_path(digest)], "registro rechazado")
+            if action == "quarantine" or (action == "register" and problems and "quarantined" not in item):
                 item["quarantined"] = store.quarantine(
                     [store.data_path(digest), store.manifest_path(digest)],
                     "objeto no registrado" if not problems else "objeto no registrado y dañado")
@@ -179,6 +183,22 @@ def recover(core: kc.KnowledgeCore, connection: sqlite3.Connection, research: Sn
                     [store.manifest_path(h) for h in manifest_only], "manifiesto sin archivo de datos")
         report["stores"].append(entry)
     return report
+
+
+def _register_orphan(core: kc.KnowledgeCore, store: SnapshotStore, digest: str, actor: str) -> str:
+    manifest = store.read_manifest(digest)
+    snapshot = StoredSnapshot(
+        content_sha256=digest, file_sha256=manifest["file_sha256"],
+        manifest_sha256=sha256_bytes(store.manifest_path(digest).read_bytes()),
+        relative_path=store.relative(store.data_path(digest)), row_count=manifest["row_count"],
+    )
+    fields = {key: manifest["dataset"][key] for key in _DATASET_KEYS}
+    if store.kind == "dataset":
+        return core.register_dataset(**fields, snapshot=snapshot, provenance=manifest["provenance"],
+                                     quality=manifest["quality"], actor=actor).ref
+    return core.register_diagnostic(**fields, snapshot=snapshot, provenance=manifest["provenance"],
+                                    quality=manifest["quality"], reason=_failure_reason(manifest["quality"]),
+                                    actor=actor)
 
 
 def dangling_records(connection: sqlite3.Connection, research: SnapshotStore,

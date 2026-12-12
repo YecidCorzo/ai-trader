@@ -239,6 +239,7 @@ def datasets_evidence(tmp: Path, state: dict) -> dict:
         }
     ws = workspaces["A"]
     state["workspace_A"] = ws
+    state["spot_content_sha256"] = out["builds"]["A"]["spot_BTCUSDT_1d_2024"]["content_sha256"]
     out["reconstruction"] = {}
     for name, result in out["builds"]["A"].items():
         if result["kind"] == "dataset":
@@ -304,7 +305,8 @@ def _crash_workspace(tmp: Path, name: str, fetched: dict, stage: str):
 
 def failure_evidence(tmp: Path, state: dict) -> dict:
     fetched = state["fetches"]["spot_BTCUSDT_1d_2024"]
-    reference = sha_bytes_records(fetched["records"])
+    # Expected hash = the one produced by the clean build (identity header included).
+    reference = state["spot_content_sha256"]
     out = {"reference_content_sha256": reference, "stages": {}}
     for stage in FAULT_STAGES:
         ws, crashed = _crash_workspace(tmp, f"crash_{stage}", fetched, stage)
@@ -361,11 +363,6 @@ def failure_evidence(tmp: Path, state: dict) -> dict:
     return out
 
 
-def sha_bytes_records(records: list) -> str:
-    from nexus.datasets.canonical import sha256_bytes, to_canonical_jsonl
-    return sha256_bytes(to_canonical_jsonl(records))
-
-
 def damaged_orphan_evidence(tmp: Path, state: dict) -> dict:
     """Orphans with damaged data or inconsistent manifests are never registered."""
     from nexus.reproducibility import canonical_json
@@ -384,6 +381,13 @@ def damaged_orphan_evidence(tmp: Path, state: dict) -> dict:
         raw = path.read_bytes()
         path.write_bytes(raw[:-12] + bytes([raw[-12] ^ 0x55]) + raw[-11:])
 
+    def recompress_non_canonical(ws, digest):
+        import gzip
+        path = ws.research.data_path(digest)
+        other = gzip.compress(gzip.decompress(path.read_bytes()), compresslevel=1, mtime=123456)
+        path.write_bytes(other)
+        edit_manifest(lambda m: m.update(file_sha256=hashlib.sha256(other).hexdigest()))(ws, digest)
+
     cases = {
         "intacto (control)": None,
         "byte de datos alterado": flip_data_byte,
@@ -396,6 +400,14 @@ def damaged_orphan_evidence(tmp: Path, state: dict) -> dict:
         "manifiesto: dataset incompleto": edit_manifest(lambda m: m["dataset"].pop("symbol")),
         "manifiesto: quality.ok falso": edit_manifest(lambda m: m["quality"].update(ok=False)),
         "manifiesto ausente": lambda ws, digest: ws.research.manifest_path(digest).unlink(),
+        "manifiesto: identidad falsa (símbolo)": edit_manifest(lambda m: m["dataset"].update(symbol="ETHUSDT")),
+        "manifiesto: periodo invertido": edit_manifest(
+            lambda m: m["dataset"].update(period_start="2019-06-01", period_end="2018-01-01")),
+        "manifiesto: quality ok con huecos": edit_manifest(
+            lambda m: m["quality"].update(gaps=7, issues=[{"issue": "hueco"}])),
+        "manifiesto: quality.issues no es lista": edit_manifest(lambda m: m["quality"].update(issues="xx")),
+        "manifiesto: provenance inválida": edit_manifest(lambda m: m.update(provenance={"x": None})),
+        "gzip no canónico con file_sha256 ajustado": recompress_non_canonical,
     }
     out = {}
     for number, (name, damage) in enumerate(cases.items()):
@@ -507,7 +519,7 @@ def acceptance(e: dict) -> dict:
         "5a_valid_orphans_registered_by_recover": bool(reference)
         and _all(recovered(s, True) for s in ("after_manifest", "before_register", "in_transaction"))
         and control.get("registered_as") == "DS-0001@1",
-        "5b_damaged_orphans_never_registered": len(damaged_cases) >= 10
+        "5b_damaged_orphans_never_registered": len(damaged_cases) >= 16
         and _all(c.get("registered_as") is None and c.get("datasets_after") == 0 and c.get("detected_problems")
                  and c.get("quarantined_files", 0) >= 1 for c in damaged_cases),
         "6_fs_sqlite_failures_simulated": set(stages) == set(FAULT_STAGES) | {"in_transaction"}
