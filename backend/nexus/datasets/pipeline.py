@@ -22,9 +22,8 @@ from .. import NEXUS_VERSION
 from ..reproducibility import current_code_commit, utc_now
 from ..storage import knowledge_core as kc
 from .canonical import sha256_bytes, to_canonical_jsonl
+from .store import DATASET_FIELDS as _DATASET_KEYS
 from .store import SnapshotStore, SnapshotStoreError, StoredSnapshot
-
-_DATASET_KEYS = ("source", "venue", "instrument_type", "symbol", "interval", "period_start", "period_end")
 
 
 def _no_fault(stage: str) -> None:
@@ -35,6 +34,8 @@ def snapshot_and_register(core: kc.KnowledgeCore, research: SnapshotStore, diagn
                           fetched: dict, *, actor: str, fault=None) -> dict:
     """Store a fetched series and register it as dataset (quality ok) or diagnostic."""
     fault = fault or _no_fault
+    if research.kind != "dataset" or diagnostics.kind != "diagnostic":
+        raise ValueError("Se necesita un almacén de investigación y otro de diagnóstico")
     dataset = {key: fetched["dataset"][key] for key in _DATASET_KEYS}
     quality, records = fetched["quality"], fetched["records"]
     usable = quality.get("ok") is True and bool(records)
@@ -82,11 +83,30 @@ def verify_datasets(connection: sqlite3.Connection, research: SnapshotStore, *, 
             problems += research.verify_object(item["content_sha256"], file_sha256=item["file_sha256"],
                                                manifest_sha256=item["manifest_sha256"],
                                                row_count=item["row_count"])
+            problems += _registry_vs_manifest(research, item)
         results.append({"ref": item_ref, "ok": not problems, "problems": problems,
                         "content_sha256": item["content_sha256"]})
     if ref is not None and not results:
         raise kc.RecordNotFoundError(f"No existe el dataset {ref}")
     return {"ok": all(r["ok"] for r in results), "checked": len(results), "datasets": results}
+
+
+def _registry_vs_manifest(store: SnapshotStore, item: dict) -> list[str]:
+    """The database row and the manifest must describe the same dataset."""
+    try:
+        manifest = store.read_manifest(item["content_sha256"])
+    except SnapshotStoreError:
+        return []  # already reported by verify_object
+    problems = []
+    dataset = manifest.get("dataset") if isinstance(manifest.get("dataset"), dict) else {}
+    for key in _DATASET_KEYS:
+        if dataset.get(key) != item.get(key):
+            problems.append(f"el manifiesto y el registro difieren en {key}")
+    if manifest.get("file_sha256") != item.get("file_sha256"):
+        problems.append("el manifiesto y el registro difieren en file_sha256")
+    if manifest.get("row_count") != item.get("row_count"):
+        problems.append("el manifiesto y el registro difieren en row_count")
+    return problems
 
 
 def reconstruct(connection: sqlite3.Connection, research: SnapshotStore, ref: str) -> dict:
@@ -115,8 +135,10 @@ def recover(core: kc.KnowledgeCore, connection: sqlite3.Connection, research: Sn
     if action not in {"report", "register", "quarantine"}:
         raise ValueError("Acción de recuperación desconocida")
     report = {"action": action, "stores": []}
-    for store, table, kind in ((research, "dataset_snapshots", "dataset"),
-                               (diagnostics, "data_diagnostics", "diagnostic")):
+    if research.kind != "dataset" or diagnostics.kind != "diagnostic":
+        raise ValueError("Se necesita un almacén de investigación y otro de diagnóstico")
+    for store, table in ((research, "dataset_snapshots"), (diagnostics, "data_diagnostics")):
+        kind = store.kind
         registered = _registered_hashes(connection, table)
         orphans = [h for h in store.object_hashes() if h not in registered]
         manifest_only = [h for h in store.manifest_only_hashes() if h not in registered]
@@ -124,6 +146,8 @@ def recover(core: kc.KnowledgeCore, connection: sqlite3.Connection, research: Sn
         entry = {"root": str(store.root), "kind": kind, "orphans": [], "manifest_only": manifest_only,
                  "temp_files": [store.relative(p) for p in temps]}
         for digest in orphans:
+            # Full check before trusting anything: file bytes, content hash, rows, canonical
+            # form and every manifest field against the object (store.manifest_problems).
             problems = store.verify_object(digest)
             item = {"content_sha256": digest, "intact": not problems, "problems": problems}
             if action == "register" and not problems:

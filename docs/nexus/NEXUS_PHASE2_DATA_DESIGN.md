@@ -54,11 +54,12 @@ Los valores de cobertura son **los esperados**. La cobertura real se **medirá**
 
 Las instantáneas se guardan **direccionadas por contenido**: `data/nexus_snapshots/<content_sha256>.jsonl.gz` + `<content_sha256>.manifest.json`. Nunca se sobrescriben. Las versiones anteriores se conservan siempre.
 
-Orden de escritura:
-1. Escribir en un temporal del **mismo directorio** (`.tmp-<uuid>`), `flush` + `fsync`.
+Orden de escritura (implementado):
+1. Crear un temporal en el **mismo directorio** (`.tmp-<uuid>`) con creación exclusiva (`O_EXCL`), `flush` + `fsync`.
 2. Verificar el hash del temporal.
-3. `os.replace` al nombre final (atómico en el mismo sistema de archivos) y `fsync` del directorio.
-4. Solo entonces, en **una transacción** SQLite: insertar el dataset (o la versión nueva) con la ruta y los hashes, y su entrada de auditoría.
+3. Publicar con `os.link` (atómico, **falla si el nombre ya existe**, de modo que nunca se sobrescribe, ni siquiera con escritores concurrentes); borrar el nombre temporal; `fsync` del directorio. **No hay alternativa con `os.replace`**: sin enlaces duros, la escritura falla de forma segura y el temporal queda para `dataset-recover`.
+4. Solo entonces, en **una transacción** SQLite: insertar la instantánea y el dataset (o el diagnóstico) con su entrada de auditoría.
+5. Todo manifiesto que se reutiliza o se recupera se valida campo a campo contra el objeto (`manifest_problems`).
 
 Consecuencias:
 - **Nunca hay registros sin archivo**, porque el archivo existe antes que el registro. Si alguien lo borra después, `dataset-verify` lo detecta.

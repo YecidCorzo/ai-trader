@@ -83,7 +83,7 @@ Datos defectuosos guardados **solo para diagnóstico** (`DG-0000`), en un almac�
 - **Funding:** `funding_time_ms` (hora real del evento, UTC ms) y `rate` (texto decimal).
 
 ## Manifiesto (`<h>.manifest.json`)
-`format`, `kind` (`dataset`/`diagnostic`), `dataset` (fuente, venue, instrumento, símbolo, intervalo, periodo), `provenance` (endpoint, parámetros, archivos con su SHA-256 verificado, hora de lectura), `quality`, `content_sha256`, `file_sha256`, `row_count`, `serialization`, `compression`, `nexus_version`, `code_commit`, `stored_at`. Si el mismo contenido se vuelve a leer, se conserva el primer manifiesto.
+`format`, `kind` (`dataset`/`diagnostic`), `dataset` (fuente, venue, instrumento, símbolo, intervalo, periodo), `provenance` (endpoint, parámetros, archivos con su SHA-256 verificado, hora de lectura), `quality`, `content_sha256`, `file_sha256`, `row_count`, `serialization`, `compression`, `nexus_version`, `code_commit`, `stored_at`. Si el mismo contenido se vuelve a leer, se conserva el primer manifiesto, siempre que sea válido. **Validación** (`SnapshotStore.manifest_problems`): debe estar en forma canónica; tener exactamente esos campos; `format` y `kind` deben coincidir con el almacén; `content_sha256` con el contenido; `file_sha256` con los bytes; `row_count` con las filas reales; `data_file` con `<content_sha256>.jsonl.gz`; la serialización y la compresión deben ser las soportadas; `dataset` debe tener sus 7 campos con tipos válidos y fechas ISO; `provenance` no puede estar vacía; `quality.ok` debe ser booleano y `quality.rows` igual a `row_count`; en datasets, `quality.ok = true`. Un manifiesto que no cumpla todo esto nunca produce un registro.
 
 ## audit_log (inmutable, encadenado)
 | Columna | Descripción |

@@ -15,10 +15,13 @@ from nexus.ingestion.binance_perp import BinancePerpArchiveAdapter
 from nexus.ingestion.binance_spot import BinanceSpotCandleAdapter
 from nexus.storage import knowledge_core as kc
 from nexus.storage.db import open_writable
-from tests.nexus_lab.fixtures import FakeSpotService, FakeVision, daily_rows, day_ms, publish_perp_month
+from tests.nexus_lab.fixtures import (
+    FakeSpotService, FakeVision, daily_rows, day_ms, manifest_fields, publish_perp_month,
+)
 from tests.nexus_lab.helpers import temp_dir
 
 START, END = date(2024, 1, 1), date(2024, 2, 29)
+ROWS50 = [{"a": i} for i in range(50)]
 NOW_S = day_ms(date(2024, 4, 1)) / 1000
 
 
@@ -43,7 +46,7 @@ class Workspace:
         self.db = open_writable(root / "nexus.sqlite3")
         self.core = kc.KnowledgeCore(self.db, code_commit="test")
         self.research = SnapshotStore(root / "snapshots", fault=fault)
-        self.diagnostics = SnapshotStore(root / "diagnostics", fault=fault)
+        self.diagnostics = SnapshotStore(root / "diagnostics", kind="diagnostic", fault=fault)
 
     def snapshot(self, fetched, fault=None):
         return pipeline.snapshot_and_register(self.core, self.research, self.diagnostics, fetched,
@@ -86,8 +89,8 @@ class StoreTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_write_is_idempotent_and_never_overwrites(self):
-        first = self.store.write([{"a": 1}], {"dataset": {}, "provenance": {"run": 1}, "quality": {}})
-        again = self.store.write([{"a": 1}], {"dataset": {}, "provenance": {"run": 2}, "quality": {}})
+        first = self.store.write([{"a": 1}], manifest_fields([{"a": 1}], provenance={"run": 1}))
+        again = self.store.write([{"a": 1}], manifest_fields([{"a": 1}], provenance={"run": 2}))
         self.assertEqual(first, again)  # the first manifest (first provenance) is kept
         self.assertEqual(self.store.read_manifest(first.content_sha256)["provenance"], {"run": 1})
         self.assertEqual(self.store.temp_files(), [])
@@ -99,7 +102,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), original)
 
     def test_verify_detects_every_kind_of_modification(self):
-        snap = self.store.write([{"a": i} for i in range(50)], {"dataset": {}, "provenance": {}, "quality": {}})
+        snap = self.store.write(ROWS50, manifest_fields(ROWS50))
         args = dict(file_sha256=snap.file_sha256, manifest_sha256=snap.manifest_sha256, row_count=50)
         self.assertEqual(self.store.verify_object(snap.content_sha256, **args), [])
         data = self.store.data_path(snap.content_sha256)
@@ -124,7 +127,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(self.store.verify_object(snap.content_sha256, **args), [])
 
     def test_any_single_corrupted_byte_is_reported_never_raised(self):
-        snap = self.store.write([{"a": i} for i in range(50)], {"dataset": {}, "provenance": {}, "quality": {}})
+        snap = self.store.write(ROWS50, manifest_fields(ROWS50))
         data = self.store.data_path(snap.content_sha256)
         good = data.read_bytes()
         for position in range(10, len(good)):  # every byte of the deflate stream and trailer
@@ -393,3 +396,238 @@ class FailureAndRecoveryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ImmutabilityTests(unittest.TestCase):
+    """Objects are created exactly once and can never be overwritten."""
+
+    def setUp(self):
+        self._tmp = temp_dir()
+        self.store = SnapshotStore(Path(self._tmp.name) / "s")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_without_hard_links_the_write_fails_safely_and_never_renames(self):
+        import errno
+        from unittest import mock
+
+        def no_links(*args, **kwargs):
+            raise OSError(errno.EPERM, "Operation not permitted")
+
+        def forbidden(*args, **kwargs):
+            raise AssertionError("os.replace/os.rename nunca deben usarse para publicar")
+
+        with mock.patch("nexus.datasets.store.os.link", no_links), \
+                mock.patch("nexus.datasets.store.os.replace", forbidden), \
+                mock.patch("nexus.datasets.store.os.rename", forbidden), \
+                self.assertRaisesRegex(SnapshotStoreError, "enlaces duros"):
+            self.store.write(ROWS50, manifest_fields(ROWS50))
+        self.assertEqual(self.store.object_hashes(), [])
+        self.assertEqual(len(self.store.temp_files()), 1)  # left for dataset-recover, never published
+
+    def test_existing_object_is_never_overwritten(self):
+        snap = self.store.write(ROWS50, manifest_fields(ROWS50))
+        data = self.store.data_path(snap.content_sha256)
+        original = data.read_bytes()
+        with self.assertRaisesRegex(SnapshotStoreError, "no se sobrescribe"):
+            self.store._write_once(data, b"intento de sobrescritura")
+        self.assertEqual(data.read_bytes(), original)
+        self.assertEqual(self.store.temp_files(), [])
+
+    def test_damaged_existing_manifest_is_refused_not_replaced(self):
+        snap = self.store.write(ROWS50, manifest_fields(ROWS50))
+        manifest = self.store.manifest_path(snap.content_sha256)
+        damaged = manifest.read_bytes().replace(b'"row_count":50', b'"row_count":49')
+        manifest.write_bytes(damaged)
+        with self.assertRaisesRegex(SnapshotStoreError, "no es válido"):
+            self.store.write(ROWS50, manifest_fields(ROWS50))
+        self.assertEqual(manifest.read_bytes(), damaged)
+
+    def test_concurrent_writers_of_the_same_object_agree(self):
+        import threading
+        barrier, results, errors = threading.Barrier(8), [], []
+
+        def writer():
+            barrier.wait()
+            try:
+                fields = manifest_fields(ROWS50)
+                fields["stored_at"] = f"2026-12-12T00:00:{threading.get_ident() % 60:02d}Z"  # differs per writer
+                results.append(SnapshotStore(self.store.root).write(ROWS50, fields))
+            except Exception as error:  # collected and asserted below
+                errors.append(error)
+
+        threads = [threading.Thread(target=writer) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(len({r.content_sha256 for r in results}), 1)
+        self.assertEqual(len({r.manifest_sha256 for r in results}), 1)
+        self.assertEqual(len(self.store.object_hashes()), 1)
+        self.assertEqual(self.store.temp_files(), [])
+        self.assertEqual(self.store.verify_object(results[0].content_sha256, file_sha256=results[0].file_sha256,
+                                                  manifest_sha256=results[0].manifest_sha256, row_count=50), [])
+
+    def test_concurrent_writers_of_different_bytes_to_one_name_exactly_one_wins(self):
+        import threading
+        target = self.store.root / "objects" / "ab" / "race.bin"
+        barrier, won, lost = threading.Barrier(8), [], []
+
+        def writer(i):
+            payload = f"escritor {i}".encode()
+            barrier.wait()
+            try:
+                self.store._write_once(target, payload)
+                won.append(payload)
+            except SnapshotStoreError:
+                lost.append(i)
+
+        threads = [threading.Thread(target=writer, args=(i,)) for i in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(len(won), 1)
+        self.assertEqual(len(lost), 7)
+        self.assertEqual(target.read_bytes(), won[0])
+        self.assertEqual([p for p in target.parent.iterdir() if p.name.startswith(".tmp-")], [])
+
+    def test_quarantine_moves_without_replacing(self):
+        a = self.store.root / "objects" / "aa" / "x.jsonl.gz"
+        a.parent.mkdir(parents=True)
+        a.write_bytes(b"1")
+        moved = self.store.quarantine([a], "prueba")
+        self.assertFalse(a.exists())
+        self.assertEqual((self.store.root / moved[0]).read_bytes(), b"1")
+
+
+def _rewrite_manifest(store, digest, mutate):
+    """Edit a manifest and save it again in canonical form (only the targeted field changes)."""
+    import json
+    from nexus.reproducibility import canonical_json
+    path = store.manifest_path(digest)
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    mutate(manifest)
+    path.write_bytes((canonical_json(manifest) + "\n").encode("utf-8"))
+
+
+MANIFEST_DAMAGE = {
+    "content_sha256 incorrecto": lambda m: m.update(content_sha256="0" * 64),
+    "file_sha256 incorrecto": lambda m: m.update(file_sha256="f" * 64),
+    "row_count incorrecto": lambda m: m.update(row_count=m["row_count"] + 1),
+    "row_count no entero": lambda m: m.update(row_count="60"),
+    "data_file incorrecto": lambda m: m.update(data_file="otro.jsonl.gz"),
+    "serialización no soportada": lambda m: m.update(serialization="csv"),
+    "compresión no soportada": lambda m: m.update(compression="zstd"),
+    "formato desconocido": lambda m: m.update(format="v0"),
+    "tipo de almacén distinto": lambda m: m.update(kind="diagnostic"),
+    "falta dataset": lambda m: m.pop("dataset"),
+    "falta provenance": lambda m: m.pop("provenance"),
+    "falta quality": lambda m: m.pop("quality"),
+    "falta code_commit": lambda m: m.pop("code_commit"),
+    "campo desconocido": lambda m: m.update(extra=1),
+    "dataset incompleto": lambda m: m["dataset"].pop("symbol"),
+    "dataset con tipo no válido": lambda m: m["dataset"].update(instrument_type="futures"),
+    "periodo no ISO": lambda m: m["dataset"].update(period_start="01/01/2024"),
+    "provenance vacía": lambda m: m.update(provenance={}),
+    "quality.ok no booleano": lambda m: m["quality"].update(ok="true"),
+    "quality.ok falso": lambda m: m["quality"].update(ok=False),
+    "quality.rows distinto": lambda m: m["quality"].update(rows=1),
+}
+
+
+class ManifestValidationAndRecoveryTests(unittest.TestCase):
+    """A manifest that is incomplete, altered or inconsistent never yields a registration."""
+
+    def setUp(self):
+        self._tmp = temp_dir()
+        self.base = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def orphan(self, name):
+        def fault(stage):
+            if stage == "before_register":
+                raise FaultInjected(stage)
+        ws = Workspace(self.base / name)
+        with self.assertRaises(FaultInjected):
+            ws.snapshot(spot_fetch(), fault=fault)
+        digest = ws.research.object_hashes()[0]
+        return ws, digest
+
+    def test_intact_orphan_is_registered(self):
+        ws, digest = self.orphan("intact")
+        self.assertEqual(ws.research.verify_object(digest), [])
+        report = pipeline.recover(ws.core, ws.db, ws.research, ws.diagnostics, actor="t", action="register")
+        self.assertEqual(report["stores"][0]["orphans"][0]["registered_as"], "DS-0001@1")
+        self.assertTrue(pipeline.verify_datasets(ws.db, ws.research)["ok"])
+        ws.close()
+
+    def test_every_damaged_manifest_is_detected_and_never_registered(self):
+        for number, (name, damage) in enumerate(MANIFEST_DAMAGE.items()):
+            with self.subTest(damage=name):
+                ws, digest = self.orphan(f"m{number}")
+                _rewrite_manifest(ws.research, digest, damage)
+                self.assertTrue(ws.research.verify_object(digest), name)
+                report = pipeline.recover(ws.core, ws.db, ws.research, ws.diagnostics, actor="t",
+                                          action="register")
+                orphan = report["stores"][0]["orphans"][0]
+                self.assertNotIn("registered_as", orphan)
+                self.assertEqual(len(orphan["quarantined"]), 2)
+                self.assertEqual(kc.list_datasets(ws.db), [])
+                self.assertEqual(ws.db.execute("SELECT COUNT(*) FROM dataset_snapshots").fetchone()[0], 0)
+                ws.close()
+
+    def test_non_canonical_or_unreadable_manifest_is_never_registered(self):
+        for number, raw in enumerate((b'{"a": 1}\n', b"null\n", b"\xff\xfe", b"")):
+            with self.subTest(raw=raw):
+                ws, digest = self.orphan(f"raw{number}")
+                if raw == b'{"a": 1}\n':
+                    import json
+                    manifest = json.loads(ws.research.manifest_path(digest).read_text(encoding="utf-8"))
+                    raw = json.dumps(manifest, indent=1).encode()  # same fields, not canonical
+                ws.research.manifest_path(digest).write_bytes(raw)
+                report = pipeline.recover(ws.core, ws.db, ws.research, ws.diagnostics, actor="t",
+                                          action="register")
+                self.assertNotIn("registered_as", report["stores"][0]["orphans"][0])
+                self.assertEqual(kc.list_datasets(ws.db), [])
+                ws.close()
+
+    def test_damaged_data_is_never_registered_and_originals_stay_intact(self):
+        ws = Workspace(self.base / "mixed")
+        clean = ws.snapshot(BinancePerpArchiveAdapter(fetch=vision_with(), clock=lambda: NOW_S).fetch_klines(
+            "BTCUSDT", "1d", START, END))
+        clean_files = {p: p.read_bytes() for p in (ws.research.root / "objects").rglob("*") if p.is_file()}
+
+        def fault(stage):
+            if stage == "before_register":
+                raise FaultInjected(stage)
+        with self.assertRaises(FaultInjected):
+            ws.snapshot(spot_fetch(), fault=fault)
+        orphan = next(h for h in ws.research.object_hashes() if h != clean["content_sha256"])
+        data = ws.research.data_path(orphan)
+        raw = data.read_bytes()
+        data.write_bytes(raw[:-12] + bytes([raw[-12] ^ 0x55]) + raw[-11:])
+        report = pipeline.recover(ws.core, ws.db, ws.research, ws.diagnostics, actor="t", action="register")
+        item = report["stores"][0]["orphans"][0]
+        self.assertFalse(item["intact"])
+        self.assertNotIn("registered_as", item)
+        self.assertEqual([f"{d['dataset_id']}@{d['version']}" for d in kc.list_datasets(ws.db)], [clean["ref"]])
+        for path, content in clean_files.items():
+            self.assertEqual(path.read_bytes(), content)
+        self.assertTrue(pipeline.verify_datasets(ws.db, ws.research)["ok"])
+        ws.close()
+
+    def test_registered_dataset_and_manifest_must_agree(self):
+        ws = Workspace(self.base / "agree")
+        result = ws.snapshot(spot_fetch())
+        _rewrite_manifest(ws.research, result["content_sha256"], lambda m: m["dataset"].update(symbol="ETHUSDT"))
+        verification = pipeline.verify_datasets(ws.db, ws.research)
+        self.assertFalse(verification["ok"])
+        problems = verification["datasets"][0]["problems"]
+        self.assertTrue(any("difieren en symbol" in p for p in problems), problems)
+        self.assertTrue(any("manifest_sha256" in p for p in problems), problems)
+        ws.close()

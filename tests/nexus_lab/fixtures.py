@@ -96,3 +96,15 @@ def publish_perp_month(vision: FakeVision, symbol: str, year: int, month: int, *
         t += funding_every_hours * 3_600_000
     vision.publish(funding_url(symbol, year, month), f"{symbol}-fundingRate-{year:04d}-{month:02d}.csv",
                    csv_text(events, ["calc_time", "funding_interval_hours", "last_funding_rate"]))
+
+
+def manifest_fields(records: list, *, kind: str = "dataset", provenance: dict | None = None) -> dict:
+    """Valid manifest fields for SnapshotStore.write in tests."""
+    return {
+        "kind": kind,
+        "dataset": {"source": "test_source", "venue": "binance", "instrument_type": "spot", "symbol": "BTCUSDT",
+                    "interval": "1d", "period_start": "2024-01-01", "period_end": "2024-01-31"},
+        "provenance": provenance or {"endpoint": "test"},
+        "quality": {"ok": kind == "dataset" and bool(records), "rows": len(records)},
+        "nexus_version": "test", "code_commit": "test", "stored_at": "2026-12-12T00:00:00Z",
+    }

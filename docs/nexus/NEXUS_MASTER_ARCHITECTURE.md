@@ -46,7 +46,8 @@ backend/
       db.py                       conexiones rw/ro, migraciones con checksum
       knowledge_core.py           registro científico append-only
       migrations/0001…0004 (0004: dataset_snapshots + data_diagnostics)
-    datasets/                     (Fase 2) canonical.py, store.py, records.py, pipeline.py
+    datasets/                     (Fase 2) canonical.py, store.py (inmutable: O_EXCL + os.link, sin os.replace;
+                                  validación completa de manifiestos), records.py, pipeline.py
     normalization/candles.py      Candle normalizada + informe de calidad
     ingestion/
       base.py                     ReadOnlyView y contrato de fuentes

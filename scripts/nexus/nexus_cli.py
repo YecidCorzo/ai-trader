@@ -120,7 +120,7 @@ def main(argv=None) -> int:
     try:
         config = _config(args)
         research = SnapshotStore(config.snapshot_dir)
-        diagnostics = SnapshotStore(config.diagnostics_dir)
+        diagnostics = SnapshotStore(config.diagnostics_dir, kind="diagnostic")
         if args.command in {"datasets", "diagnostics", "dataset-verify", "dataset-reconstruct"}:
             connection = open_read_only(config.db_path)
             try:

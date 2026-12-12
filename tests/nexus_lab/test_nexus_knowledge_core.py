@@ -230,8 +230,9 @@ class ImmutabilityAndAuditTests(KnowledgeCoreTestCase):
 
     def _snapshot(self, records):
         from nexus.datasets.store import SnapshotStore
+        from tests.nexus_lab.fixtures import manifest_fields
         store = SnapshotStore(Path(self._tmp.name) / "snapshots")
-        return store.write(records, {"dataset": {}, "provenance": {}, "quality": {}})
+        return store.write(records, manifest_fields(records))
 
     def _register(self, records, quality=None, **overrides):
         fields = dict(source="binance_spot_klines", venue="binance", instrument_type="spot", symbol="BTCUSDT",

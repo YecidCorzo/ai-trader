@@ -16,6 +16,18 @@
 | G9 | Registro científico inalterable | Triggers anti UPDATE/DELETE, versiones consecutivas, cadena de hashes | `ImmutabilityAndAuditTests` |
 | G10 | Decisiones críticas humanas | Aprobar, validar y marcar `PAPER_CANDIDATE` exige actor humano y referencia | `test_agents_cannot_approve_or_promote`, `StateMachineTests` |
 
+## Garantías de los datasets (Fase 2)
+
+| # | Garantía | Mecanismo | Evidencia |
+|---|---|---|---|
+| D1 | Inmutabilidad: un objeto nunca se sobrescribe | Temporal creado con `O_EXCL` → `fsync` → publicación con `os.link` (atómica; falla si el nombre existe). **Sin `os.replace`/`rename`**: si el sistema de archivos no admite enlaces duros, la escritura **falla de forma segura** y no publica nada. La cuarentena también usa `link` + `unlink` | `ImmutabilityTests` (sin enlaces duros, sobrescritura, 8 escritores concurrentes, mismo y distinto contenido) |
+| D2 | Integridad verificable | `content_sha256` (contenido canónico), `file_sha256` (bytes), `manifest_sha256`; `dataset-verify` relee y recalcula todo, y compara el registro con el manifiesto | `StoreTests`, test byte a byte, `test_registered_dataset_and_manifest_must_agree` |
+| D3 | Manifiestos validados campo a campo | `manifest_problems`: forma canónica, campos exactos, formato, tipo de almacén, ambos hashes contra el objeto, `row_count` contra las filas reales, `data_file`, serialización y compresión soportadas, estructura y tipos de `dataset`/`provenance`/`quality`, `quality.ok = true` y `quality.rows = row_count` en datasets | `ManifestValidationAndRecoveryTests` (21 daños + 4 manifiestos ilegibles o no canónicos) |
+| D4 | Recuperación segura | `recover --register` solo registra huérfanos que superan D2+D3; los demás van a cuarentena (nunca se borran) | Mismos tests y evidencia real (`5a`, `5b`) |
+| D5 | Ningún dataset sin archivo | Archivos antes que la base; trigger `datasets_require_snapshot` | `dangling_records` vacío en tests y evidencia |
+| D6 | Datos defectuosos separados | Almacén y tabla de diagnóstico (`DG-*`), que los experimentos no pueden citar | `DefectiveDataTests` |
+| D7 | CI con mínimo privilegio | El job que ejecuta código del PR es de solo lectura y sin credenciales persistidas; el comentario lo publica otro job sin código del PR | `nexus-phase2-evidence.yml` |
+
 ## Lo que NEXUS no hará nunca en este proyecto
 
 - Conectarse a una cuenta de exchange, real o de pruebas.
