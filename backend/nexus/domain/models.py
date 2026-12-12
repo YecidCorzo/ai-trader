@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, field
 
 EXPERIMENT_ID = re.compile(r"^NX-\d{4}$")
 DATASET_ID = re.compile(r"^DS-\d{4}$")
+DATASET_REF = re.compile(r"^DS-\d{4}@[1-9]\d*$")  # research datasets only; DG-* can never be cited
 
 # Fields fixed by the pre-registration. They may change only while the design
 # is still editable (PROPOSED / NEEDS_MORE_DATA); afterwards they are frozen.
@@ -57,6 +58,9 @@ class ExperimentDesign:
         for name in ("parameters", "config", "results", "metrics"):
             if not isinstance(getattr(self, name), dict):
                 raise ValueError(f"{name} debe ser un objeto")
+        for ref in self.dataset_versions:
+            if not isinstance(ref, str) or not DATASET_REF.match(ref):
+                raise ValueError(f"Referencia de dataset no válida: {ref!r} (forma DS-0000@1; DG-* no se puede citar)")
         for seed in self.seeds:
             if not isinstance(seed, int) or isinstance(seed, bool):
                 raise ValueError("Las semillas deben ser enteros")

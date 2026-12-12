@@ -10,6 +10,11 @@ from nexus.storage.db import APPLICATION_ID, MIGRATIONS_DIR, open_read_only, ope
 from tests.nexus_lab.helpers import design_dict, temp_dir
 
 
+from tests.nexus_lab.fixtures import kline_records
+
+K2, K2B, K1 = kline_records(2), kline_records(2, base=41000.0), kline_records(1, base=42000.0)
+
+
 def design(**overrides):
     return ExperimentDesign.from_dict(design_dict(**overrides))
 
@@ -228,62 +233,81 @@ class ImmutabilityAndAuditTests(KnowledgeCoreTestCase):
         self.assertTrue(any("NX-0001 v1" in p for p in result["problems"]))
         self.assertTrue(any("seq 2" in p for p in result["problems"]))
 
-    def test_dataset_versions_are_recorded(self):
-        first = self.core.register_dataset(
-            source="binance_spot_klines", venue="binance", instrument_type="spot", symbol="BTCUSDT",
-            interval="1d", period_start="2020-01-01", period_end="2020-12-31", row_count=366,
-            content_sha256="a" * 64, provenance={"endpoint": "klines"}, quality={"ok": True}, actor="nexus")
-        second = self.core.register_dataset(
-            source="binance_spot_klines", venue="binance", instrument_type="spot", symbol="BTCUSDT",
-            interval="1d", period_start="2020-01-01", period_end="2021-12-31", row_count=731,
-            content_sha256="b" * 64, provenance={"endpoint": "klines"}, quality={"ok": True},
-            actor="nexus", dataset_id=first[0])
-        self.assertEqual((first, second), (("DS-0001", 1), ("DS-0001", 2)))
-        self.assertEqual(len(kc.list_datasets(self.db)), 2)
+    def _snapshot(self, records):
+        from nexus.datasets.store import SnapshotStore
+        from tests.nexus_lab.fixtures import manifest_fields
+        store = SnapshotStore(Path(self._tmp.name) / "snapshots", kind="dataset" if records else "diagnostic")
+        return store.write(records, manifest_fields(records, kind="dataset" if records else "diagnostic"))
+
+    def _register(self, records, quality=None, **overrides):
+        fields = dict(source="binance_spot_klines", venue="binance", instrument_type="spot", symbol="BTCUSDT",
+                      interval="1d", period_start="2020-01-01", period_end="2020-01-10", provenance={},
+                      actor="nexus")
+        fields.update(overrides)
+        return self.core.register_dataset(snapshot=self._snapshot(records),
+                                          quality={"ok": True, "rows": len(records)} if quality is None else quality,
+                                          **fields)
+
+    def test_dataset_versions_are_recorded_and_kept(self):
+        first = self._register(K2)
+        same = self._register(K2)
+        revised = self._register(K2B)
+        other = self._register(K1, symbol="ETHUSDT")
+        self.assertEqual((first.ref, first.created), ("DS-0001@1", True))
+        self.assertEqual((same.ref, same.created), ("DS-0001@1", False))
+        self.assertEqual((revised.ref, revised.created), ("DS-0001@2", True))
+        self.assertEqual(other.ref, "DS-0002@1")
+        items = kc.list_datasets(self.db)
+        self.assertEqual([f"{i['dataset_id']}@{i['version']}" for i in items], ["DS-0001@1", "DS-0001@2", "DS-0002@1"])
+        self.assertTrue(all(i["relative_path"] and i["file_sha256"] for i in items))
 
     def test_only_quality_ok_data_becomes_a_research_dataset(self):
         from nexus.errors import DataQualityError
-        common = dict(source="binance_spot_klines", venue="binance", instrument_type="spot", symbol="BTCUSDT",
-                      interval="1d", period_start="2020-01-01", period_end="2020-01-10", row_count=10,
-                      content_sha256="c" * 64, provenance={}, actor="nexus")
-        for quality in ({"ok": False, "rows": 10, "gaps": 1}, {"rows": 10}, {"ok": "true", "rows": 10},
-                        {"ok": 1, "rows": 10}):
+        for quality in ({"ok": False, "rows": 2, "gaps": 1}, {"rows": 2}, {"ok": "true", "rows": 2},
+                        {"ok": 1, "rows": 2}):
             with self.subTest(quality=quality), self.assertRaises(DataQualityError):
-                self.core.register_dataset(quality=quality, **common)
+                self._register(K2, quality=quality)
         self.assertEqual(kc.list_datasets(self.db), [])
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0], 0)
-        self.assertEqual(self.core.register_dataset(quality={"ok": True, "rows": 10}, **common), ("DS-0001", 1))
-        self.assertEqual(kc.list_datasets(self.db)[0]["quality"]["ok"], True)
+        self.assertEqual(self._register(K2).ref, "DS-0001@1")
+        self.assertIs(kc.list_datasets(self.db)[0]["quality"]["ok"], True)
 
-    def test_database_refuses_defective_quality_even_if_code_is_bypassed(self):
+    def test_database_refuses_bad_datasets_even_if_code_is_bypassed(self):
+        snap = ("INSERT INTO dataset_snapshots VALUES ('DS-0001', 1, ?, ?, ?, 'objects/x', 'nexus-jsonl-v1', "
+                "'gzip-l9-mtime0', 5, 'now')")
+        self.db.execute(snap, ("a" * 64, "b" * 64, "c" * 64))
         insert = ("INSERT INTO datasets (dataset_id, version, source, venue, instrument_type, symbol, interval, "
                   "row_count, content_sha256, provenance_json, quality_json, created_at) "
-                  "VALUES ('DS-0001', 1, 's', 'v', 'spot', 'BTCUSDT', '1d', 5, 'h', '{}', ?, 'now')")
-        for quality_json in ('{"ok":false}', '{"rows":5}', '{"ok":1}', 'no-json'):
-            with self.subTest(quality_json=quality_json), self.assertRaises(sqlite3.IntegrityError):
-                self.db.execute(insert, (quality_json,))
-        self.db.execute(insert, ('{"ok":true}',))
+                  "VALUES ('DS-0001', 1, 's', 'v', 'spot', 'BTCUSDT', '1d', ?, ?, '{}', ?, 'now')")
+        cases = [(5, "a" * 64, '{"ok":false}'), (5, "a" * 64, '{"rows":5}'), (5, "a" * 64, '{"ok":1}'),
+                 (5, "a" * 64, "no-json"), (0, "a" * 64, '{"ok":true}'),
+                 (5, "d" * 64, '{"ok":true}')]  # last one: no stored snapshot with that content
+        for row_count, content, quality_json in cases:
+            with self.subTest(quality_json=quality_json, content=content[:4]), \
+                    self.assertRaises(sqlite3.IntegrityError):
+                self.db.execute(insert, (row_count, content, quality_json))
+        self.db.execute(insert, (5, "a" * 64, '{"ok":true}'))
         self.assertEqual(len(kc.list_datasets(self.db)), 1)
 
     def test_empty_series_cannot_be_registered(self):
         from nexus.errors import DataQualityError
-        from nexus.normalization.candles import candles_sha256, quality_report
+        from nexus.normalization.candles import quality_report
         empty_quality = quality_report([], interval="1d", now_ms=0)
-        common = dict(source="binance_spot_klines", venue="binance", instrument_type="spot", symbol="BTCUSDT",
-                      interval="1d", period_start=None, period_end=None, content_sha256=candles_sha256([]),
-                      provenance={}, actor="nexus")
         with self.assertRaises(DataQualityError):
-            self.core.register_dataset(row_count=0, quality=empty_quality, **common)
+            self._register([], quality=empty_quality)
         with self.assertRaises(DataQualityError):
-            self.core.register_dataset(row_count=5, quality=empty_quality, **common)
-        # The database refuses it as well, even if the Python check were bypassed.
-        with self.assertRaises(sqlite3.IntegrityError):
-            self.db.execute(
-                "INSERT INTO datasets (dataset_id, version, source, venue, instrument_type, symbol, interval, "
-                "row_count, content_sha256, provenance_json, quality_json, created_at) "
-                "VALUES ('DS-0009', 1, 's', 'v', 'spot', 'BTCUSDT', '1d', 0, 'h', '{}', '{}', 'now')")
+            self._register(K1, quality=empty_quality)
         self.assertEqual(kc.list_datasets(self.db), [])
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0], 0)
+
+    def test_experiments_may_cite_only_existing_research_datasets(self):
+        for ref in ("DG-0001@1", "DS-1", "DS-0001@0"):
+            with self.subTest(ref=ref), self.assertRaises(ValueError):
+                design(dataset_versions=[ref])
+        with self.assertRaises(RecordNotFoundError):
+            self.core.propose("x", design(dataset_versions=["DS-0001@1"]), actor="PO")
+        self._register(K1)
+        self.assertEqual(self.core.propose("x", design(dataset_versions=["DS-0001@1"]), actor="PO"), "NX-0001")
 
 
 if __name__ == "__main__":

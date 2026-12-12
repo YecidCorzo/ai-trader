@@ -1,6 +1,6 @@
 # NEXUS — Diseño técnico de la Fase 2: integración de datos
 
-**Estado:** dirección técnica **aprobada** (2026-12-12) con requisitos adicionales, incorporados abajo. **No implementada.** La implementación empieza cuando la Fase 1 se cierre formalmente.
+**Estado:** dirección técnica **aprobada** (2026-12-12). **Etapa 1 implementada** en el PR #209 (rama `feature/nexus-fase-2-binance`), pendiente de revisión. Cobertura medida con datos reales: `docs/nexus/sources/README.md`.
 
 **Criterio fundamental:** cada dato que use NEXUS debe poder rastrearse hasta su fuente, reconstruirse desde una instantánea y verificarse mediante su hash.
 
@@ -54,11 +54,12 @@ Los valores de cobertura son **los esperados**. La cobertura real se **medirá**
 
 Las instantáneas se guardan **direccionadas por contenido**: `data/nexus_snapshots/<content_sha256>.jsonl.gz` + `<content_sha256>.manifest.json`. Nunca se sobrescriben. Las versiones anteriores se conservan siempre.
 
-Orden de escritura:
-1. Escribir en un temporal del **mismo directorio** (`.tmp-<uuid>`), `flush` + `fsync`.
+Orden de escritura (implementado):
+1. Crear un temporal en el **mismo directorio** (`.tmp-<uuid>`) con creación exclusiva (`O_EXCL`), `flush` + `fsync`.
 2. Verificar el hash del temporal.
-3. `os.replace` al nombre final (atómico en el mismo sistema de archivos) y `fsync` del directorio.
-4. Solo entonces, en **una transacción** SQLite: insertar el dataset (o la versión nueva) con la ruta y los hashes, y su entrada de auditoría.
+3. Publicar con `os.link` (atómico, **falla si el nombre ya existe**, de modo que nunca se sobrescribe, ni siquiera con escritores concurrentes); borrar el nombre temporal; `fsync` del directorio. **No hay alternativa con `os.replace`**: sin enlaces duros, la escritura falla de forma segura y el temporal queda para `dataset-recover`.
+4. Solo entonces, en **una transacción** SQLite: insertar la instantánea y el dataset (o el diagnóstico) con su entrada de auditoría.
+5. Todo manifiesto se valida campo a campo contra el objeto y contra sus datos antes de escribir, al reutilizarlo, al verificar y al recuperar: estructura, compresión canónica, identidad incluida en el contenido, periodo y registros, y calidad recalculada (`manifest_problems` + `semantics.py`).
 
 Consecuencias:
 - **Nunca hay registros sin archivo**, porque el archivo existe antes que el registro. Si alguien lo borra después, `dataset-verify` lo detecta.
@@ -77,10 +78,10 @@ Consecuencias:
 ```
 backend/nexus/ingestion/binance_perp.py   adaptador sobre binance_vision_data / _intraday
 backend/nexus/ingestion/registry.py       catálogo de fuentes con su ficha (sección 2) y cobertura medida
-backend/nexus/normalization/funding.py    eventos de funding normalizados
 backend/nexus/datasets/canonical.py       JSONL canónico, hashes, gzip determinista
-backend/nexus/datasets/store.py           escritura atómica, verificación, recuperación de huérfanos
-backend/nexus/datasets/snapshot.py        lectura → normalización → calidad → instantánea → registro
+backend/nexus/datasets/store.py           escritura atómica sin sobrescritura (os.link), verificación, cuarentena
+backend/nexus/datasets/records.py         registros canónicos (texto decimal exacto) y calidad del funding
+backend/nexus/datasets/pipeline.py        instantánea → registro, verify, reconstruct, recover
 backend/nexus/storage/migrations/0004_*   rutas/hashes de archivo en datasets + tabla data_diagnostics
 scripts/nexus/nexus_cli.py                sources, snapshot, datasets, dataset-verify, dataset-recover
 ```

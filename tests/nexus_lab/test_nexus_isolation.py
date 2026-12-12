@@ -41,7 +41,12 @@ FORBIDDEN_MODULE_PARTS = ("paper", "repositories", "risk_engine", "circuit_break
                           "stock_plan", "timeframe_plan")
 # NEXUS does no networking itself; market data comes only through allow-listed services.
 FORBIDDEN_NETWORK_MODULES = ("requests", "httpx", "urllib", "http", "socket", "aiohttp", "websockets", "ssl")
-ALLOWED_AI_TRADER_MODULES = {"services.market_services", "backend.services.market_services"}
+# Read-only market-data services NEXUS may use (stage 1: Binance spot and USDT-M perpetual).
+ALLOWED_AI_TRADER_MODULES = {
+    prefix + module
+    for prefix in ("services.", "backend.services.")
+    for module in ("market_services", "binance_vision_data", "binance_vision_intraday")
+}
 ORDER_ENDPOINT_MARKERS = ("/order", "api/v3/order", "fapi/v1/order", "x-mbx-apikey", "apikey",
                           "api_key", "api_secret", "signature", "testnet", "listenkey")
 
@@ -160,6 +165,25 @@ class R03NoChangesToTradingRecords(unittest.TestCase):
             after = {p.name: _sha256(p) for p in Path(tmp).iterdir() if p.name in before}
         self.assertEqual(before, after)
 
+    def test_dataset_pipeline_leaves_the_ai_trader_database_identical(self):
+        from tests.nexus_lab.test_nexus_datasets import Workspace, spot_fetch, vision_with, START, END, NOW_S
+        from nexus.datasets import pipeline
+        from nexus.ingestion.binance_perp import BinancePerpArchiveAdapter
+        from infrastructure.database import migrate_database
+        with temp_dir() as tmp:
+            trader_db = Path(tmp) / "trader" / "ai_trader.sqlite3"
+            migrate_database(trader_db)
+            before = {p.name: _sha256(p) for p in trader_db.parent.iterdir()}
+            ws = Workspace(Path(tmp) / "nexus")
+            perp = BinancePerpArchiveAdapter(fetch=vision_with(), clock=lambda: NOW_S)
+            for fetched in (spot_fetch(), perp.fetch_klines("BTCUSDT", "1d", START, END),
+                            perp.fetch_funding("BTCUSDT", START, END)):
+                ws.snapshot(fetched)
+            pipeline.recover(ws.core, ws.db, ws.research, ws.diagnostics, actor="t", action="register")
+            self.assertTrue(pipeline.verify_datasets(ws.db, ws.research)["ok"])
+            ws.close()
+            self.assertEqual(before, {p.name: _sha256(p) for p in trader_db.parent.iterdir()})
+
     def test_nexus_code_never_imports_trading_or_paper_modules(self):
         for path in NEXUS_SOURCES:
             for name in _imports(path):
@@ -187,11 +211,12 @@ class R04NoChangesToStrategies(unittest.TestCase):
             db.close()
         self.assertEqual(before, {p: _sha256(p) for p in watched})
 
-    def test_only_allowed_ai_trader_module_is_the_market_data_client(self):
+    def test_only_allowed_ai_trader_modules_are_the_market_data_clients(self):
         local = ("nexus", "backend.nexus", "api.nexus_routes", "backend.api.nexus_routes")
         stdlib_and_web = {"__future__", "ast", "argparse", "contextlib", "dataclasses", "datetime", "enum",
                           "hashlib", "json", "logging", "math", "os", "pathlib", "platform", "re", "sqlite3",
-                          "subprocess", "sys", "time", "typing", "fastapi"}
+                          "subprocess", "sys", "time", "typing", "fastapi", "gzip", "io", "shutil", "uuid",
+                          "csv", "collections", "decimal", "zlib"}
         for path in NEXUS_SOURCES:
             for name in _imports(path):
                 if name.startswith(local) or name.split(".")[0] in stdlib_and_web:
