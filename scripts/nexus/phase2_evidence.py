@@ -159,11 +159,23 @@ def measure_perp() -> dict:
                 funding["records"], period_start_ms=first_ms - first_ms % 86_400_000,
                 period_end_ms=int(datetime(end.year, end.month, end.day, tzinfo=timezone.utc).timestamp() * 1000)
                 + 86_400_000) if first_ms else funding["quality"]
+            times = [r["funding_time_ms"] for r in funding["records"]]
+            irregular = []
+            for a, b in zip(times, times[1:]):
+                hours = round((b - a) / 3_600_000, 3)
+                if hours != 8.0:
+                    if irregular and irregular[-1]["hours"] == hours and irregular[-1]["_last"] == a:
+                        irregular[-1].update(to=iso(b), _last=b, intervals=irregular[-1]["intervals"] + 1)
+                    else:
+                        irregular.append({"from": iso(a), "to": iso(b), "hours": hours, "intervals": 1, "_last": b})
+            for item in irregular:
+                item.pop("_last")
             entry["funding_history"] = {
                 "ok": real["ok"], "events": real["rows"], "first": iso(real["first_time_ms"]),
                 "last": iso(real["last_time_ms"]), "missing_days": real["missing_days"],
                 "duplicates": real["duplicates"], "observed_intervals_hours": real["observed_intervals_hours"],
                 "archives_verified": len(funding["provenance"]["archives"]),
+                "non_8h_intervals": irregular[:40],
             }
         out[symbol] = entry
     return out
@@ -354,6 +366,17 @@ def render_markdown(e: dict, checks: dict) -> str:
                          f"{mp['funding'][0]}→{mp['funding'][1]} | {dh.get('first')} | {dh.get('last')} | {dh.get('rows')} | "
                          f"{dh.get('gaps')} | {fh.get('events')} | {fh.get('missing_days')} | "
                          f"{fh.get('observed_intervals_hours')} |")
+        details = []
+        for s, p in perp.items():
+            for gap in p.get("daily_history", {}).get("gap_details", []):
+                details.append(f"- {s} perpetuo 1d: faltan {gap.get('missing_candles')} vela(s) después de {gap.get('after')}")
+            for run in p.get("funding_history", {}).get("non_8h_intervals", []):
+                details.append(f"- {s} funding cada {run['hours']} h: {run['from']} → {run['to']} ({run['intervals']} intervalos)")
+        for s, q in spot.get("daily_history", {}).items():
+            for gap in q.get("gap_details", []):
+                details.append(f"- {s} spot 1d: faltan {gap.get('missing_candles')} vela(s) después de {gap.get('after')}")
+        if details:
+            lines += ["", "#### Detalle de huecos e intervalos de funding distintos de 8 h", ""] + details
     d = e.get("datasets", {})
     if d:
         lines += ["", "### Datasets de referencia 2024 (dos lecturas independientes)", "",

@@ -1,6 +1,6 @@
 # NEXUS — Diseño técnico de la Fase 2: integración de datos
 
-**Estado:** dirección técnica **aprobada** (2026-12-12) con requisitos adicionales, incorporados abajo. **No implementada.** La implementación empieza cuando la Fase 1 se cierre formalmente.
+**Estado:** dirección técnica **aprobada** (2026-12-12). **Etapa 1 implementada** en el PR #209 (rama `feature/nexus-fase-2-binance`), pendiente de revisión. Cobertura medida con datos reales: `docs/nexus/sources/README.md`.
 
 **Criterio fundamental:** cada dato que use NEXUS debe poder rastrearse hasta su fuente, reconstruirse desde una instantánea y verificarse mediante su hash.
 
@@ -77,10 +77,10 @@ Consecuencias:
 ```
 backend/nexus/ingestion/binance_perp.py   adaptador sobre binance_vision_data / _intraday
 backend/nexus/ingestion/registry.py       catálogo de fuentes con su ficha (sección 2) y cobertura medida
-backend/nexus/normalization/funding.py    eventos de funding normalizados
 backend/nexus/datasets/canonical.py       JSONL canónico, hashes, gzip determinista
-backend/nexus/datasets/store.py           escritura atómica, verificación, recuperación de huérfanos
-backend/nexus/datasets/snapshot.py        lectura → normalización → calidad → instantánea → registro
+backend/nexus/datasets/store.py           escritura atómica sin sobrescritura (os.link), verificación, cuarentena
+backend/nexus/datasets/records.py         registros canónicos (texto decimal exacto) y calidad del funding
+backend/nexus/datasets/pipeline.py        instantánea → registro, verify, reconstruct, recover
 backend/nexus/storage/migrations/0004_*   rutas/hashes de archivo en datasets + tabla data_diagnostics
 scripts/nexus/nexus_cli.py                sources, snapshot, datasets, dataset-verify, dataset-recover
 ```

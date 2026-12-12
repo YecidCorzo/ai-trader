@@ -45,11 +45,14 @@ backend/
     storage/
       db.py                       conexiones rw/ro, migraciones con checksum
       knowledge_core.py           registro científico append-only
-      migrations/0001_nexus_core.sql, 0002_datasets_not_empty.sql, 0003_datasets_quality_ok.sql
+      migrations/0001…0004 (0004: dataset_snapshots + data_diagnostics)
+    datasets/                     (Fase 2) canonical.py, store.py, records.py, pipeline.py
     normalization/candles.py      Candle normalizada + informe de calidad
     ingestion/
       base.py                     ReadOnlyView y contrato de fuentes
-      binance_spot.py             adaptador sobre MarketService
+      binance_spot.py             adaptador sobre MarketService (fetch_period para datasets)
+      binance_perp.py             (Fase 2) adaptador sobre data.binance.vision (velas + funding)
+      registry.py                 (Fase 2) fichas de las fuentes
 scripts/nexus/nexus_cli.py        init-db, propose, add-version, transition, list, show, verify
 tests/nexus_lab/                  62 tests (unitarios, integración, aislamiento)
 docs/nexus/                       esta documentación + experiments/

@@ -5,6 +5,7 @@
 | # | Garantía | Mecanismo | Evidencia (tests) |
 |---|---|---|---|
 | G1 | Ninguna orden real ni de prueba | NEXUS no importa clientes de red; no contiene endpoints de órdenes, claves ni firmas; no hay funciones de tipo order/buy/sell/execute | `R05CannotSendOrders` |
+| G2b | Solo servicios de datos de mercado de AI Trader | Lista cerrada de módulos importables: `market_services`, `binance_vision_data`, `binance_vision_intraday` (lectura pública) | `R04…only_allowed_ai_trader_modules…` |
 | G2 | Sin acceso a ejecución PAPER | Prohibido importar `paper_*`, `repositories`, `risk_engine`, `circuit_breaker`, `trade_ledger`, `security`, `strategies`, `infrastructure` | `R03…test_nexus_code_never_imports…`, `R04…only_allowed…` |
 | G3 | Solo rutas GET bajo `/api/nexus/` | Router sin métodos de escritura; comparación de rutas con NEXUS activado y desactivado | `R06NoExecutionEndpoints`, `test_write_methods_do_not_exist` |
 | G4 | Almacenamiento independiente | `NEXUS_DB_PATH` validado contra la ruta de AI Trader; `application_id` propio; la web abre en `mode=ro` | `R07IndependentStorage` |

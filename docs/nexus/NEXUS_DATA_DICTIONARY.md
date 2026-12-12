@@ -1,6 +1,6 @@
 # NEXUS — Diccionario de datos
 
-Base: `data/nexus_research.sqlite3` (o `NEXUS_DB_PATH`). `PRAGMA application_id = 0x4E585553` ("NXUS"). Esquema v3: migraciones `0001_nexus_core.sql`, `0002_datasets_not_empty.sql` y `0003_datasets_quality_ok.sql` en `backend/nexus/storage/migrations/`. Fechas en ISO-8601 UTC. JSON canónico (claves ordenadas, sin NaN/infinito).
+Base: `data/nexus_research.sqlite3` (o `NEXUS_DB_PATH`). `PRAGMA application_id = 0x4E585553` ("NXUS"). Esquema v4: migraciones `0001_nexus_core.sql`, `0002_datasets_not_empty.sql`, `0003_datasets_quality_ok.sql` y `0004_dataset_snapshots.sql` en `backend/nexus/storage/migrations/`. Fechas en ISO-8601 UTC. JSON canónico (claves ordenadas, sin NaN/infinito).
 
 ## nexus_schema_migrations
 | Columna | Tipo | Descripción |
@@ -61,6 +61,29 @@ Solo entran datos que superaron todas las comprobaciones de calidad: `quality_js
 | content_sha256 | Hash de las velas normalizadas |
 | provenance_json | Endpoint, fecha de lectura, parámetros |
 | quality_json | Informe de calidad (`ok`, `empty`, duplicados, huecos, velas abiertas, valores inválidos…). Cero velas ⇒ `ok=false`, `empty=true` y problema «sin datos». Velas de otro intervalo ⇒ `interval_mismatch > 0` y `ok=false` |
+
+## dataset_snapshots (inmutable; Fase 2)
+Instantánea almacenada que respalda cada versión de dataset. Se inserta en la misma transacción y **antes** que la fila de `datasets`; el trigger `datasets_require_snapshot` impide un dataset sin instantánea (mismo id, versión, `content_sha256` y nº de filas).
+
+| Columna | Descripción |
+|---|---|
+| dataset_id, version | Clave (igual que en `datasets`) |
+| content_sha256 | SHA-256 del JSONL canónico **sin comprimir** (identidad científica del dato) |
+| file_sha256 | SHA-256 del `.jsonl.gz` (gzip nivel 9, `mtime=0`) |
+| manifest_sha256 | SHA-256 del manifiesto |
+| relative_path | `objects/<h[:2]>/<h>.jsonl.gz` dentro de `NEXUS_SNAPSHOT_DIR` |
+| serialization, compression | `nexus-jsonl-v1`, `gzip-l9-mtime0` |
+| row_count | ≥ 1 |
+
+## data_diagnostics (inmutable; Fase 2)
+Datos defectuosos guardados **solo para diagnóstico** (`DG-0000`), en un almacén separado (`NEXUS_DIAGNOSTICS_DIR`). Mismas columnas de hash y ruta, más `reason`, `quality_json` y `provenance_json`. Los experimentos no pueden citar `DG-*` (validación del modelo + comprobación de existencia de `DS-*@n`).
+
+## Registros canónicos de las instantáneas
+- **Vela (spot y perpetuo):** `open_time_ms`, `close_time_ms` (UTC ms), `open`, `high`, `low`, `close`, `volume` (activo base), `quote_volume` (USDT), `taker_buy_base_volume`, `taker_buy_quote_volume`, `trades`. Precios y volúmenes con el **texto decimal exacto** de la fuente.
+- **Funding:** `funding_time_ms` (hora real del evento, UTC ms) y `rate` (texto decimal).
+
+## Manifiesto (`<h>.manifest.json`)
+`format`, `kind` (`dataset`/`diagnostic`), `dataset` (fuente, venue, instrumento, símbolo, intervalo, periodo), `provenance` (endpoint, parámetros, archivos con su SHA-256 verificado, hora de lectura), `quality`, `content_sha256`, `file_sha256`, `row_count`, `serialization`, `compression`, `nexus_version`, `code_commit`, `stored_at`. Si el mismo contenido se vuelve a leer, se conserva el primer manifiesto.
 
 ## audit_log (inmutable, encadenado)
 | Columna | Descripción |
