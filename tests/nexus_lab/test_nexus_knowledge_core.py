@@ -119,6 +119,26 @@ class ExperimentLifecycleTests(KnowledgeCoreTestCase):
                 self.core.add_version(experiment_id, design(**{"hypothesis": "H1 revisada", **change}),
                                       actor="nexus", change_reason="intento")
 
+    def test_design_stays_frozen_after_going_back_to_an_editable_state(self):
+        experiment_id = self.core.propose("x", design(), actor="PO")
+        self.approve_and_run(experiment_id)
+        self.core.add_version(experiment_id, design(results={"sharpe": 0.1}), actor="nexus",
+                              change_reason="Primeros resultados")
+        self.core.transition(experiment_id, S.NEEDS_MORE_DATA, actor="agent1", actor_type="agent",
+                             reason="Faltan datos")
+        with self.assertRaises(ImmutableRecordError):
+            self.core.add_version(experiment_id, design(hypothesis="H2 ajustada",
+                                                        holdout_start="2024-01-01", holdout_end="2024-02-01"),
+                                  actor="agent1", change_reason="reajuste")
+        self.core.transition(experiment_id, S.PROPOSED, actor="PO", actor_type="human", reason="reabrir")
+        with self.assertRaises(ImmutableRecordError):
+            self.core.add_version(experiment_id, design(hypothesis="H2 ajustada"), actor="PO",
+                                  change_reason="reajuste")
+        # Outcome notes on the unchanged design are still allowed and kept as versions.
+        self.core.add_version(experiment_id, design(limitations=["histórico insuficiente"]), actor="PO",
+                              change_reason="Nota de limitación")
+        self.assertEqual(kc.get_experiment(self.db, experiment_id)["current_version"], 3)
+
     def test_no_results_before_running(self):
         experiment_id = self.core.propose("x", design(), actor="PO")
         with self.assertRaises(ImmutableRecordError):

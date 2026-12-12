@@ -51,8 +51,9 @@ ALLOWED_TRANSITIONS: dict[ExperimentStatus, frozenset] = {
 # Transitions into these states need a human actor and an approval reference.
 HUMAN_ONLY_TARGETS = frozenset({S.APPROVED_FOR_EXPERIMENT, S.VALIDATED_RESEARCH, S.PAPER_CANDIDATE})
 
-# While in these states the pre-registered design may still be revised
-# (as a new version). Afterwards it is frozen: a new design is a new experiment.
+# While in these states, and only if the experiment was never approved, the
+# pre-registered design may still be revised (as a new version). Once approved
+# it is frozen for good: a new design is a new experiment.
 DESIGN_EDITABLE_STATES = frozenset({S.PROPOSED, S.NEEDS_MORE_DATA})
 
 TERMINAL_STATES = frozenset({S.REJECTED})

@@ -254,7 +254,13 @@ class KnowledgeCore:
                 (experiment_id,),
             ).fetchone()
             previous = _version_to_dict(latest)["design"]
-            if status not in DESIGN_EDITABLE_STATES:
+            # Frozen once the design was ever approved, whatever the current state:
+            # going back to NEEDS_MORE_DATA or PROPOSED must not reopen the design.
+            ever_approved = self._db.execute(
+                "SELECT 1 FROM experiment_status_events WHERE experiment_id = ? AND to_status = ? LIMIT 1",
+                (experiment_id, ExperimentStatus.APPROVED_FOR_EXPERIMENT.value),
+            ).fetchone() is not None
+            if ever_approved or status not in DESIGN_EDITABLE_STATES:
                 changed = [name for name in PREREGISTERED_FIELDS
                            if previous[name] != design.to_dict()[name]]
                 if changed:
