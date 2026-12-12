@@ -149,3 +149,25 @@ def require_quality(report: dict) -> None:
 
 def candles_sha256(candles: list) -> str:
     return sha256_json([c.to_dict() for c in candles])
+
+
+def check_period(report: dict, *, period_start_ms: int, period_end_ms: int, interval: str) -> dict:
+    """Require the series to cover exactly [start, end): first and last candle in place.
+
+    Returns a new report; ``ok`` becomes False if the requested period is not
+    fully covered (missing candles at either edge are reported, not filled).
+    """
+    step = interval_ms(interval)
+    expected_first, expected_last = period_start_ms, period_end_ms - step
+    report = dict(report, issues=list(report["issues"]))
+    complete = (report["first_open_time_ms"] == expected_first and report["last_open_time_ms"] == expected_last)
+    if not complete:
+        report["issues"].append({"issue": "periodo incompleto", "expected_first_open_time_ms": expected_first,
+                                 "expected_last_open_time_ms": expected_last,
+                                 "first_open_time_ms": report["first_open_time_ms"],
+                                 "last_open_time_ms": report["last_open_time_ms"]})
+    report["period_complete"] = complete
+    report["expected_rows"] = (period_end_ms - period_start_ms) // step
+    report["coverage"] = round(report["rows"] / report["expected_rows"], 6) if report["expected_rows"] else 0.0
+    report["ok"] = bool(report["ok"] and complete)
+    return report

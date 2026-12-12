@@ -18,8 +18,9 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import contextmanager
+from dataclasses import dataclass
 
-from ..domain.models import DATASET_ID, EXPERIMENT_ID, PREREGISTERED_FIELDS, ExperimentDesign
+from ..domain.models import EXPERIMENT_ID, PREREGISTERED_FIELDS, ExperimentDesign
 from ..domain.states import (
     DESIGN_EDITABLE_STATES, RESULTS_FORBIDDEN_STATES, TERMINAL_STATES, ActorType, ExperimentStatus, check_transition,
 )
@@ -29,6 +30,17 @@ from ..reproducibility import (
 )
 
 GENESIS_HASH = "0" * 64
+
+
+@dataclass(frozen=True)
+class DatasetRef:
+    dataset_id: str
+    version: int
+    created: bool
+
+    @property
+    def ref(self) -> str:
+        return f"{self.dataset_id}@{self.version}"
 
 _JSON_FIELDS = ("variables", "equations", "parameters", "config", "data_sources",
                 "dataset_versions", "seeds", "results", "metrics", "limitations",
@@ -117,7 +129,11 @@ def status_counts(connection: sqlite3.Connection) -> dict:
 
 
 def list_datasets(connection: sqlite3.Connection) -> list[dict]:
-    rows = connection.execute("SELECT * FROM datasets ORDER BY dataset_id, version").fetchall()
+    rows = connection.execute(
+        """SELECT d.*, s.file_sha256, s.manifest_sha256, s.relative_path, s.serialization, s.compression
+           FROM datasets d LEFT JOIN dataset_snapshots s
+             ON s.dataset_id = d.dataset_id AND s.version = d.version
+           ORDER BY d.dataset_id, d.version""").fetchall()
     out = []
     for row in rows:
         data = dict(row)
@@ -125,6 +141,23 @@ def list_datasets(connection: sqlite3.Connection) -> list[dict]:
         data["quality"] = json.loads(data.pop("quality_json"))
         out.append(data)
     return out
+
+
+def list_diagnostics(connection: sqlite3.Connection) -> list[dict]:
+    out = []
+    for row in connection.execute("SELECT * FROM data_diagnostics ORDER BY diagnostic_id"):
+        data = dict(row)
+        data["provenance"] = json.loads(data.pop("provenance_json"))
+        data["quality"] = json.loads(data.pop("quality_json"))
+        out.append(data)
+    return out
+
+
+def get_dataset(connection: sqlite3.Connection, dataset_id: str, version: int) -> dict:
+    for item in list_datasets(connection):
+        if item["dataset_id"] == dataset_id and item["version"] == version:
+            return item
+    raise RecordNotFoundError(f"No existe el dataset {dataset_id}@{version}")
 
 
 def verify_integrity(connection: sqlite3.Connection) -> dict:
@@ -219,6 +252,7 @@ class KnowledgeCore:
         if design.results or design.metrics:
             raise ImmutableRecordError("Una propuesta no puede llegar con resultados: primero se registra la hipótesis")
         with self._transaction():
+            self._check_dataset_refs(design)
             if experiment_id is None:
                 experiment_id = self._next_experiment_id()
             elif not EXPERIMENT_ID.match(experiment_id):
@@ -273,6 +307,7 @@ class KnowledgeCore:
                     f"{experiment_id} está {status.value}: no se registran resultados ni métricas "
                     "hasta que el experimento esté RUNNING"
                 )
+            self._check_dataset_refs(design)
             version = latest["version"] + 1
             row = self._insert_version(experiment_id, version, design, actor, change_reason, status)
             self._audit(actor, "experiment.version_added", "experiment", experiment_id,
@@ -299,18 +334,31 @@ class KnowledgeCore:
                         {"from": current.value, "to": target.value, "actor_type": actor_type.value,
                          "reason": reason, "approval_reference": approval_reference})
 
+    def _check_dataset_refs(self, design: ExperimentDesign) -> None:
+        """Experiments may only cite research datasets that exist (never DG-*)."""
+        for ref in design.dataset_versions:
+            dataset_id, version = ref.split("@")
+            row = self._db.execute("SELECT 1 FROM datasets WHERE dataset_id = ? AND version = ?",
+                                   (dataset_id, int(version))).fetchone()
+            if row is None:
+                raise RecordNotFoundError(f"El dataset {ref} no existe en el Knowledge Core")
+
     def register_dataset(self, *, source: str, venue: str, instrument_type: str, symbol: str,
                          interval: str, period_start: str | None, period_end: str | None,
-                         row_count: int, content_sha256: str, provenance: dict, quality: dict,
-                         actor: str, dataset_id: str | None = None) -> tuple[str, int]:
-        """Record a *research* dataset version (source, hash, quality).
+                         snapshot, provenance: dict, quality: dict, actor: str) -> DatasetRef:
+        """Record a *research* dataset version backed by a stored snapshot.
 
-        Only data that passed every quality check can become a dataset that
-        experiments may use: the quality report must say ``ok`` is exactly
-        ``True``. Empty series and defective data are refused here and by the
-        database. Defective data kept for diagnosis will live in a separate
-        store (Phase 2), never in this table.
+        * Only data that passed every quality check (``quality["ok"] is True``)
+          and has at least one row can become a dataset; the database enforces
+          it too. Defective data goes to ``register_diagnostic`` instead.
+        * The snapshot (``StoredSnapshot``) must already be written: its row is
+          inserted first and the dataset row cannot exist without it.
+        * A dataset is identified by source, venue, instrument, symbol,
+          interval and period. Reading identical content again reuses the
+          latest version; different content creates a new version and every
+          previous version is kept.
         """
+        row_count = snapshot.row_count
         if not isinstance(row_count, int) or isinstance(row_count, bool) or row_count < 1:
             raise DataQualityError("Un dataset sin filas no puede registrarse")
         if quality.get("empty") or quality.get("rows") == 0:
@@ -320,24 +368,72 @@ class KnowledgeCore:
                 "Solo se registran como datasets de investigación los datos que superan la calidad (ok=true)"
             )
         with self._transaction():
-            if dataset_id is None:
+            existing = self._db.execute(
+                """SELECT dataset_id, MAX(version) AS version FROM datasets
+                   WHERE source = ? AND venue = ? AND instrument_type = ? AND symbol = ? AND interval = ?
+                     AND period_start IS ? AND period_end IS ?
+                   GROUP BY dataset_id""",
+                (source, venue, instrument_type, symbol, interval, period_start, period_end),
+            ).fetchone()
+            if existing is not None:
+                dataset_id = existing["dataset_id"]
+                latest = self._db.execute(
+                    "SELECT content_sha256 FROM datasets WHERE dataset_id = ? AND version = ?",
+                    (dataset_id, existing["version"]),
+                ).fetchone()
+                if latest["content_sha256"] == snapshot.content_sha256:
+                    return DatasetRef(dataset_id, existing["version"], created=False)
+                version = existing["version"] + 1
+            else:
                 row = self._db.execute("SELECT MAX(dataset_id) FROM datasets").fetchone()
                 dataset_id = f"DS-{(int(row[0][3:]) + 1 if row[0] else 1):04d}"
-            elif not DATASET_ID.match(dataset_id):
-                raise ValueError("El identificador debe tener la forma DS-0000")
-            row = self._db.execute(
-                "SELECT COALESCE(MAX(version), 0) + 1 FROM datasets WHERE dataset_id = ?", (dataset_id,)
-            ).fetchone()
-            version = int(row[0])
+                version = 1
+            now = utc_now()
+            self._db.execute(
+                """INSERT INTO dataset_snapshots (dataset_id, version, content_sha256, file_sha256,
+                       manifest_sha256, relative_path, serialization, compression, row_count, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (dataset_id, version, snapshot.content_sha256, snapshot.file_sha256, snapshot.manifest_sha256,
+                 snapshot.relative_path, snapshot.serialization, snapshot.compression, row_count, now),
+            )
             self._db.execute(
                 """INSERT INTO datasets (dataset_id, version, source, venue, instrument_type, symbol,
                        interval, period_start, period_end, row_count, content_sha256,
                        provenance_json, quality_json, created_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (dataset_id, version, source, venue, instrument_type, symbol, interval, period_start,
-                 period_end, row_count, content_sha256, canonical_json(provenance),
-                 canonical_json(quality), utc_now()),
+                 period_end, row_count, snapshot.content_sha256, canonical_json(provenance),
+                 canonical_json(quality), now),
             )
             self._audit(actor, "dataset.registered", "dataset", f"{dataset_id}@{version}",
-                        {"content_sha256": content_sha256, "row_count": row_count})
-        return dataset_id, version
+                        {"content_sha256": snapshot.content_sha256, "file_sha256": snapshot.file_sha256,
+                         "manifest_sha256": snapshot.manifest_sha256, "row_count": row_count})
+        return DatasetRef(dataset_id, version, created=True)
+
+    def register_diagnostic(self, *, source: str, venue: str, instrument_type: str, symbol: str,
+                            interval: str, period_start: str | None, period_end: str | None,
+                            snapshot, provenance: dict, quality: dict, reason: str, actor: str) -> str:
+        """Keep defective data for diagnosis only (DG-*), separate from datasets."""
+        if not (reason or "").strip():
+            raise ValueError("Un diagnóstico necesita un motivo")
+        with self._transaction():
+            existing = self._db.execute(
+                "SELECT diagnostic_id FROM data_diagnostics WHERE content_sha256 = ? AND source = ? AND symbol = ?",
+                (snapshot.content_sha256, source, symbol),
+            ).fetchone()
+            if existing is not None:
+                return existing["diagnostic_id"]
+            row = self._db.execute("SELECT MAX(diagnostic_id) FROM data_diagnostics").fetchone()
+            diagnostic_id = f"DG-{(int(row[0][3:]) + 1 if row[0] else 1):04d}"
+            self._db.execute(
+                """INSERT INTO data_diagnostics (diagnostic_id, source, venue, instrument_type, symbol, interval,
+                       period_start, period_end, row_count, content_sha256, file_sha256, manifest_sha256,
+                       relative_path, reason, quality_json, provenance_json, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (diagnostic_id, source, venue, instrument_type, symbol, interval, period_start, period_end,
+                 snapshot.row_count, snapshot.content_sha256, snapshot.file_sha256, snapshot.manifest_sha256,
+                 snapshot.relative_path, reason, canonical_json(quality), canonical_json(provenance), utc_now()),
+            )
+            self._audit(actor, "diagnostic.registered", "diagnostic", diagnostic_id,
+                        {"content_sha256": snapshot.content_sha256, "reason": reason})
+        return diagnostic_id

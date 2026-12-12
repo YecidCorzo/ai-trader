@@ -1,0 +1,66 @@
+name: NEXUS fase 2 · evidencia con datos reales (solo lectura)
+
+# Builds the stage-1 evidence with REAL public Binance data (spot API and
+# data.binance.vision): measured coverage, reproducible datasets, reconstruction,
+# integrity checks and crash recovery. Research only: no credentials, no orders,
+# nothing written outside temporary directories. Results are uploaded as an
+# artifact and posted as a comment on the pull request.
+on:
+  pull_request:
+    branches:
+      - "feature/nexus-fase-1"
+    paths:
+      - "backend/nexus/**"
+      - "scripts/nexus/**"
+      - "tests/nexus_lab/**"
+      - ".github/workflows/nexus-phase2-evidence.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: nexus-phase2-evidence-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned dependencies (no new packages)
+        run: python -m pip install -r requirements-dev.txt
+      - name: NEXUS offline tests
+        run: python -m pytest -q tests/nexus_lab
+      - name: Evidence with real Binance data
+        env:
+          PYTHONPATH: backend
+          NEXUS_CODE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python scripts/nexus/phase2_evidence.py --output artifacts/nexus_phase2_evidence.json
+      - name: Show summary
+        if: always()
+        run: cat artifacts/nexus_phase2_evidence.md || true
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-phase2-evidence-${{ github.run_number }}
+          path: artifacts/nexus_phase2_evidence.*
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Comment on the pull request
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -f artifacts/nexus_phase2_evidence.md ]; then
+            { cat artifacts/nexus_phase2_evidence.md; echo; echo "Commit: \`$HEAD_SHA\` · [Ejecución y artefacto JSON]($RUN_URL)"; } > comment.md
+            gh pr comment "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --body-file comment.md
+          fi
