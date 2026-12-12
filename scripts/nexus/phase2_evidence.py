@@ -388,6 +388,15 @@ def damaged_orphan_evidence(tmp: Path, state: dict) -> dict:
         path.write_bytes(other)
         edit_manifest(lambda m: m.update(file_sha256=hashlib.sha256(other).hexdigest()))(ws, digest)
 
+    def non_finite(token):
+        def apply(ws, digest):
+            path = ws.research.manifest_path(digest)
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            manifest["quality"]["coverage"] = "__NONFINITE__"
+            text = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            path.write_text(text.replace('"__NONFINITE__"', token) + "\n", encoding="utf-8")
+        return apply
+
     cases = {
         "intacto (control)": None,
         "byte de datos alterado": flip_data_byte,
@@ -408,6 +417,9 @@ def damaged_orphan_evidence(tmp: Path, state: dict) -> dict:
         "manifiesto: quality.issues no es lista": edit_manifest(lambda m: m["quality"].update(issues="xx")),
         "manifiesto: provenance inválida": edit_manifest(lambda m: m.update(provenance={"x": None})),
         "gzip no canónico con file_sha256 ajustado": recompress_non_canonical,
+        "manifiesto: NaN": non_finite("NaN"),
+        "manifiesto: Infinity": non_finite("Infinity"),
+        "manifiesto: -Infinity": non_finite("-Infinity"),
     }
     out = {}
     for number, (name, damage) in enumerate(cases.items()):
@@ -519,7 +531,7 @@ def acceptance(e: dict) -> dict:
         "5a_valid_orphans_registered_by_recover": bool(reference)
         and _all(recovered(s, True) for s in ("after_manifest", "before_register", "in_transaction"))
         and control.get("registered_as") == "DS-0001@1",
-        "5b_damaged_orphans_never_registered": len(damaged_cases) >= 16
+        "5b_damaged_orphans_never_registered": len(damaged_cases) >= 17
         and _all(c.get("registered_as") is None and c.get("datasets_after") == 0 and c.get("detected_problems")
                  and c.get("quarantined_files", 0) >= 1 for c in damaged_cases),
         "6_fs_sqlite_failures_simulated": set(stages) == set(FAULT_STAGES) | {"in_transaction"}
@@ -582,7 +594,7 @@ def render_markdown(e: dict, checks: dict) -> str:
             lines += ["", "#### Detalle de huecos e intervalos de funding distintos de 8 h", ""] + details
     damaged = e.get("damaged_orphans") or {}
     if damaged:
-        lines += ["", "### Huérfanos dañados (recover --register)", "", "| Caso | Registrado | Archivos en cuarentena | Primer problema detectado |",
+        lines += ["", f"### Huérfanos dañados (recover --register): {len(damaged) - 1} casos dañados + 1 control", "", "| Caso | Registrado | Archivos en cuarentena | Primer problema detectado |",
                   "|---|---|---|---|"]
         for name, c in damaged.items():
             first = (c.get("detected_problems") or ["—"])[0]

@@ -216,7 +216,7 @@ class SnapshotStore:
         if not path.is_file():
             raise SnapshotStoreError(f"Falta el manifiesto de {content_sha256}")
         try:
-            manifest = json.loads(path.read_bytes().decode("utf-8"))
+            manifest = parse_strict_json(path.read_bytes())
         except (ValueError, UnicodeDecodeError) as error:
             raise SnapshotStoreError(f"Manifiesto ilegible de {content_sha256}") from error
         if not isinstance(manifest, dict):
@@ -227,7 +227,9 @@ class SnapshotStore:
                           actual_rows: int | None, header=None, records: list | None = None) -> list[str]:
         """Validate a manifest field by field against the object it describes."""
         try:
-            manifest = json.loads(manifest_raw.decode("utf-8"))
+            manifest = parse_strict_json(manifest_raw)
+        except NonFiniteJSONError:
+            return ["manifiesto con valores no finitos (NaN o Infinity): no es JSON canónico"]
         except (ValueError, UnicodeDecodeError):
             return ["manifiesto ilegible"]
         if not isinstance(manifest, dict):
@@ -238,7 +240,11 @@ class SnapshotStore:
             problems.append(f"manifiesto incompleto: faltan {', '.join(sorted(missing))}")
         if extra:
             problems.append(f"manifiesto con campos desconocidos: {', '.join(sorted(extra))}")
-        if (canonical_json(manifest) + "\n").encode("utf-8") != manifest_raw:
+        try:
+            canonical = (canonical_json(manifest) + "\n").encode("utf-8")
+        except ValueError:  # defence in depth: parse_strict_json already rejects NaN/Infinity
+            return ["manifiesto con valores no finitos (NaN o Infinity): no es JSON canónico"]
+        if canonical != manifest_raw:
             problems.append("el manifiesto no está en forma canónica")
         get = manifest.get
         if get("format") != MANIFEST_FORMAT:
@@ -409,3 +415,16 @@ def _dataset_problems(dataset) -> list[str]:
             except (TypeError, ValueError):
                 problems.append(f"dataset.{field} no es una fecha ISO")
     return problems
+
+
+class NonFiniteJSONError(ValueError):
+    """JSON with NaN, Infinity or -Infinity (accepted by json.loads, never canonical)."""
+
+
+def _reject_constant(name: str):
+    raise NonFiniteJSONError(f"Valor no finito en JSON: {name}")
+
+
+def parse_strict_json(raw: bytes):
+    """json.loads that refuses NaN, Infinity and -Infinity instead of accepting them."""
+    return json.loads(raw.decode("utf-8"), parse_constant=_reject_constant)

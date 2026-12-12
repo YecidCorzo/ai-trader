@@ -50,8 +50,8 @@ def from_canonical_jsonl(data: bytes) -> list:
     records = []
     for number, line in enumerate(text[:-1].split("\n"), start=1):
         try:
-            record = json.loads(line)
-        except json.JSONDecodeError as error:
+            record = json.loads(line, parse_constant=_reject_constant)
+        except (json.JSONDecodeError, ValueError) as error:
             raise CanonicalFormatError(f"Línea {number} no es JSON") from error
         try:
             canonical = canonical_json(record) if isinstance(record, dict) else None
@@ -61,6 +61,10 @@ def from_canonical_jsonl(data: bytes) -> list:
             raise CanonicalFormatError(f"Línea {number} no está en forma canónica")
         records.append(record)
     return records
+
+
+def _reject_constant(name: str):
+    raise ValueError(f"Valor no finito en JSON: {name}")
 
 
 def sha256_bytes(data: bytes) -> str:

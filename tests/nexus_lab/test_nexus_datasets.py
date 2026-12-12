@@ -752,3 +752,80 @@ class ReviewRegressionTests(unittest.TestCase):
                 self.assertRaises(FileExistsError):
             store.quarantine([victim], "colisión")
         self.assertEqual(note.read_text(encoding="utf-8"), "nota original")
+
+
+class NonFiniteManifestTests(unittest.TestCase):
+    """json.loads accepts NaN/Infinity; NEXUS must treat such manifests as invalid, never crash."""
+
+    VALUES = ("NaN", "Infinity", "-Infinity")
+
+    def setUp(self):
+        self._tmp = temp_dir()
+        self.base = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    @staticmethod
+    def inject(store, digest, value):
+        """Replace quality.coverage with a raw non-finite JSON token (keeps everything else)."""
+        import json
+        path = store.manifest_path(digest)
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        manifest["quality"]["coverage"] = "__NONFINITE__"
+        text = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        path.write_text(text.replace('"__NONFINITE__"', value) + "\n", encoding="utf-8")
+
+    def test_verify_reports_non_finite_manifests(self):
+        for value in self.VALUES:
+            with self.subTest(value=value):
+                ws = Workspace(self.base / f"v{value}")
+                result = ws.snapshot(spot_fetch())
+                self.inject(ws.research, result["content_sha256"], value)
+                problems = ws.research.verify_object(result["content_sha256"])
+                self.assertTrue(any("no finitos" in p for p in problems), problems)
+                verification = pipeline.verify_datasets(ws.db, ws.research)  # must not raise
+                self.assertFalse(verification["ok"])
+                ws.close()
+
+    def test_recover_quarantines_non_finite_orphans_and_continues(self):
+        for value in self.VALUES:
+            with self.subTest(value=value):
+                ws = Workspace(self.base / f"r{value}")
+
+                def fault(stage):
+                    if stage == "before_register":
+                        raise FaultInjected(stage)
+                with self.assertRaises(FaultInjected):
+                    ws.snapshot(spot_fetch(), fault=fault)
+                bad = ws.research.object_hashes()[0]
+                self.inject(ws.research, bad, value)
+                perp = BinancePerpArchiveAdapter(fetch=vision_with(), clock=lambda: NOW_S).fetch_klines(
+                    "BTCUSDT", "1d", START, END)
+                with self.assertRaises(FaultInjected):
+                    ws.snapshot(perp, fault=fault)
+                report = pipeline.recover(ws.core, ws.db, ws.research, ws.diagnostics, actor="t",
+                                          action="register")
+                orphans = {o["content_sha256"]: o for o in report["stores"][0]["orphans"]}
+                self.assertNotIn("registered_as", orphans[bad])
+                self.assertEqual(len(orphans[bad]["quarantined"]), 2)
+                good = next(h for h in orphans if h != bad)
+                self.assertEqual(orphans[good]["registered_as"], "DS-0001@1")
+                self.assertTrue(pipeline.verify_datasets(ws.db, ws.research)["ok"])
+                ws.close()
+
+    def test_reading_a_non_finite_manifest_is_a_store_error(self):
+        for value in self.VALUES:
+            with self.subTest(value=value):
+                store = SnapshotStore(self.base / f"s{value}")
+                snap = store.write(ROWS50, manifest_fields(ROWS50))
+                self.inject(store, snap.content_sha256, value)
+                with self.assertRaises(SnapshotStoreError):
+                    store.read_manifest(snap.content_sha256)
+                with self.assertRaises(SnapshotStoreError):
+                    store.write(ROWS50, manifest_fields(ROWS50))  # existing invalid manifest is not reused
+
+    def test_non_finite_tokens_in_content_are_not_canonical(self):
+        for value in self.VALUES:
+            with self.subTest(value=value), self.assertRaises(CanonicalFormatError):
+                from_canonical_jsonl(f'{{"a":{value}}}\n'.encode())
