@@ -112,6 +112,8 @@ class StoreTests(unittest.TestCase):
             "contenido cambiado y recomprimido": lambda: data.write_bytes(tampered_content),
             "ausente": lambda: data.unlink(),
             "manifiesto alterado": lambda: manifest.write_bytes(good_manifest.replace(b'"row_count":50', b'"row_count":51')),
+            "manifiesto no es un objeto": lambda: manifest.write_bytes(b"null\n"),
+            "manifiesto ilegible": lambda: manifest.write_bytes(b"\xff\xfe"),
         }
         for name, damage in cases.items():
             with self.subTest(case=name):
@@ -120,6 +122,18 @@ class StoreTests(unittest.TestCase):
                 data.write_bytes(good_data)
                 manifest.write_bytes(good_manifest)
         self.assertEqual(self.store.verify_object(snap.content_sha256, **args), [])
+
+    def test_any_single_corrupted_byte_is_reported_never_raised(self):
+        snap = self.store.write([{"a": i} for i in range(50)], {"dataset": {}, "provenance": {}, "quality": {}})
+        data = self.store.data_path(snap.content_sha256)
+        good = data.read_bytes()
+        for position in range(10, len(good)):  # every byte of the deflate stream and trailer
+            with self.subTest(position=position):
+                data.write_bytes(good[:position] + bytes([good[position] ^ 0xFF]) + good[position + 1:])
+                self.assertTrue(self.store.verify_object(snap.content_sha256, file_sha256=snap.file_sha256))
+                with self.assertRaises((SnapshotStoreError, CanonicalFormatError)):
+                    self.store.load_records(snap.content_sha256)
+        data.write_bytes(good)
 
 
 class ReproducibilityTests(unittest.TestCase):

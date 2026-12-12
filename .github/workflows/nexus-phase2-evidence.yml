@@ -3,8 +3,11 @@ name: NEXUS fase 2 · evidencia con datos reales (solo lectura)
 # Builds the stage-1 evidence with REAL public Binance data (spot API and
 # data.binance.vision): measured coverage, reproducible datasets, reconstruction,
 # integrity checks and crash recovery. Research only: no credentials, no orders,
-# nothing written outside temporary directories. Results are uploaded as an
-# artifact and posted as a comment on the pull request.
+# nothing written outside temporary directories.
+#
+# Least privilege: the job that runs the PR's code has read-only access and no
+# persisted git credentials. A separate job, which runs no PR code, downloads
+# the evidence artifact and posts it as a comment on the pull request.
 on:
   pull_request:
     branches:
@@ -18,7 +21,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 concurrency:
   group: nexus-phase2-evidence-${{ github.ref }}
@@ -28,8 +30,12 @@ jobs:
   evidence:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -49,18 +55,34 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nexus-phase2-evidence-${{ github.run_number }}
+          name: nexus-phase2-evidence
           path: artifacts/nexus_phase2_evidence.*
           if-no-files-found: warn
           retention-days: 90
+
+  comment:
+    needs: evidence
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Download evidence (no repository checkout, no PR code)
+        uses: actions/download-artifact@v4
+        with:
+          name: nexus-phase2-evidence
+          path: evidence
       - name: Comment on the pull request
-        if: always() && github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          RESULT: ${{ needs.evidence.result }}
         run: |
-          if [ -f artifacts/nexus_phase2_evidence.md ]; then
-            { cat artifacts/nexus_phase2_evidence.md; echo; echo "Commit: \`$HEAD_SHA\` · [Ejecución y artefacto JSON]($RUN_URL)"; } > comment.md
-            gh pr comment "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --body-file comment.md
+          if [ -f evidence/nexus_phase2_evidence.md ]; then
+            { cat evidence/nexus_phase2_evidence.md; echo; echo "Resultado del job: \`$RESULT\` · Commit: \`$HEAD_SHA\` · [Ejecución y artefacto JSON]($RUN_URL)"; } > comment.md
+            gh pr comment "$PR_NUMBER" --repo "$REPO" --body-file comment.md
           fi

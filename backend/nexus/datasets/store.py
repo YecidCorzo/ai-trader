@@ -210,10 +210,12 @@ class SnapshotStore:
                 problems.append("el manifiesto fue modificado (manifest_sha256 distinto)")
             try:
                 manifest = self.read_manifest(content_sha256)
-            except ValueError:
+            except (ValueError, UnicodeDecodeError):
                 problems.append("manifiesto ilegible")
             else:
-                if manifest.get("content_sha256") != content_sha256:
+                if not isinstance(manifest, dict):
+                    problems.append("manifiesto con formato inválido")
+                elif manifest.get("content_sha256") != content_sha256:
                     problems.append("el manifiesto no corresponde a este contenido")
         return problems
 

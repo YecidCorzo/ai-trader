@@ -14,6 +14,7 @@ import gzip
 import hashlib
 import io
 import json
+import zlib
 
 from ..reproducibility import canonical_json
 
@@ -76,5 +77,5 @@ def deterministic_gzip(data: bytes) -> bytes:
 def gunzip(data: bytes) -> bytes:
     try:
         return gzip.decompress(data)
-    except (OSError, EOFError) as error:
+    except (OSError, EOFError, zlib.error) as error:  # zlib.error: corrupted deflate stream
         raise CanonicalFormatError("Archivo gzip dañado o truncado") from error

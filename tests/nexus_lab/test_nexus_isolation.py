@@ -216,7 +216,7 @@ class R04NoChangesToStrategies(unittest.TestCase):
         stdlib_and_web = {"__future__", "ast", "argparse", "contextlib", "dataclasses", "datetime", "enum",
                           "hashlib", "json", "logging", "math", "os", "pathlib", "platform", "re", "sqlite3",
                           "subprocess", "sys", "time", "typing", "fastapi", "gzip", "io", "shutil", "uuid",
-                          "csv", "collections", "decimal"}
+                          "csv", "collections", "decimal", "zlib"}
         for path in NEXUS_SOURCES:
             for name in _imports(path):
                 if name.startswith(local) or name.split(".")[0] in stdlib_and_web:
