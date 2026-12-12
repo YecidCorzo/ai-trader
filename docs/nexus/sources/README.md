@@ -100,13 +100,15 @@ Las fechas coinciden con la quiebra de FTX (noviembre de 2022), pero la causa no
 
 ## 4. Datasets de referencia (reproducibilidad demostrada)
 
-Construidos dos veces por ejecución, desde dos lecturas independientes en dos espacios vacíos, en dos ejecuciones de CI distintas (cuatro lecturas en total). Los hashes fueron idénticos en todas:
+Formato de contenido `nexus-snapshot-content-v1`: la identidad del dataset va en una cabecera dentro del contenido con hash. Cada ejecución construye los datasets dos veces, desde dos lecturas independientes en dos espacios vacíos. Ejecución [48993431266](https://github.com/YecidCorzo/ai-trader/actions/runs/48993431266) sobre el commit `03b6fd4` (intentos 1 y 2):
 
 | Dataset | Filas | content_sha256 | file_sha256 |
 |---|---|---|---|
-| Spot BTCUSDT 1d 2024 | 366 | `8e28115e82ba0160d700243746e6f816bd33e01010635accf70bf67c44c25d10` | `be984ee5fb87de95e68c02598e35264ec21fa2c8e6e0723ab390f0f6af1d3089` |
-| Perpetuo BTCUSDT 1d 2024 | 366 | `7b3191570b4b6d3d9dd19d4e603c8dbc09720c574ee81582164f8194aabd746b` | `546fb106e8144e62a8291e7f471494c202933f3238e1aec8c22c385fe7e34473` |
-| Funding BTCUSDT 2024 | 1098 | `22aa4f39c4d5fe8b26b917f20e892f10276f06e9ba2bd074a6f3b0a0c7e16e5e` | `f1810bfbb84777651638ea36440e8f25a67a06be7bebe8ade20a23a73eb68db4` |
+| Spot BTCUSDT 1d 2024 | 366 | `c5bc2871fffd623fc80e96c55e354093e415c4a96f9769efb3dd6d7af311e7ab` | `2ced3ed550874c0f96ddd825900fde49d051ef882468c2f8118fb67bcf47c3ea` |
+| Perpetuo BTCUSDT 1d 2024 | 366 | `d1fa1da4b31ac8d11090770ca07537231205fb755d7282ce382ca0ea3ca122f9` | `27c23cae455f4a73714bfa78b95e72ac11f412dd3d92bb41c98724330ac73cc4` |
+| Funding BTCUSDT 2024 | 1098 | `a41bc00e37f32b2e5e18b3c7ddcac5e81ceac5d41710a2d6eff16f07fa023ce8` | `87be75f88bbba5c9fcbadf316ba4b2ac9857dae0c2f4f46709e6af271640fb64` |
+
+Con el formato anterior, sin cabecera, las mismas series dieron hashes estables en las ejecuciones de los commits `5bb27b7`, `ecf7298`, `f22b789` y `d73f312`. El cambio de hash se debe únicamente al cambio de formato.
 
 Para comprobarlo, cualquiera puede volver a ejecutar el workflow o hacer en local:
 
