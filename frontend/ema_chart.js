@@ -158,7 +158,7 @@
       try {
         const response = await fetch("/api/chart/ema?symbol=" + encodeURIComponent(symbol) + "&interval=" + interval);
         const data = await response.json();
-        if (id !== requestId) return;
+        if (id !== requestId || !details.open) return;
         if (!response.ok || !data.candles || !data.candles.length) {
           setStatus("No se pudo cargar el gráfico: " + (data.detail || "sin datos") + ".");
           return;
