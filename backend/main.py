@@ -72,6 +72,26 @@ app = FastAPI(title="AI Trader API")
 app.include_router(paper_router)
 app.include_router(coinbase_router)
 app.include_router(stock_router)
+
+
+def _mount_optional_nexus():
+    """NEXUS (Laboratorio de Trading): optional, read-only research module.
+
+    Off unless NEXUS_ENABLED=true. If NEXUS cannot be imported or initialised,
+    the error is logged and AI Trader keeps running without it.
+    """
+    try:
+        try:
+            from backend.nexus.integration import mount_nexus
+        except ImportError:
+            from nexus.integration import mount_nexus
+    except ImportError:
+        logger.exception("NEXUS no se pudo importar: AI Trader continúa sin NEXUS")
+        return None
+    return mount_nexus(app)
+
+
+nexus_mount_result = _mount_optional_nexus()
 market_service = MarketService("SOLUSDT")
 
 # Read-only dashboard markets. SOL/USDT stays the default so existing clients

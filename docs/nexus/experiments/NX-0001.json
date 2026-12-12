@@ -1,0 +1,61 @@
+{
+  "experiment_id": "NX-0001",
+  "title": "Régimen de mercado con HMM gaussiano (migrado del PR #206)",
+  "design": {
+    "research_question": "¿Identifica un HMM gaussiano, sobre retorno y volatilidad de 20 días, estados de mercado persistentes, estables entre inicializaciones e informativos fuera de muestra sobre la volatilidad y el signo del retorno siguiente?",
+    "hypothesis": "H1: con features diarias (retorno log de 20 días, log de la volatilidad realizada de 20 días), un HMM gaussiano de covarianza diagonal produce regímenes (a) estables entre semillas (ARI medio ≥ 0,8), (b) persistentes (duración media esperada ≥ 10 días), y (c) cuyas probabilidades filtradas mejoran fuera de muestra la predicción de la volatilidad realizada de los 5 días siguientes y del signo del retorno de 5 días frente a referencias ingenuas, con calibración medida. H0: los regímenes no superan a las referencias o no son estables.",
+    "rationale": "Modelo de Markov oculto con emisiones gaussianas diagonales; parámetros por Baum-Welch (EM); probabilidades filtradas por el algoritmo forward, que en el día t usan solo datos hasta t. La clasificación de regímenes se evalúa como modelo probabilístico, separada de cualquier regla de trading.",
+    "variables": [
+      {"name": "ret20", "definition": "log(C_t) - log(C_{t-20}), cierres diarios de velas cerradas", "role": "feature"},
+      {"name": "logvol20", "definition": "log( sqrt( mean_{i=t-19..t} r_i^2 ) ), r_i retorno log diario", "role": "feature"},
+      {"name": "rv5_next", "definition": "volatilidad realizada de t+1..t+5", "role": "objetivo de evaluación"},
+      {"name": "sign5_next", "definition": "signo de log(C_{t+5}/C_t)", "role": "objetivo de evaluación"}
+    ],
+    "equations": [
+      "P(s_t = j | s_{t-1} = i) = A_ij",
+      "x_t | s_t = j ~ N(mu_j, diag(sigma_j^2)), x_t = estandarizar(ret20_t, logvol20_t) con media y desviación del entrenamiento",
+      "alpha_t(j) ∝ p(x_t | s_t = j) · sum_i alpha_{t-1}(i) A_ij   (filtrado forward, sin datos futuros)",
+      "BIC = -2·logL + p·ln(T)"
+    ],
+    "parameters": {
+      "n_states_grid": [2, 3, 4],
+      "covariance": "diagonal",
+      "window_days": 20,
+      "em_max_iter": 200,
+      "em_tolerance": 1e-7,
+      "variance_floor": 0.001,
+      "initialisations_per_k": 20,
+      "confidence_threshold_for_reporting": 0.6
+    },
+    "config": {
+      "symbols": ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
+      "venue": "binance",
+      "instrument_type": "spot",
+      "interval": "1d",
+      "walk_forward": {"scheme": "expanding", "refit_every_days": 90, "embargo_days": 20},
+      "baselines": ["volatilidad de los últimos 20 días (persistencia)", "frecuencia histórica del signo"],
+      "metrics": ["log-verosimilitud fuera de muestra", "BIC", "ARI entre semillas", "duración media de estados", "Brier score", "log loss", "error de calibración (ECE, 10 bins)", "QLIKE para volatilidad"],
+      "strategy_evaluation": "fuera de alcance de NX-0001: cualquier regla LONG/SHORT basada en regímenes será un experimento distinto, pre-registrado aparte, con perpetuos y funding"
+    },
+    "data_sources": [
+      "Binance spot klines 1d vía MarketService de AI Trader (solo lectura), velas cerradas; dataset a registrar con hash antes de ejecutar"
+    ],
+    "dataset_versions": [],
+    "period_start": "2017-08-17",
+    "period_end": "2025-05-31",
+    "holdout_start": "2025-06-01",
+    "holdout_end": "2026-11-30",
+    "expected_outcome": "Si H1 es cierta: K elegido por BIC y log-verosimilitud fuera de muestra coherentes, ARI ≥ 0,8, y mejora fuera de muestra frente a ambas referencias en al menos 2 de 3 activos, con calibración aceptable. Si no, se rechaza y el resultado negativo se conserva.",
+    "seeds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+    "results": {},
+    "metrics": {},
+    "limitations": [
+      "Hereda del PR #206 un resultado ya observado (hold-out móvil de 365 días): esa observación cuenta como ensayo previo y no se usa como evidencia.",
+      "Los cortos simulados sobre spot del PR #206 no se usan como evidencia de rentabilidad.",
+      "Solo 3 activos; SOL tiene historia desde 2020.",
+      "Las features de 20 días introducen retraso en la detección."
+    ],
+    "refutation_attempts": [],
+    "decision": ""
+  }
+}

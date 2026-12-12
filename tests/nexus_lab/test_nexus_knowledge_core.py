@@ -1,0 +1,202 @@
+import sqlite3
+import unittest
+from pathlib import Path
+
+from nexus.domain.models import ExperimentDesign
+from nexus.domain.states import ExperimentStatus as S
+from nexus.errors import ImmutableRecordError, InvalidTransitionError, NexusStorageError, RecordNotFoundError
+from nexus.storage import knowledge_core as kc
+from nexus.storage.db import APPLICATION_ID, MIGRATIONS_DIR, open_read_only, open_writable, schema_version
+from tests.nexus_lab.helpers import design_dict, temp_dir
+
+
+def design(**overrides):
+    return ExperimentDesign.from_dict(design_dict(**overrides))
+
+
+class KnowledgeCoreTestCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = temp_dir()
+        self.path = Path(self._tmp.name) / "nexus.sqlite3"
+        self.db = open_writable(self.path)
+        self.core = kc.KnowledgeCore(self.db, code_commit="test-commit")
+
+    def tearDown(self):
+        self.db.close()
+        self._tmp.cleanup()
+
+    def approve_and_run(self, experiment_id):
+        self.core.transition(experiment_id, S.APPROVED_FOR_EXPERIMENT, actor="PO", actor_type="human",
+                             reason="Diseño revisado", approval_reference="acta-1")
+        self.core.transition(experiment_id, S.RUNNING, actor="nexus", actor_type="system", reason="inicio")
+
+
+class StorageTests(KnowledgeCoreTestCase):
+    def test_schema_is_marked_and_versioned(self):
+        self.assertEqual(self.db.execute("PRAGMA application_id").fetchone()[0], APPLICATION_ID)
+        self.assertEqual(schema_version(self.db), len(list(MIGRATIONS_DIR.glob("*.sql"))))
+        self.db.close()
+        self.db = open_writable(self.path)  # reopening is idempotent
+        self.assertEqual(schema_version(self.db), 1)
+
+    def test_refuses_a_foreign_sqlite_file(self):
+        other = Path(self._tmp.name) / "other.sqlite3"
+        connection = sqlite3.connect(other)
+        connection.execute("CREATE TABLE paper_trades (id INTEGER)")
+        connection.commit()
+        connection.close()
+        with self.assertRaises(NexusStorageError):
+            open_writable(other)
+        with self.assertRaises(NexusStorageError):
+            open_read_only(other)
+
+    def test_read_only_connection_cannot_write(self):
+        ro = open_read_only(self.path)
+        try:
+            with self.assertRaises(sqlite3.OperationalError):
+                ro.execute("INSERT INTO experiments VALUES ('NX-0009', 't', 'x', 'y')")
+        finally:
+            ro.close()
+
+    def test_missing_database_is_a_storage_error(self):
+        with self.assertRaises(NexusStorageError):
+            open_read_only(Path(self._tmp.name) / "missing.sqlite3")
+
+
+class ExperimentLifecycleTests(KnowledgeCoreTestCase):
+    def test_propose_records_everything_required(self):
+        experiment_id = self.core.propose("Compresión de volatilidad", design(), actor="PO")
+        self.assertEqual(experiment_id, "NX-0001")
+        record = kc.get_experiment(self.db, experiment_id)
+        self.assertEqual(record["status"], "PROPOSED")
+        self.assertIsNone(record["approved_at"])
+        v1 = record["versions"][0]
+        for key in ("created_at", "code_commit", "config_sha256", "content_sha256", "environment"):
+            self.assertTrue(v1[key])
+        self.assertEqual(v1["code_commit"], "test-commit")
+        self.assertEqual(v1["design"]["seeds"], [7])
+        self.assertEqual(v1["design"]["holdout_start"], "2025-01-01")
+        self.assertEqual(self.core.propose("Otra", design(), actor="PO"), "NX-0002")
+
+    def test_cannot_propose_with_results(self):
+        with self.assertRaises(ImmutableRecordError):
+            self.core.propose("x", design(results={"sharpe": 2}), actor="PO")
+
+    def test_full_lifecycle_keeps_history_and_approval_date(self):
+        experiment_id = self.core.propose("x", design(), actor="PO")
+        self.approve_and_run(experiment_id)
+        self.core.add_version(experiment_id, design(results={"b": 0.12}, metrics={"brier": 0.24}),
+                              actor="nexus", change_reason="Resultados del walk-forward")
+        self.core.transition(experiment_id, S.VALIDATION_PENDING, actor="nexus", actor_type="system",
+                             reason="Listo para validar")
+        self.core.transition(experiment_id, S.REJECTED, actor="skeptic", actor_type="agent",
+                             reason="No supera la referencia fuera de muestra")
+        record = kc.get_experiment(self.db, experiment_id)
+        self.assertEqual(record["status"], "REJECTED")
+        self.assertIsNotNone(record["approved_at"])
+        self.assertEqual([v["version"] for v in record["versions"]], [1, 2])
+        self.assertEqual([e["to_status"] for e in record["status_history"]],
+                         ["PROPOSED", "APPROVED_FOR_EXPERIMENT", "RUNNING", "VALIDATION_PENDING", "REJECTED"])
+        # The negative result is kept and still readable.
+        self.assertEqual(kc.list_experiments(self.db, "REJECTED")[0]["experiment_id"], experiment_id)
+
+    def test_rejected_experiments_are_final(self):
+        experiment_id = self.core.propose("x", design(), actor="PO")
+        self.core.transition(experiment_id, S.REJECTED, actor="PO", actor_type="human", reason="no")
+        with self.assertRaises(ImmutableRecordError):
+            self.core.add_version(experiment_id, design(), actor="PO", change_reason="reabrir")
+        with self.assertRaises(InvalidTransitionError):
+            self.core.transition(experiment_id, S.PROPOSED, actor="PO", actor_type="human", reason="reabrir")
+
+    def test_preregistered_design_is_frozen_after_approval(self):
+        experiment_id = self.core.propose("x", design(), actor="PO")
+        self.core.add_version(experiment_id, design(hypothesis="H1 revisada"), actor="PO",
+                              change_reason="Revisión antes de aprobar")
+        self.approve_and_run(experiment_id)
+        for change in ({"hypothesis": "otra"}, {"holdout_end": "2026-06-30"},
+                       {"parameters": {"window": 30}}, {"seeds": [8]}):
+            with self.assertRaises(ImmutableRecordError):
+                self.core.add_version(experiment_id, design(**{"hypothesis": "H1 revisada", **change}),
+                                      actor="nexus", change_reason="intento")
+
+    def test_no_results_before_running(self):
+        experiment_id = self.core.propose("x", design(), actor="PO")
+        with self.assertRaises(ImmutableRecordError):
+            self.core.add_version(experiment_id, design(metrics={"sharpe": 3}), actor="PO", change_reason="r")
+
+    def test_agents_cannot_approve_or_promote(self):
+        experiment_id = self.core.propose("x", design(), actor="PO")
+        with self.assertRaises(InvalidTransitionError):
+            self.core.transition(experiment_id, S.APPROVED_FOR_EXPERIMENT, actor="mathematician",
+                                 actor_type="agent", reason="me gusta", approval_reference="x")
+        self.assertEqual(kc.current_status(self.db, experiment_id), S.PROPOSED)
+
+    def test_failed_write_leaves_nothing_behind(self):
+        experiment_id = self.core.propose("x", design(), actor="PO")
+        before = self.db.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0]
+        with self.assertRaises(InvalidTransitionError):
+            self.core.transition(experiment_id, S.RUNNING, actor="PO", actor_type="human", reason="saltar")
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0], before)
+
+    def test_unknown_experiment(self):
+        with self.assertRaises(RecordNotFoundError):
+            kc.get_experiment(self.db, "NX-0404")
+        with self.assertRaises(RecordNotFoundError):
+            self.core.transition("NX-0404", S.REJECTED, actor="PO", actor_type="human", reason="x")
+
+
+class ImmutabilityAndAuditTests(KnowledgeCoreTestCase):
+    def test_database_refuses_update_and_delete(self):
+        experiment_id = self.core.propose("x", design(), actor="PO")
+        statements = [
+            "UPDATE experiments SET title = 'otro'",
+            "DELETE FROM experiments",
+            "UPDATE experiment_versions SET hypothesis = 'otra'",
+            "DELETE FROM experiment_versions",
+            "UPDATE experiment_status_events SET to_status = 'VALIDATED_RESEARCH'",
+            "DELETE FROM experiment_status_events",
+            "UPDATE audit_log SET actor = 'x'",
+            "DELETE FROM audit_log",
+        ]
+        for statement in statements:
+            with self.subTest(statement=statement), self.assertRaises(sqlite3.IntegrityError):
+                self.db.execute(statement)
+        self.assertEqual(kc.get_experiment(self.db, experiment_id)["title"], "x")
+
+    def test_versions_must_be_consecutive(self):
+        self.core.propose("x", design(), actor="PO")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO experiment_versions SELECT * FROM experiment_versions")
+
+    def test_integrity_check_passes_and_detects_tampering(self):
+        experiment_id = self.core.propose("x", design(), actor="PO")
+        self.approve_and_run(experiment_id)
+        result = kc.verify_integrity(self.db)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["audit_entries"], 3)
+        # Someone bypasses NEXUS: drops the guard and edits history directly.
+        self.db.execute("DROP TRIGGER experiment_versions_no_update")
+        self.db.execute("DROP TRIGGER audit_log_no_update")
+        self.db.execute("UPDATE experiment_versions SET hypothesis = 'reescrita'")
+        self.db.execute("UPDATE audit_log SET actor = 'intruso' WHERE seq = 2")
+        result = kc.verify_integrity(self.db)
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("NX-0001 v1" in p for p in result["problems"]))
+        self.assertTrue(any("seq 2" in p for p in result["problems"]))
+
+    def test_dataset_versions_are_recorded(self):
+        first = self.core.register_dataset(
+            source="binance_spot_klines", venue="binance", instrument_type="spot", symbol="BTCUSDT",
+            interval="1d", period_start="2020-01-01", period_end="2020-12-31", row_count=366,
+            content_sha256="a" * 64, provenance={"endpoint": "klines"}, quality={"ok": True}, actor="nexus")
+        second = self.core.register_dataset(
+            source="binance_spot_klines", venue="binance", instrument_type="spot", symbol="BTCUSDT",
+            interval="1d", period_start="2020-01-01", period_end="2021-12-31", row_count=731,
+            content_sha256="b" * 64, provenance={"endpoint": "klines"}, quality={"ok": True},
+            actor="nexus", dataset_id=first[0])
+        self.assertEqual((first, second), (("DS-0001", 1), ("DS-0001", 2)))
+        self.assertEqual(len(kc.list_datasets(self.db)), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
