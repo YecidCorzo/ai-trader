@@ -68,7 +68,8 @@ hold-out over almost the same dates (67.67%), a consistency check of the
   has failed one.
 - Per the pre-registration, this hold-out is now used for this family. A
   modified version (different periods, stops or filters) would be a new
-  hypothesis with its own registration and could not be judged on
-  2024-01..2026-11 alone.
+  hypothesis with its own registration and would need a hold-out that has
+  not been used for this strategy, so it could not be judged on
+  2024-01..2026-11.
 
 PAPER research only: public data, no credentials, no orders.
