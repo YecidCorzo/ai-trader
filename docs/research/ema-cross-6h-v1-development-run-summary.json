@@ -1,0 +1,156 @@
+{
+ "buy_and_hold": {
+  "liquidations": [
+   "BTCUSDT",
+   "ETHUSDT"
+  ],
+  "max_drawdown": "1",
+  "net_return": "-1.0000000000",
+  "reconciliation": {
+   "BTCUSDT": "RECONCILED",
+   "ETHUSDT": "RECONCILED"
+  },
+  "sharpe": "-16.78234268651474235475379773062054",
+  "trade_stats": {
+   "average_net_pnl": "-5000.00000000000000000000000000000",
+   "exit_reasons": {
+    "liquidation": 2
+   },
+   "fees": "10.00500547387149614777319296586996",
+   "funding": "30912.52758263358024855995544927850",
+   "gross_pnl": "20922.53258810745174470772864224436",
+   "long_net_pnl": "-10000.00000000000000000000000000000",
+   "net_pnl": "-10000.00000000000000000000000000000",
+   "short_net_pnl": "0",
+   "trades": 2,
+   "win_rate": "0",
+   "wins": 0
+  },
+  "yearly_returns": {
+   "2020": "1.984571617944851304657600447417097",
+   "2021": "1.590659601799635284164912678976286",
+   "2022": "-1",
+   "2023": "-1"
+  }
+ },
+ "config_id": "EMACROSS-BTCETH-PERP-6H-EMA5-21-T55-S13-v1",
+ "criteria": [
+  {
+   "actual": "-0.5584525429845931860109737573",
+   "name": "net_return_positive",
+   "passed": false,
+   "required": "> 0"
+  },
+  {
+   "actual": "-1.738123421434807698706376858159157",
+   "name": "minimum_sharpe",
+   "passed": false,
+   "required": ">= 0.50"
+  },
+  {
+   "actual": [
+    "-1.738123421434807698706376858159157",
+    "-16.78234268651474235475379773062054"
+   ],
+   "name": "sharpe_vs_buy_and_hold",
+   "passed": true,
+   "required": ">= buy & hold"
+  },
+  {
+   "actual": [
+    "0.6001833462258802738022891342631575",
+    "1"
+   ],
+   "name": "maximum_drawdown",
+   "passed": false,
+   "required": "<= 35% and <= 0.75 x buy & hold"
+  },
+  {
+   "actual": 214,
+   "name": "minimum_trades",
+   "passed": true,
+   "required": ">= 30"
+  },
+  {
+   "actual": "1/4",
+   "name": "positive_calendar_years",
+   "passed": false,
+   "required": ">= 2 of 3"
+  },
+  {
+   "actual": true,
+   "name": "ledger_reconciled",
+   "passed": true,
+   "required": "RECONCILED"
+  }
+ ],
+ "decision": "INFORMATIONAL_NO_GO",
+ "long_only": {
+  "liquidations": [],
+  "max_drawdown": "0.3590636253730312543144668077589317",
+  "net_return": "-0.2936259068979397681524662737",
+  "reconciliation": {
+   "BTCUSDT": "RECONCILED",
+   "ETHUSDT": "RECONCILED"
+  },
+  "sharpe": "-0.9760198313474620596977675791424186",
+  "trade_stats": {
+   "average_net_pnl": "-28.23326027864805463004483401220033",
+   "exit_reasons": {
+    "opposite_cross": 2,
+    "stop": 57,
+    "target": 45
+   },
+   "fees": "939.6618145372196211329773776213641",
+   "funding": "71.63272386087293067171062461053437",
+   "gross_pnl": "-1924.964530581305129719974735036936",
+   "long_net_pnl": "-2936.259068979397681524662737268834",
+   "net_pnl": "-2936.259068979397681524662737268834",
+   "short_net_pnl": "0",
+   "trades": 104,
+   "win_rate": "0.4134615384615384615384615384615385",
+   "wins": 43
+  },
+  "yearly_returns": {
+   "2020": "0.039649904925221764395190296404775",
+   "2021": "-0.0683399446750084726089935400389269",
+   "2022": "-0.2336463887870087645404121321099394",
+   "2023": "-0.0483856976244489854164764731295229"
+  }
+ },
+ "long_short": {
+  "liquidations": [],
+  "max_drawdown": "0.6001833462258802738022891342631575",
+  "net_return": "-0.5584525429845931860109737573",
+  "reconciliation": {
+   "BTCUSDT": "RECONCILED",
+   "ETHUSDT": "RECONCILED"
+  },
+  "sharpe": "-1.738123421434807698706376858159157",
+  "trade_stats": {
+   "average_net_pnl": "-26.09591322357912084163428772258226",
+   "exit_reasons": {
+    "opposite_cross": 6,
+    "stop": 117,
+    "target": 91
+   },
+   "fees": "1604.012801430288665280206078917293",
+   "funding": "-58.06237504566000563378647158208704",
+   "gross_pnl": "-4038.575003461303200463317965297394",
+   "long_net_pnl": "-2271.468124136089605867576599560080",
+   "net_pnl": "-5584.525429845931860109737572632603",
+   "short_net_pnl": "-3313.057305709842254242160973072521",
+   "trades": 214,
+   "win_rate": "0.4065420560747663551401869158878505",
+   "wins": 87
+  },
+  "yearly_returns": {
+   "2020": "0.017659534049963599738105153399975",
+   "2021": "-0.1691351945033109787664387381138975",
+   "2022": "-0.3540606581503876365478605520157211",
+   "2023": "-0.1915507128961242501354809561328493"
+  }
+ },
+ "segment": "development",
+ "status": "COMPLETED"
+}
