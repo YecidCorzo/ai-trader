@@ -42,9 +42,10 @@ def wave(n=300, start=11.0, step=0.002):
 
 class FxInputTests(unittest.TestCase):
     def test_both_directions_are_recognised_in_many_spellings(self):
-        for raw in ("EURSEK", "eur/sek", "EUR-SEK", "EUR SEK", "eur to sek", "EUR → SEK", "EURSEK=X"):
+        # Pair notation (price of the first currency in the second) and conversions ("SEK to EUR" buys euros).
+        for raw in ("EURSEK", "eur/sek", "EUR-SEK", "EUR SEK", "sek to eur", "SEK a EUR", "SEK → EUR", "EURSEK=X"):
             self.assertEqual(fx_pair(raw), "EURSEK=X", raw)
-        for raw in ("SEKEUR", "sek/eur", "SEK to EUR", "SEKEUR=X"):
+        for raw in ("SEKEUR", "sek/eur", "EUR to SEK", "eur a sek", "SEKEUR=X"):
             self.assertEqual(fx_pair(raw), "SEKEUR=X", raw)
         self.assertEqual(normalize_ticker("SEK/EUR"), ("SEKEUR=X", "FX", "Divisas (Yahoo Finance)"))
 
@@ -59,12 +60,12 @@ class FxInputTests(unittest.TestCase):
 class FxFetchTests(unittest.TestCase):
     def test_fetch_uses_the_yahoo_fx_ticker_and_a_friendly_name(self):
         http_get = mock.Mock(return_value=Response(200, fx_payload()))
-        data = fetch_by_ticker_or_name("eur to sek", http_get=http_get, now=NOW)
+        data = fetch_by_ticker_or_name("sek to eur", http_get=http_get, now=NOW)
         self.assertIn("EURSEK=X", http_get.call_args[0][0])
         self.assertEqual(data["ticker"], "EURSEK=X")
         self.assertEqual(data["region"], "FX")
         self.assertEqual(data["currency"], "SEK")
-        self.assertIn("Corona sueca", data["name"])
+        self.assertIn("Comprar euros", data["name"])
 
     def test_unexpected_quote_currency_fails_closed(self):
         http_get = mock.Mock(return_value=Response(200, fx_payload(currency="USD")))

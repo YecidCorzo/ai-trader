@@ -93,8 +93,8 @@
         <div class="fields">
           <label>Cambio
             <select id="fx-symbol">
-              <option value="EURSEK=X" data-pay="SEK">EUR → SEK · comprar euros pagando con coronas</option>
-              <option value="SEKEUR=X" data-pay="EUR">SEK → EUR · comprar coronas pagando con euros</option>
+              <option value="EURSEK=X" data-pay="SEK">Comprar euros · pago con coronas (cambiar SEK a EUR)</option>
+              <option value="SEKEUR=X" data-pay="EUR">Comprar coronas · pago con euros (cambiar EUR a SEK)</option>
             </select>
           </label>
           <label><span id="fx-capital-label">Dinero en tu cuenta demo (SEK)</span>
@@ -102,7 +102,7 @@
           </label>
           <button type="button" id="fx-run">Analizar</button>
         </div>
-        <p class="muted small">Euro y corona sueca con precios públicos de Yahoo Finance. COMPRAR en EUR → SEK significa que la IA ve subir el euro frente a la corona; en SEK → EUR, que ve subir la corona. Solo se compra (LONG). Regla en prueba: nunca se validó con divisas.</p>
+        <p class="muted small">Euro y corona sueca con precios públicos de Yahoo Finance. «Comprar euros» te da COMPRAR cuando la IA ve subir el euro frente a la corona; «Comprar coronas», cuando ve subir la corona. Los precios del par EUR/SEK son coronas por 1 euro; los de SEK/EUR, euros por 1 corona. Solo se compra (LONG). Regla en prueba: nunca se validó con divisas.</p>
       </div>
 
       <p id="ticket-status" class="muted" role="status" aria-live="polite"></p>
@@ -460,7 +460,7 @@ async function runFx() {
   if (!(capital > 0)) { status.className = "error"; status.textContent = "Escribe cuánto dinero tienes en tu demo"; return; }
   button.disabled = true;
   status.className = "muted";
-  status.textContent = "La IA está analizando " + (symbol === "SEKEUR=X" ? "SEK → EUR" : "EUR → SEK") + "…";
+  status.textContent = "La IA está analizando " + (symbol === "SEKEUR=X" ? "comprar coronas" : "comprar euros") + "…";
   try {
     const data = await getJson("/api/plan?symbol=" + encodeURIComponent(symbol) + "&tf=" + currentTf + "&capital=" + encodeURIComponent(capital));
     status.textContent = "";

@@ -43,13 +43,15 @@ EUROPE_SUFFIXES = {
 ALLOWED_CURRENCIES = {"USD", "EUR", "SEK", "DKK", "NOK", "GBP", "GBp", "CHF"}
 # Currency pairs (Yahoo "=X" tickers). LONG means buying the first currency and paying with the second.
 FX_PAIRS = {
-    "EURSEK=X": {"base": "EUR", "quote": "SEK", "name": "Euro → Corona sueca (EUR/SEK)",
+    "EURSEK=X": {"base": "EUR", "quote": "SEK", "name": "Comprar euros con coronas (EUR/SEK)",
                  "units": ("euro", "euros")},
-    "SEKEUR=X": {"base": "SEK", "quote": "EUR", "name": "Corona sueca → Euro (SEK/EUR)",
+    "SEKEUR=X": {"base": "SEK", "quote": "EUR", "name": "Comprar coronas con euros (SEK/EUR)",
                  "units": ("corona", "coronas")},
 }
 FX_EXCHANGE = "Divisas (Yahoo Finance)"
-_FX_INPUT = re.compile(r"^([A-Z]{3})\s*(?:/|-|TO|A|→)?\s*([A-Z]{3})(=X)?$")
+# "EUR/SEK" or "EURSEK" is the pair as markets write it (price of 1 EUR in SEK). "SEK to EUR" or
+# "SEK a EUR" is a conversion: change SEK into EUR, which means buying euros, so it is the EUR/SEK pair.
+_FX_INPUT = re.compile(r"^([A-Z]{3})\s*(/|-|TO|A|→)?\s*([A-Z]{3})(=X)?$")
 _TICKER = re.compile(r"^[A-Z0-9][A-Z0-9\-&]{0,11}(\.[A-Z]{1,2})?$")
 _NAME = re.compile(r"^[\w][\w .,&'\-]{1,39}$", re.UNICODE)
 
@@ -76,7 +78,10 @@ def fx_pair(raw):
     match = _FX_INPUT.match((raw or "").strip().upper()) if isinstance(raw, str) else None
     if not match:
         return None
-    ticker = match.group(1) + match.group(2) + "=X"
+    first, separator, second = match.group(1), match.group(2), match.group(3)
+    if separator in ("TO", "A", "→"):
+        first, second = second, first   # "SEK to EUR": you pay SEK and get EUR
+    ticker = first + second + "=X"
     return ticker if ticker in FX_PAIRS else None
 
 
