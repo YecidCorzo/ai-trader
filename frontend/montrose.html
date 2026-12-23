@@ -145,6 +145,45 @@
       <div id="position-result" class="position-result"></div>
     </section>
 
+    <section class="card" aria-labelledby="alerts-heading">
+      <h2 id="alerts-heading">Mis alertas en Discord</h2>
+      <p class="explain">Crea una alerta desde una ficha (botón <strong>🔔 Avisarme en Discord</strong>) o a mano aquí abajo. Cuando el precio llega a tu nivel, te llega un mensaje a tu canal de Discord. Cada alerta suena <strong>una sola vez</strong>.</p>
+      <p class="muted small">Solo funcionan mientras AI Trader está encendido en tu computadora (se revisan cada minuto con la última vela de 5 minutos cerrada). Nunca se envía ninguna orden.</p>
+      <h3>1. Conecta tu Discord</h3>
+      <p class="muted small">En Discord: Ajustes del servidor → Integraciones → Webhooks → Nuevo webhook → elige el canal → «Copiar URL del webhook». Pégala aquí. Es como una contraseña: no la compartas con nadie.</p>
+      <form class="fields" id="discord-form">
+        <label>URL del webhook de Discord
+          <input id="discord-url" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/…" maxlength="300">
+        </label>
+        <button type="submit" id="discord-save">Guardar</button>
+        <button type="button" id="discord-test" class="secondary">Enviar mensaje de prueba</button>
+        <button type="button" id="discord-remove" class="secondary">Desconectar</button>
+      </form>
+      <p id="discord-status" class="muted small" role="status" aria-live="polite"></p>
+      <h3>2. Nueva alerta a mano</h3>
+      <form class="fields" id="manual-alert-form">
+        <label>Mercado
+          <input id="manual-symbol" autocomplete="off" placeholder="BTCUSDT, AAPL, SEK a EUR" maxlength="40" required>
+        </label>
+        <label>Avisarme cuando
+          <select id="manual-condition"><option value="below">baje a</option><option value="above">suba a</option></select>
+        </label>
+        <label>Precio
+          <input id="manual-price" type="number" min="0" step="any" required>
+        </label>
+        <label>Nota (opcional)
+          <input id="manual-note" autocomplete="off" maxlength="140" placeholder="Comprar euros">
+        </label>
+        <button type="submit">Crear alerta</button>
+      </form>
+      <h3>3. Mis alertas</h3>
+      <p id="alerts-status" class="muted small" role="status" aria-live="polite"></p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Mercado</th><th>Qué</th><th>Cuándo</th><th>Estado</th><th></th></tr></thead>
+        <tbody id="alert-rows"></tbody>
+      </table></div>
+    </section>
+
     <section class="card" aria-labelledby="score-heading">
       <h2 id="score-heading">Tú vs. la IA</h2>
       <p class="explain">Aquí no se escribe nada: es tu <strong>registro</strong>. Se llena solo cuando en una ficha pulsas <strong>Aprobar</strong>, <strong>Rechazar</strong>, <strong>🛒 Yo compraría igual</strong> o <strong>📌 Guardar este plan en papel</strong>. Las 3 entradas que propone la IA están en la página <a href="/dashboard/noticias.html">Noticias</a>, en «Plan de 3 entradas y stop».</p>
@@ -305,8 +344,181 @@ function renderTicket(ticket) {
   const capital = Number(capitalInput && capitalInput.value) > 0 ? Number(capitalInput.value) : 1000;
   card.appendChild(el("a", { class: "go-news", href: "/dashboard/noticias.html?symbol=" + encodeURIComponent(ticket.ticker) +
     "&capital=" + encodeURIComponent(capital), text: "📰 Crisis, ciclo, plan de 3 entradas y noticias de " + ticket.ticker }));
+  card.appendChild(discordBlock(ticket));
   box.appendChild(card);
 }
+
+// ---------- Discord alerts ----------
+function alertLevels(ticket) {
+  const alert = AITraderAlert.ticketAlert(ticket, { records: [] });
+  const row = (label) => alert.rows.find((r) => r.label === label);
+  const levels = [];
+  const proposes = ["COMPRAR", "LONG", "SHORT"].includes(ticket.aiDecision);
+  const entry = Number(ticket.ownPlan && !proposes ? ticket.ownPlan.entry : ticket.entry);
+  if (entry > 0) levels.push({ label: "Entrada", price: entry, checked: true });
+  const sl = row("SL");
+  if (sl && Array.isArray(sl.value)) levels.push({ label: "SL", price: Number(sl.value[0]), checked: true });
+  const tps = row("TP1 · TP2 · TP3");
+  if (tps && Array.isArray(tps.value)) tps.value.forEach((v, i) => levels.push({ label: "TP" + (i + 1), price: Number(v), checked: i === 0 }));
+  // Same decimals as the page shows; an entry at today's close would ring at once, so it starts unticked.
+  const last = Number(ticket.lastClose);
+  return levels.filter((l) => l.price > 0).map((l) => {
+    const digits = l.price >= 20 ? 2 : l.price >= 1 ? 4 : 6;
+    const price = Number(l.price.toFixed(digits));
+    const atLast = last > 0 && Math.abs(price - last) <= last * 0.0005;
+    return Object.assign(l, { price, checked: l.checked && !atLast, hint: atLast ? "(precio de ahora: sonaría enseguida)" : "" });
+  });
+}
+
+function conditionFor(price, ticket) {
+  const last = Number(ticket.lastClose || ticket.entry);
+  return price >= last ? "above" : "below";
+}
+
+function discordBlock(ticket) {
+  const levels = alertLevels(ticket);
+  const wrap = el("details", { class: "discord-alerts" }, [el("summary", { text: "🔔 Avisarme en Discord con estos precios" })]);
+  if (!levels.length) {
+    wrap.appendChild(el("p", { class: "muted small", text: "Esta ficha no tiene precios para avisarte." }));
+    return wrap;
+  }
+  const cur = ticket.currency ? " " + ticket.currency : "";
+  wrap.appendChild(el("p", { class: "muted small", text: "Último cierre " + fmtPrice(ticket.lastClose) + cur +
+    ". Marca los niveles que quieras; puedes cambiar el precio antes de crear la alerta." }));
+  const inputs = [];
+  levels.forEach((level) => {
+    const check = el("input", { type: "checkbox" });
+    check.checked = level.checked;
+    const price = el("input", { type: "number", step: "any", min: "0", value: String(level.price), "aria-label": "Precio " + level.label });
+    const when = el("span", { class: "muted small" });
+    const refresh = () => { when.textContent = conditionFor(Number(price.value), ticket) === "above" ? "si sube a" : "si baja a"; };
+    price.addEventListener("input", refresh);
+    refresh();
+    inputs.push({ level, check, price });
+    wrap.appendChild(el("div", { class: "fields" }, [
+      el("label", { class: "inline" }, [check, document.createTextNode(" " + level.label + " ")]), when, price,
+      el("span", { class: "muted small", text: level.hint })
+    ]));
+  });
+  const message = el("p", { class: "muted small", role: "status" });
+  const button = el("button", { type: "button", text: "Crear alertas" });
+  button.addEventListener("click", async () => {
+    const chosen = inputs.filter((i) => i.check.checked && Number(i.price.value) > 0);
+    if (!chosen.length) { message.className = "error"; message.textContent = "Marca al menos un nivel."; return; }
+    button.disabled = true;
+    let ok = 0;
+    try {
+      for (const item of chosen) {
+        const value = Number(item.price.value);
+        await sendJson("POST", "/api/alerts", {
+          symbol: ticket.ticker, condition: conditionFor(value, ticket), price: value, label: item.level.label,
+          name: ticket.name, currency: ticket.currency || "", note: (ticket.tfLabel || "") + " · IA dijo " + ticket.aiDecision
+        });
+        ok += 1;
+      }
+      message.className = "ok";
+      message.textContent = ok + (ok === 1 ? " alerta creada." : " alertas creadas.") + " Las ves en «Mis alertas en Discord».";
+    } catch (error) {
+      message.className = "error";
+      message.textContent = (ok ? ok + " creadas. " : "") + error.message;
+    } finally {
+      button.disabled = false;
+      loadAlerts();
+    }
+  });
+  wrap.appendChild(el("div", { class: "decide" }, [button]));
+  wrap.appendChild(message);
+  return wrap;
+}
+
+async function sendJson(method, url, body) {
+  const response = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  let data = null;
+  try { data = await response.json(); } catch (error) { data = null; }
+  if (!response.ok) {
+    const detail = data && typeof data.detail === "string" ? data.detail : "Error " + response.status;
+    throw new Error(detail);
+  }
+  return data;
+}
+
+const ALERT_STATUS = { active: "⏳ Esperando", triggered: "✅ Enviada" };
+
+async function loadAlerts() {
+  const rows = document.getElementById("alert-rows");
+  const status = document.getElementById("alerts-status");
+  const discord = document.getElementById("discord-status");
+  try {
+    const data = await getJson("/api/alerts");
+    discord.className = data.discord_configured ? "ok" : "muted small";
+    discord.textContent = data.discord_configured
+      ? "Discord conectado (" + data.discord_webhook + "). Se revisa cada " + Math.round(data.check_seconds) + " segundos."
+      : "Discord todavía no está conectado: las alertas se guardan, pero no se envían hasta que pegues el webhook.";
+    rows.replaceChildren();
+    data.alerts.forEach((a) => {
+      const cur = a.currency ? " " + a.currency : "";
+      const del = el("button", { type: "button", class: "secondary", text: "Borrar" });
+      del.addEventListener("click", async () => {
+        try { await sendJson("DELETE", "/api/alerts/" + encodeURIComponent(a.id)); } catch (error) { status.textContent = error.message; }
+        loadAlerts();
+      });
+      rows.appendChild(el("tr", {}, [
+        el("td", { text: a.symbol }),
+        el("td", { text: (a.label ? a.label + " · " : "") + (a.condition === "above" ? "sube a " : "baja a ") + fmtPrice(a.price) + cur }),
+        el("td", { text: a.status === "triggered" && a.triggered_at
+          ? "sonó " + a.triggered_at.replace("T", " ").slice(0, 16) + " UTC a " + fmtPrice(a.triggered_price) + cur
+          : "creada " + String(a.created_at).replace("T", " ").slice(0, 16) + " UTC" }),
+        el("td", { text: ALERT_STATUS[a.status] || a.status }),
+        el("td", {}, [del])
+      ]));
+    });
+    status.className = "muted small";
+    status.textContent = data.alerts.length ? "" : "Todavía no tienes alertas.";
+  } catch (error) {
+    status.className = "error";
+    status.textContent = "No se pudieron cargar las alertas: " + error.message;
+  }
+}
+
+document.getElementById("discord-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = document.getElementById("discord-url");
+  const status = document.getElementById("discord-status");
+  try {
+    await sendJson("PUT", "/api/alerts/discord", { url: input.value.trim() });
+    input.value = "";
+    loadAlerts();
+  } catch (error) { status.className = "error"; status.textContent = error.message; }
+});
+document.getElementById("discord-test").addEventListener("click", async () => {
+  const status = document.getElementById("discord-status");
+  try {
+    await sendJson("POST", "/api/alerts/discord/test");
+    status.className = "ok";
+    status.textContent = "Mensaje de prueba enviado. Míralo en tu canal de Discord.";
+  } catch (error) { status.className = "error"; status.textContent = error.message; }
+});
+document.getElementById("discord-remove").addEventListener("click", async () => {
+  try { await sendJson("DELETE", "/api/alerts/discord"); } catch (error) { /* shown by loadAlerts */ }
+  loadAlerts();
+});
+document.getElementById("manual-alert-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const status = document.getElementById("alerts-status");
+  try {
+    await sendJson("POST", "/api/alerts", {
+      symbol: document.getElementById("manual-symbol").value.trim(),
+      condition: document.getElementById("manual-condition").value,
+      price: Number(document.getElementById("manual-price").value),
+      note: document.getElementById("manual-note").value.trim(), label: "A mano"
+    });
+    status.className = "ok";
+    status.textContent = "Alerta creada.";
+    document.getElementById("manual-price").value = "";
+  } catch (error) { status.className = "error"; status.textContent = error.message; }
+  loadAlerts();
+});
+loadAlerts();
 
 function decide(action, reason, message) {
   if (!currentTicket) return;
@@ -355,6 +567,7 @@ function stockTicket(data) {
     headline: data.headline, reasons: data.reasons, validation: data.validation,
     validationText: data.validation_text, notes: data.notes,
     entry: plan ? plan.entry : data.indicators.last_close, stop: plan ? plan.stop : null,
+    lastClose: data.indicators.last_close,
     atr: data.indicators.atr14,
     ownPlan: data.contrarian_plan ? { entry: data.contrarian_plan.entry, stop: data.contrarian_plan.stop } : null,
     comment: data.headline + " RSI " + fmt(data.indicators.rsi14, 0) + " · " + (data.indicators.votes === 0

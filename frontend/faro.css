@@ -141,3 +141,10 @@ button.tf[aria-pressed="true"] { background: #3156a5; border-color: #3156a5; }
 .go-news { display: inline-block; margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: #17233a;
            border: 1px solid #3156a5; color: #e8edf8; text-decoration: none; font-weight: 600; }
 .go-news:hover, .go-news:focus-visible { background: #1c2f55; outline: none; }
+
+/* Discord alerts inside a ticket */
+.discord-alerts { margin: 14px 0; padding: 10px 12px; border: 1px solid #2a3650; border-radius: 8px; }
+.discord-alerts summary { cursor: pointer; font-weight: 600; }
+.discord-alerts .fields { align-items: center; margin: 8px 0; }
+.discord-alerts input[type="number"] { max-width: 160px; }
+label.inline { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; min-width: 90px; }

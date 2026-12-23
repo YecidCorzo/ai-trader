@@ -43,6 +43,18 @@ No abras el HTML directamente con `file://`: el dashboard utiliza rutas relativa
 
 En macOS, la guía del frontend también documenta la creación del entorno virtual y el arranque desde `backend`: [frontend/README.md](frontend/README.md).
 
+## Alertas de precio en Discord
+
+En Trading Faro (`/dashboard/montrose.html`), cada ficha tiene **🔔 Avisarme en Discord**. Crea alertas con la entrada, el SL y los TP que propone la IA. También puedes crear alertas a mano en la sección **Mis alertas en Discord**.
+
+1. En Discord: Ajustes del servidor → Integraciones → Webhooks → Nuevo webhook → «Copiar URL del webhook».
+2. Pega la URL en la página, pulsa **Guardar** y después **Enviar mensaje de prueba**.
+
+- Las alertas y el webhook se guardan en `data/` (ignorado por git). La URL del webhook es un secreto: no la subas al repositorio ni la compartas.
+- También puedes darla al arrancar: `DISCORD_WEBHOOK_URL=... PYTHONPATH=backend python -m uvicorn main:app`.
+- Solo se revisan **mientras el servidor está encendido**, una vez por minuto, con la última vela de 5 minutos cerrada. Cada alerta suena una sola vez. Para apagar la revisión: `ALERTS_WORKER=0`.
+- Nunca se envía ninguna orden: es solo un aviso.
+
 ## PAPER API: configuración adicional obligatoria
 
 La API persistente `/api/paper/*` está protegida por OIDC y falla de forma cerrada si falta configuración. Ya se completó un smoke test local con Keycloak 26.8.2, realm `ai-trader`, PKCE S256 y acceso autenticado a la API (HTTP 200) el 17-11-2026. Para aceptar el release aún hacen falta pruebas con dos identidades, rotación/fallos de JWKS, política de revocación y recorrido completo PAPER en el entorno controlado.

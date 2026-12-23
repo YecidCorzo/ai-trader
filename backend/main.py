@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -48,6 +50,10 @@ try:
     from backend.api.stock_routes import router as stock_router
 except ImportError:
     from api.stock_routes import router as stock_router
+try:
+    from backend.api.alert_routes import router as alert_router, worker as alert_worker
+except ImportError:
+    from api.alert_routes import router as alert_router, worker as alert_worker
 
 logger = logging.getLogger(__name__)
 
@@ -68,10 +74,20 @@ def _internal_server_error(operation):
     return HTTPException(status_code=500, detail="Error interno del servidor")
 
 
-app = FastAPI(title="AI Trader API")
+@asynccontextmanager
+async def _lifespan(_app):
+    """Discord price alerts are checked in the background while this server runs (ALERTS_WORKER=0 turns it off)."""
+    if os.environ.get("ALERTS_WORKER", "1") != "0":
+        alert_worker.start()
+    yield
+    alert_worker.stop()
+
+
+app = FastAPI(title="AI Trader API", lifespan=_lifespan)
 app.include_router(paper_router)
 app.include_router(coinbase_router)
 app.include_router(stock_router)
+app.include_router(alert_router)
 market_service = MarketService("SOLUSDT")
 
 # Read-only dashboard markets. SOL/USDT stays the default so existing clients
