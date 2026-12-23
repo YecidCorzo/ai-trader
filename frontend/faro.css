@@ -148,3 +148,20 @@ button.tf[aria-pressed="true"] { background: #3156a5; border-color: #3156a5; }
 .discord-alerts .fields { align-items: center; margin: 8px 0; }
 .discord-alerts input[type="number"] { max-width: 160px; }
 label.inline { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; min-width: 90px; }
+
+/* Long-term research page */
+.lt-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.lt-score { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.lt-comp { border-top: 1px solid #263047; padding: 12px 0 4px; }
+.lt-comp-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.lt-bar { position: relative; height: 10px; background: #0d1526; border: 1px solid #263047; border-radius: 999px; margin: 8px 0; }
+.lt-bar-fill { position: absolute; top: 0; bottom: 0; border-radius: 999px; }
+.lt-bar-fill.pos { background: #22c55e; } .lt-bar-fill.neg { background: #ef4444; } .lt-bar-fill.zero { background: #f0c674; }
+.lt-bar-mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: #96a4bc; }
+.lt-chart { width: 100%; height: auto; margin-top: 8px; }
+.lt-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: #96a4bc; }
+.lt-legend i { display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; }
+.lt-news { padding-left: 18px; line-height: 1.6; }
+.lt-news a, .card p a { color: #9cc0ff; }
+td.pos { color: #65e6a5; } td.neg { color: #fca5a5; }
+@media (max-width: 720px) { .steps, .plan { grid-template-columns: 1fr 1fr; } }

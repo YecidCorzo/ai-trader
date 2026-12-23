@@ -43,6 +43,14 @@ No abras el HTML directamente con `file://`: el dashboard utiliza rutas relativa
 
 En macOS, la guía del frontend también documenta la creación del entorno virtual y el arranque desde `backend`: [frontend/README.md](frontend/README.md).
 
+## Inversiones a largo plazo
+
+Página `/dashboard/largo-plazo.html`: research de años para una acción (EE. UU. o Europa) o cripto. Junta la tendencia de fondo (medias de 52 a 200 semanas), la fase del ciclo, su propia historia, **la crisis pasada que más se parece** (comparación semana a semana de la caída), los **números oficiales de la empresa** (SEC EDGAR, solo EE. UU.) y las noticias. Con reglas fijas «en prueba» da un veredicto (ACUMULAR POCO A POCO / VIGILAR / ESPERAR), el nivel que cambiaría la opinión y un plan de compra mensual con escenarios.
+
+- Cada research se guarda en `data/long_term_journal.json` y se comprueba solo a 1, 3, 6 y 12 meses: la página muestra los aciertos por veredicto y por cada parte del análisis.
+- La SEC pide identificarse: pon `SEC_USER_AGENT=AI Trader tu-email@ejemplo.com` en `.env`.
+- Nada se inventa: un dato que falta se muestra como «sin dato». Solo PAPER.
+
 ## Docker (arranque automático en tu computadora)
 
 Guía paso a paso: [docs/DOCKER.md](docs/DOCKER.md). En resumen: `cp .env.example .env`, pon `AI_TRADER_PASSWORD` y ejecuta `docker compose up -d --build`. Abre http://127.0.0.1:8000/dashboard/. El contenedor arranca solo con Docker, guarda alertas y webhook en `data/` y solo escucha en esta computadora. Para el móvil, usa Tailscale (`tailscale serve --bg 8000`).

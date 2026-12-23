@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI TRADER · Largo plazo</title>
+  <link rel="stylesheet" href="/dashboard/faro.css?v=20261224">
+</head>
+<body>
+  <nav class="side-nav" aria-label="Secciones">
+    <a href="/dashboard/" aria-label="Cripto: panel principal (BTC y ETH)"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M9.5 7.5v9M9.5 7.5h3.5a2.1 2.1 0 0 1 0 4.2H9.5M9.5 11.7h4a2.4 2.4 0 0 1 0 4.8h-4M11 6v1.5M11 16.5V18"/></svg><span class="tip">Cripto: panel principal (BTC y ETH)</span></a>
+    <a href="/dashboard/montrose.html" aria-label="Acciones: Trading Faro, tú apruebas"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3v18h18"/><path d="M7 14v3M7 9v2"/><rect x="5.8" y="11" width="2.4" height="3" rx=".4"/><path d="M12 9v2M12 15.5v2"/><rect x="10.8" y="11" width="2.4" height="4.5" rx=".4"/><path d="M17 4.5v2M17 11v2"/><rect x="15.8" y="6.5" width="2.4" height="4.5" rx=".4"/></svg><span class="tip">Acciones: Trading Faro, tú apruebas</span></a>
+    <a href="/dashboard/noticias.html" aria-label="Noticias: crisis, ciclos, plan de 3 entradas y documentación"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2"/><path d="M7 8.5h7M7 12h7M7 15.5h4"/></svg><span class="tip">Noticias: crisis, ciclos, plan de 3 entradas y documentación</span></a>
+    <a href="/dashboard/largo-plazo.html" aria-current="page" aria-label="Largo plazo: inversiones de años con research completo"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21v-9"/><path d="M12 13c-4.2 0-6.5-2.6-6.5-6.5 3.9 0 6.5 2.3 6.5 6.5z"/><path d="M12 11c0-3.9 2.6-6.5 6.5-6.5 0 3.9-2.3 6.5-6.5 6.5z"/><path d="M8 21h8"/></svg><span class="tip">Largo plazo: inversiones de años con research completo</span></a>
+  </nav>
+  <div class="with-nav">
+  <header>
+    <h1>Inversiones a largo plazo <span class="muted small">· research de años, no de días</span></h1>
+    <span class="demo">● PAPER · NO SE ENVÍAN ÓRDENES</span>
+  </header>
+  <main>
+    <section class="card" aria-labelledby="lt-how">
+      <h2 id="lt-how">Cómo funciona</h2>
+      <div class="steps">
+        <div class="step"><b>1. Elige una acción o cripto</b>Empresa de EE. UU. o Europa, o BTC / ETH / SOL.</div>
+        <div class="step"><b>2. La IA hace el research</b>Tendencia de años, su propia historia, la crisis pasada a la que más se parece, los números oficiales de la empresa y las noticias.</div>
+        <div class="step"><b>3. Veredicto y plan</b>Te da una puntuación, cuándo entrar y un plan para comprar poco a poco. Cada análisis se guarda y se comprueba solo después.</div>
+      </div>
+      <p class="muted small">Todas las cifras salen de datos reales: precios de Yahoo Finance y, para empresas de EE. UU., los informes oficiales de la SEC. Si falta un dato, verás «sin dato». Reglas «en prueba»: no es una recomendación de inversión.</p>
+    </section>
+
+    <section class="card" aria-labelledby="lt-new">
+      <h2 id="lt-new">Nuevo research</h2>
+      <form class="fields" id="lt-form">
+        <label>Acción o cripto (ticker o nombre)
+          <input id="lt-symbol" autocomplete="off" placeholder="COIN, Apple, BTC, VOLV-B.ST" maxlength="40" required>
+        </label>
+        <label>Dinero que invertirías en total
+          <input id="lt-capital" type="number" min="10" step="10" value="1200">
+        </label>
+        <label>Comprar poco a poco durante
+          <select id="lt-months"><option value="6">6 meses</option><option value="12" selected>12 meses</option><option value="24">24 meses</option></select>
+        </label>
+        <button type="submit" id="lt-run">Hacer research</button>
+      </form>
+      <div class="chips" aria-label="Ejemplos">
+        <span class="muted small">Ejemplos:</span>
+        <button type="button" class="chip" data-symbol="COIN">Coinbase</button>
+        <button type="button" class="chip" data-symbol="AAPL">Apple</button>
+        <button type="button" class="chip" data-symbol="MSFT">Microsoft</button>
+        <button type="button" class="chip" data-symbol="NVDA">Nvidia</button>
+        <button type="button" class="chip" data-symbol="BTC">Bitcoin</button>
+        <button type="button" class="chip" data-symbol="ETH">Ethereum</button>
+        <button type="button" class="chip" data-symbol="VOLV-B.ST">Volvo</button>
+      </div>
+      <p id="lt-status" class="muted" role="status" aria-live="polite"></p>
+    </section>
+
+    <div id="lt-result"></div>
+
+    <section class="card" aria-labelledby="lt-journal-h">
+      <h2 id="lt-journal-h">Historial de la IA: aprende de sus resultados</h2>
+      <p class="explain">Cada research se guarda con su fecha y su precio. Al pasar <strong>1, 3, 6 y 12 meses</strong> se comprueba solo qué hizo el precio de verdad. Así ves si la IA acierta, y qué partes del análisis funcionan mejor.</p>
+      <p id="lt-lesson" class="explain"></p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Veredicto</th><th>Análisis</th><th>Tras 1 mes</th><th>Tras 3 meses</th><th>Tras 6 meses</th><th>Tras 12 meses</th></tr></thead>
+        <tbody id="lt-verdict-rows"></tbody>
+      </table></div>
+      <h3>¿Qué parte del análisis acierta más?</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Parte</th><th>Señales comprobadas</th><th>Acierto</th></tr></thead>
+        <tbody id="lt-learning-rows"></tbody>
+      </table></div>
+      <h3>Todos los análisis</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Fecha</th><th>Mercado</th><th>Veredicto</th><th>Precio</th><th>1 m</th><th>3 m</th><th>6 m</th><th>12 m</th><th>Hasta hoy</th><th></th></tr></thead>
+        <tbody id="lt-records"></tbody>
+      </table></div>
+      <p id="lt-journal-status" class="muted small" role="status" aria-live="polite"></p>
+      <p class="muted small">Se guarda en la carpeta <code>data</code> de tu AI Trader. Un buen historial pasado no garantiza aciertos futuros.</p>
+    </section>
+  </main>
+  </div>
+  <script src="/dashboard/faro_common.js?v=20261224"></script>
+  <script src="/dashboard/largo_plazo.js?v=20261224"></script>
+</body>
+</html>

@@ -54,6 +54,10 @@ try:
     from backend.api.alert_routes import router as alert_router, worker as alert_worker
 except ImportError:
     from api.alert_routes import router as alert_router, worker as alert_worker
+try:
+    from backend.api.longterm_routes import router as longterm_router
+except ImportError:
+    from api.longterm_routes import router as longterm_router
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +92,7 @@ app.include_router(paper_router)
 app.include_router(coinbase_router)
 app.include_router(stock_router)
 app.include_router(alert_router)
+app.include_router(longterm_router)
 market_service = MarketService("SOLUSDT")
 
 # Read-only dashboard markets. SOL/USDT stays the default so existing clients
