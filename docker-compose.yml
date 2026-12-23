@@ -1,0 +1,17 @@
+# AI Trader on your computer with Docker (PAPER only: no order is ever sent).
+#   docker compose up -d --build
+# Then open http://localhost:8000/dashboard/ . Settings go in .env (copy .env.example).
+services:
+  ai-trader:
+    build: .
+    container_name: ai-trader
+    restart: unless-stopped          # starts again by itself when Docker starts or after a failure
+    ports:
+      - "127.0.0.1:8000:8000"        # only this computer; the phone reaches it through Tailscale
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ALERT_CHECK_SECONDS: ${ALERT_CHECK_SECONDS:-60}
+    volumes:
+      - ./data:/app/data             # alerts and the Discord webhook survive updates

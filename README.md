@@ -43,6 +43,10 @@ No abras el HTML directamente con `file://`: el dashboard utiliza rutas relativa
 
 En macOS, la guía del frontend también documenta la creación del entorno virtual y el arranque desde `backend`: [frontend/README.md](frontend/README.md).
 
+## Docker (arranque automático en tu computadora)
+
+Guía paso a paso: [docs/DOCKER.md](docs/DOCKER.md). En resumen: `cp .env.example .env`, pon `AI_TRADER_PASSWORD` y ejecuta `docker compose up -d --build`. Abre http://localhost:8000/dashboard/. El contenedor arranca solo con Docker, guarda alertas y webhook en `data/` y solo escucha en esta computadora. Para el móvil, usa Tailscale (`tailscale serve --bg 8000`).
+
 ## Alertas de precio en Discord
 
 En Trading Faro (`/dashboard/montrose.html`), cada ficha tiene **🔔 Avisarme en Discord**. Crea alertas con la entrada, el SL y los TP que propone la IA. También puedes crear alertas a mano en la sección **Mis alertas en Discord**.

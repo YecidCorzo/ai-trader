@@ -120,6 +120,14 @@ cors_origins = [
     ).split(",")
     if origin.strip()
 ]
+if os.environ.get("AI_TRADER_PASSWORD"):
+    try:
+        from backend.security.site_password import SitePasswordMiddleware
+    except ImportError:
+        from security.site_password import SitePasswordMiddleware
+    app.add_middleware(SitePasswordMiddleware, username=os.environ.get("AI_TRADER_USER") or "trader",
+                       password=os.environ["AI_TRADER_PASSWORD"])
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
