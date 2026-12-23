@@ -45,7 +45,7 @@ En macOS, la guía del frontend también documenta la creación del entorno virt
 
 ## Docker (arranque automático en tu computadora)
 
-Guía paso a paso: [docs/DOCKER.md](docs/DOCKER.md). En resumen: `cp .env.example .env`, pon `AI_TRADER_PASSWORD` y ejecuta `docker compose up -d --build`. Abre http://localhost:8000/dashboard/. El contenedor arranca solo con Docker, guarda alertas y webhook en `data/` y solo escucha en esta computadora. Para el móvil, usa Tailscale (`tailscale serve --bg 8000`).
+Guía paso a paso: [docs/DOCKER.md](docs/DOCKER.md). En resumen: `cp .env.example .env`, pon `AI_TRADER_PASSWORD` y ejecuta `docker compose up -d --build`. Abre http://127.0.0.1:8000/dashboard/. El contenedor arranca solo con Docker, guarda alertas y webhook en `data/` y solo escucha en esta computadora. Para el móvil, usa Tailscale (`tailscale serve --bg 8000`).
 
 ## Alertas de precio en Discord
 

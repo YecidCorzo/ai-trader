@@ -32,7 +32,7 @@ Con Docker, AI Trader **arranca solo** cuando enciendes la computadora. Ya no ne
 
    La primera vez tarda unos minutos. Las siguientes es casi inmediato.
 
-6. Abre **http://localhost:8000/dashboard/**. El navegador te pide usuario y contraseña: usuario `trader` y la contraseña que pusiste en el paso 4.
+6. Abre **http://127.0.0.1:8000/dashboard/**. El navegador te pide usuario y contraseña: usuario `trader` y la contraseña que pusiste en el paso 4.
 
 7. Si antes ya tenías AI Trader en la Terminal con `uvicorn`, ciérralo (Ctrl + C). Los dos usan el puerto 8000 y no pueden funcionar a la vez.
 

@@ -1,6 +1,6 @@
 # AI Trader on your computer with Docker (PAPER only: no order is ever sent).
 #   docker compose up -d --build
-# Then open http://localhost:8000/dashboard/ . Settings go in .env (copy .env.example).
+# Then open http://127.0.0.1:8000/dashboard/ . Settings go in .env (copy .env.example).
 services:
   ai-trader:
     build: .
