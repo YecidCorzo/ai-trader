@@ -18,6 +18,15 @@ function fmt(value, digits) {
   return number.toLocaleString("es-ES", { minimumFractionDigits: digits ?? 2, maximumFractionDigits: digits ?? 2 });
 }
 
+// Prices keep enough decimals to tell entry, stop and targets apart (SEK/EUR is about 0,09).
+function fmtPrice(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "–";
+  const abs = Math.abs(number);
+  const max = abs >= 20 ? 2 : abs >= 1 ? 4 : 6;
+  return number.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: max });
+}
+
 function loadRecords() {
   try { return window.AITraderApproval.parseStored(window.localStorage.getItem(window.AITraderApproval.STORAGE_KEY)); } catch (error) { return []; }
 }
@@ -62,7 +71,7 @@ function alertValue(row) {
   if (row.value === null || row.value === undefined || row.value === "") return "–";
   if (!Array.isArray(row.value)) return String(row.value);
   const joiner = row.joiner || (row.value.length === 2 && row.label === "Entrada" ? " – " : " · ");
-  return row.value.map((v) => fmt(v)).join(joiner);
+  return row.value.map((v) => fmtPrice(v)).join(joiner);
 }
 
 function renderAlert(alert, title, withLegend = true) {

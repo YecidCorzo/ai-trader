@@ -17,10 +17,10 @@ function phaseNeeds(name, phase, label) {
   const order = PHASES.indexOf(name), now = PHASES.indexOf(phase.phase);
   if (order === now) return label + " está en esta fase ahora mismo.";
   if (order < now) return label + " ya pasó por esta fase.";
-  const toPrice = (target) => fmt(target) + " (un " + fmt((target / phase.last - 1) * 100, 0) + "% más que hoy, " + fmt(phase.last) + ")";
+  const toPrice = (target) => fmtPrice(target) + " (un " + fmt((target / phase.last - 1) * 100, 0) + "% más que hoy, " + fmtPrice(phase.last) + ")";
   if (name === "Posible suelo") {
     const left = Math.max(0, 20 - phase.days_since_year_low);
-    return "Qué le falta a " + label + ": pasar unas " + left + " sesiones más sin marcar un mínimo nuevo por debajo de " + fmt(phase.year_low) + ".";
+    return "Qué le falta a " + label + ": pasar unas " + left + " sesiones más sin marcar un mínimo nuevo por debajo de " + fmtPrice(phase.year_low) + ".";
   }
   if (name === "Recuperación") return "Qué le falta a " + label + ": cerrar por encima de su media de 50 días, " + toPrice(phase.sma50) + ".";
   return "Qué le falta a " + label + ": superar sus medias de 100 y 200 días, es decir, subir por encima de " +
@@ -49,8 +49,8 @@ function renderPhase(phase, label) {
       help,
       el("p", { class: "explain", text: phase.text }),
       el("p", { class: "explain", text: "Próxima señal: " + phase.next_step }),
-      el("p", { class: "muted small", text: "Precio " + fmt(phase.last) + " · media 50 días " + fmt(phase.sma50) +
-        " · media 200 días " + fmt(phase.sma200) + " · " + pctText(phase.pct_from_year_low) + " desde el mínimo del año" })
+      el("p", { class: "muted small", text: "Precio " + fmtPrice(phase.last) + " · media 50 días " + fmtPrice(phase.sma50) +
+        " · media 200 días " + fmtPrice(phase.sma200) + " · " + pctText(phase.pct_from_year_low) + " desde el mínimo del año" })
     ])
   ]);
 }
@@ -106,7 +106,7 @@ function buildPriceChart(data) {
   const labels = [];
   levels.forEach((l) => {
     svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(l.v), y2: y(l.v), stroke: l.color, "stroke-width": 1.5, "stroke-dasharray": "6 5" }));
-    labels.push({ y: y(l.v), text: l.name + " " + fmt(l.v), color: l.color });
+    labels.push({ y: y(l.v), text: l.name + " " + fmtPrice(l.v), color: l.color });
   });
   spreadLabels(labels, 16).forEach((l) => {
     const text = svgEl("text", { x: W - R + 8, y: l.y + 4, fill: l.color, "font-size": 12, "font-weight": 700 });
@@ -115,7 +115,7 @@ function buildPriceChart(data) {
   });
   const peak = points.reduce((a, b) => (b.v > a.v ? b : a));
   const last = points[points.length - 1];
-  [[peak, "Máximo " + fmt(peak.v) + " · " + dateEs(peak.date), "#f0c674", -12], [last, "Hoy " + fmt(last.v), "#ffffff", -12]].forEach(([p, text, color, dy]) => {
+  [[peak, "Máximo " + fmtPrice(peak.v) + " · " + dateEs(peak.date), "#f0c674", -12], [last, "Hoy " + fmtPrice(last.v), "#ffffff", -12]].forEach(([p, text, color, dy]) => {
     svg.appendChild(svgEl("circle", { cx: x(p.t), cy: y(p.v), r: 5, fill: color }));
     const anchor = x(p.t) > W - R - 120 ? "end" : x(p.t) < L + 120 ? "start" : "middle";
     const label = svgEl("text", { x: x(p.t), y: y(p.v) + dy, "text-anchor": anchor, fill: color, "font-size": 13, "font-weight": 700 });
@@ -175,7 +175,7 @@ function comparisonSentence(data) {
   const deeper = data.episodes.filter((e) => e.max_drawdown_pct < today.drawdown_pct);
   const recovered = data.episodes.filter((e) => e.weeks_to_recover !== null);
   let text = data.label + " está un " + fmt(Math.abs(today.drawdown_pct), 0) + "% por debajo de su máximo de los últimos 3 años (" +
-    fmt(today.peak) + " el " + dateEs(today.peak_date) + "), hace " + weeksText(today.weeks_since_peak) + ". ";
+    fmtPrice(today.peak) + " el " + dateEs(today.peak_date) + "), hace " + weeksText(today.weeks_since_peak) + ". ";
   text += deeper.length
     ? deeper.length + " de las " + data.episodes.length + " caídas comparadas llegaron más abajo que esto. "
     : "Ya cayó más que todas las crisis comparadas. ";
@@ -250,12 +250,12 @@ function renderLadder(data) {
   box.appendChild(el("p", { class: "explain", text: ladder.explanation }));
   const head = el("tr", {}, ["Entrada", "Precio", "Desde el máximo", "Dinero", "Cantidad", "Coste", "De dónde sale"].map((h) => el("th", { text: h })));
   const rows = ladder.entries.map((e) => el("tr", {}, [
-    el("td", { text: e.n + ".ª" }), el("td", { text: fmt(e.price) + cur }), el("td", { text: fmt(e.drawdown_pct, 0) + "%" }),
+    el("td", { text: e.n + ".ª" }), el("td", { text: fmtPrice(e.price) + cur }), el("td", { text: fmt(e.drawdown_pct, 0) + "%" }),
     el("td", { text: e.weight_pct + "%" }),
     el("td", { text: e.units > 0 ? unitsText(e.units, ladder.unit_name) : "0 (no alcanza)" }),
     el("td", { text: fmt(e.cost) + cur }), el("td", { class: "small", text: e.source })
   ])).concat([el("tr", {}, [
-    el("td", { class: "neg", text: "Stop" }), el("td", { class: "neg", text: fmt(ladder.stop.price) + cur }),
+    el("td", { class: "neg", text: "Stop" }), el("td", { class: "neg", text: fmtPrice(ladder.stop.price) + cur }),
     el("td", { text: fmt(ladder.stop.drawdown_pct, 0) + "%" }), el("td", { text: "–" }), el("td", { text: "Vender todo" }),
     el("td", { text: "–" }), el("td", { class: "small", text: ladder.stop.source })
   ])]);
@@ -264,7 +264,7 @@ function renderLadder(data) {
   const sHead = el("tr", {}, ["Si entran…", "Cantidad", "Precio medio", "Dinero usado", "Pérdida si salta el stop", "Ganancia si vuelve a la 1.ª entrada"].map((h) => el("th", { text: h })));
   const sRows = ladder.scenarios.map((sc) => el("tr", {}, [
     el("td", { text: sc.filled === 1 ? "solo la 1.ª" : sc.filled === 2 ? "la 1.ª y la 2.ª" : "las 3" }),
-    el("td", { text: unitsText(sc.units, ladder.unit_name) }), el("td", { text: fmt(sc.average) + cur }),
+    el("td", { text: unitsText(sc.units, ladder.unit_name) }), el("td", { text: fmtPrice(sc.average) + cur }),
     el("td", { text: fmt(sc.cost) + cur }), el("td", { class: "neg", text: "−" + fmt(sc.loss_at_stop) + cur }),
     el("td", { class: "pos", text: (sc.gain_if_back_to_first >= 0 ? "+" : "") + fmt(sc.gain_if_back_to_first) + cur })
   ]));
@@ -292,7 +292,7 @@ function renderLadder(data) {
       if (!saveLadders(plans.concat([plan]))) throw new Error("No se pudo guardar en este navegador");
       message.className = "ok";
       message.textContent = "Plan guardado. En tu cuenta demo: compra la 1.ª entrada ahora y deja órdenes límite para la 2.ª (" +
-        fmt(ladder.entries[1].price) + ") y la 3.ª (" + fmt(ladder.entries[2].price) + "), con stop en " + fmt(ladder.stop.price) + ".";
+        fmtPrice(ladder.entries[1].price) + ") y la 3.ª (" + fmtPrice(ladder.entries[2].price) + "), con stop en " + fmtPrice(ladder.stop.price) + ".";
       refreshLadderStatus();
     } catch (error) {
       message.className = "error";

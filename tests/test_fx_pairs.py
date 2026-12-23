@@ -111,6 +111,24 @@ class FxRouteTests(unittest.TestCase):
         self.assertNotEqual(body["decision"], "SHORT")
         self.assertTrue(any("coronas (SEK) pagando con EUR" in n for n in body["notes"]))
 
+    def test_sek_to_eur_prices_keep_enough_decimals(self):
+        # SEK/EUR is about 0,087: two decimals would make entry, stop and target all "0,09".
+        small = [StockCandle(c.day, *(4 * [c.close / 130])) for c in wave()]
+        daily = dict(self._daily("SEKEUR=X", "EUR"), candles=small)
+        with mock.patch.object(stock_routes, "fetch_by_ticker_or_name", return_value=daily):
+            body = self.client.get("/api/plan", params={"symbol": "SEKEUR=X", "tf": "1d", "capital": 1000}).json()
+        plan, ind = body["plan"] or body["contrarian_plan"], body["indicators"]
+        self.assertGreater(ind["atr14"], 0)
+        self.assertLess(plan["stop"], plan["entry"])
+        self.assertGreater(plan["target"], plan["entry"])
+        self.assertAlmostEqual(ind["last_close"], small[-1].close, places=6)
+        self.assertNotIn("0,09. Si baja a 0,09", plan["explanation"])
+
+    def test_eur_to_sek_prices_have_four_decimals(self):
+        with mock.patch.object(stock_routes, "fetch_by_ticker_or_name", return_value=self._daily("EURSEK=X", "SEK")):
+            body = self.client.get("/api/plan", params={"symbol": "EURSEK=X", "tf": "1d", "capital": 10000}).json()
+        self.assertAlmostEqual(body["indicators"]["last_close"], wave()[-1].close, places=4)
+
     def test_validated_direction_is_still_only_for_btc_and_eth(self):
         response = self.client.get("/api/plan", params={"symbol": "EURSEK=X", "tf": "1d", "direction": "LONG"})
         self.assertEqual(response.status_code, 400)

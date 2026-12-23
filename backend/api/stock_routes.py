@@ -221,7 +221,8 @@ def get_timeframe_plan(
             periods_per_year=(frame.crypto_per_year if is_crypto else
                               _fx_periods_per_year(frame) if is_fx else frame.stock_per_year),
             allow_short=is_crypto, fractional=is_crypto,
-            unit_names=units, force_direction=direction, validation_text=rule_text)
+            unit_names=units, force_direction=direction, validation_text=rule_text,
+            price_digits=(4 if candles[-1].close >= 1 else 6) if is_fx else None)
     except StockDataError as error:
         raise HTTPException(status_code=error.status_code, detail=str(error)) from None
     except StockPlanError as error:

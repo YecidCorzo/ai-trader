@@ -247,9 +247,9 @@ function renderTicket(ticket) {
   if (ticket.plan) {
     const cur = ticket.currency ? " " + ticket.currency : "";
     card.appendChild(el("div", { class: "plan" }, [
-      plainCell("Entrada (referencia)", fmt(ticket.entry) + cur),
-      plainCell(ticket.market === "crypto" ? "Salida si cambia la tendencia" : "Stop (salir si baja)", ticket.stop ? fmt(ticket.stop) + cur : "–"),
-      plainCell("Objetivo de ganancia", ticket.target ? fmt(ticket.target) + cur : "Sin objetivo fijo"),
+      plainCell("Entrada (referencia)", fmtPrice(ticket.entry) + cur),
+      plainCell(ticket.market === "crypto" ? "Salida si cambia la tendencia" : "Stop (salir si baja)", ticket.stop ? fmtPrice(ticket.stop) + cur : "–"),
+      plainCell("Objetivo de ganancia", ticket.target ? fmtPrice(ticket.target) + cur : "Sin objetivo fijo"),
       plainCell("Cuánto comprar", ticket.size)
     ]));
     card.appendChild(el("p", { class: "explain", text: ticket.plan }));
@@ -327,9 +327,9 @@ function decide(action, reason, message) {
     message.textContent = action === "rejected"
       ? "Rechazada. Queda guardada para comparar más adelante."
       : (action === "contrarian" ? "Registrada tu compra. " : "Aprobada. ") +
-        "Cópiala en tu cuenta demo: " + source.size + " cerca de " + fmt(source.entry) +
-        (source.stop ? ", stop en " + fmt(source.stop) : "") +
-        (source.target ? ", objetivo en " + fmt(source.target) : "") + ".";
+        "Cópiala en tu cuenta demo: " + source.size + " cerca de " + fmtPrice(source.entry) +
+        (source.stop ? ", stop en " + fmtPrice(source.stop) : "") +
+        (source.target ? ", objetivo en " + fmtPrice(source.target) : "") + ".";
     renderScore();
   } catch (error) {
     message.className = "error";
@@ -361,7 +361,7 @@ function stockTicket(data) {
       ? "precio por debajo de sus 3 medias." : "precio por encima de " + data.indicators.votes + " de sus 3 medias.") +
       (data.structure && data.structure.consolidation && data.structure.consolidation.active
         ? " Consolidación " + data.structure.consolidation.kind + ": ruptura si cierra por encima de " +
-          fmt(data.structure.consolidation.range_high) + " o por debajo de " + fmt(data.structure.consolidation.range_low) + "."
+          fmtPrice(data.structure.consolidation.range_high) + " o por debajo de " + fmtPrice(data.structure.consolidation.range_low) + "."
         : ""),
     target: plan ? plan.target : null,
     size: plan ? unitsLabel(data, plan.shares) + " (" + fmt(plan.cost) + " " + data.currency + ")" : "",
@@ -420,7 +420,7 @@ async function runCrypto() {
       ticket.tfStyle = "Swing: de días a semanas (estrategia de tendencia validada).";
       ticket.validation = null;
       ticket.notes = [("La estrategia validada cierra la posición si la tendencia cambia: cierre diario " +
-        (c.direction === "SHORT" ? "por encima de " : "por debajo de ") + fmt(Number(c.exit_level)) +
+        (c.direction === "SHORT" ? "por encima de " : "por debajo de ") + fmtPrice(Number(c.exit_level)) +
         ". El SL a 2 ATR es tu protección antes de eso."),
         "El tamaño se calcula para perder como máximo el 1 % si salta el SL (el panel principal usa el tamaño por volatilidad)."]
         .concat(ticket.notes || []);
@@ -505,7 +505,7 @@ function buildCandles(structure) {
     const v = yMin + ((yMax - yMin) * k) / 4;
     svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "#1f2a40", "stroke-width": 1 }));
     const label = svgEl("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", fill: "#96a4bc", "font-size": 11 });
-    label.textContent = fmt(v);
+    label.textContent = fmtPrice(v);
     svg.appendChild(label);
   }
   // Consolidation range over its last candles (yellow box).
@@ -561,7 +561,7 @@ function buildCandles(structure) {
     if (typeof v !== "number") return;
     svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: color, "stroke-width": 1.5, "stroke-dasharray": "6 5" }));
     const label = svgEl("text", { x: W - R + 6, y: y(v) + 4, fill: color, "font-size": 12, "font-weight": 700 });
-    label.textContent = fmt(v);
+    label.textContent = fmtPrice(v);
     svg.appendChild(label);
   });
   const index = new Map(candles.map((c, i) => [c.date, i]));
@@ -574,7 +574,7 @@ function buildCandles(structure) {
     const tag = svgEl("text", { x: x(i), y: yy, "text-anchor": "middle", fill: color, "font-size": 11, "font-weight": 800 });
     tag.textContent = p.label || "•";
     const title = svgEl("title");
-    title.textContent = (p.label ? LABEL_TEXT[p.label] : (p.kind === "high" ? "máximo" : "mínimo")) + " · " + fmt(p.price) + " · " + p.date;
+    title.textContent = (p.label ? LABEL_TEXT[p.label] : (p.kind === "high" ? "máximo" : "mínimo")) + " · " + fmtPrice(p.price) + " · " + p.date;
     tag.appendChild(title);
     svg.appendChild(tag);
   });
@@ -594,13 +594,13 @@ function renderStructure(structure) {
     el("span", { text: ". " + structure.text })
   ]));
   if (structure.key_text) box.appendChild(el("p", { class: "explain", text: "Nivel clave: " + structure.key_text }));
-  const zoneText = (z, name) => name + " " + fmt(z.low) + "–" + fmt(z.high) + " (" + z.touches + " toques, " +
+  const zoneText = (z, name) => name + " " + fmtPrice(z.low) + "–" + fmtPrice(z.high) + " (" + z.touches + " toques, " +
     (z.distance_pct > 0 ? "+" : "") + fmt(z.distance_pct, 1) + "% desde hoy)";
   const inside = (structure.zones || []).find((z) => z.kind === "actual");
   const parts = [];
   if (structure.nearest_resistance) parts.push(zoneText(structure.nearest_resistance, "Próxima resistencia:"));
   if (structure.nearest_support) parts.push(zoneText(structure.nearest_support, "Próximo soporte:"));
-  if (inside) parts.push("El precio está ahora dentro de una zona tocada " + inside.touches + " veces (" + fmt(inside.low) + "–" + fmt(inside.high) + ").");
+  if (inside) parts.push("El precio está ahora dentro de una zona tocada " + inside.touches + " veces (" + fmtPrice(inside.low) + "–" + fmtPrice(inside.high) + ").");
   box.appendChild(el("p", { class: "explain", text: parts.length ? parts.join(" · ")
     : "No hay zonas de soporte o resistencia tocadas al menos 2 veces en estas velas." }));
   if (structure.consolidation) {
@@ -644,8 +644,8 @@ function renderLadderRows() {
     rows.appendChild(el("tr", {}, [
       el("td", { text: plan.createdAt.slice(0, 10) }), el("td", { text: plan.ticker }),
       el("td", { text: plan.filled.map((f) => (f ? "●" : "○")).join(" ") + "  (" + r.entriesFilled + "/3)" }),
-      el("td", { text: r.average === null ? "–" : fmt(r.average) }), el("td", { text: fmt(plan.stop) }),
-      el("td", { text: fmt(plan.lastPrice) }), result, el("td", { text: r.status })
+      el("td", { text: r.average === null ? "–" : fmtPrice(r.average) }), el("td", { text: fmtPrice(plan.stop) }),
+      el("td", { text: fmtPrice(plan.lastPrice) }), result, el("td", { text: r.status })
     ]));
   });
 }
@@ -693,8 +693,8 @@ function renderScore() {
       el("td", { text: r.aiDecision }),
       el("td", { text: r.userAction === "approved" ? "✓ Aprobada" : r.userAction === "contrarian" ? "🛒 Compré igual"
         : "✕ " + (A.REJECT_REASONS[r.reason] || "Rechazada") }),
-      el("td", { text: fmt(r.entry) + (r.currency ? " " + r.currency : "") }),
-      el("td", { text: r.lastPrice ? fmt(r.lastPrice) : "–" }),
+      el("td", { text: fmtPrice(r.entry) + (r.currency ? " " + r.currency : "") }),
+      el("td", { text: r.lastPrice ? fmtPrice(r.lastPrice) : "–" }),
       moveCell
     ]));
   });
@@ -778,7 +778,7 @@ function fillJournalChoices() {
   const select = document.getElementById("pos-from-journal");
   while (select.options.length > 1) select.remove(1);
   loadRecords().filter((r) => r.userAction !== "rejected" && r.direction && r.entry).slice(-20).reverse().forEach((r, i) => {
-    const option = el("option", { value: r.id, text: r.createdAt.slice(0, 10) + " · " + r.ticker + " · " + r.tf + " · " + r.direction + " desde " + fmt(r.entry) });
+    const option = el("option", { value: r.id, text: r.createdAt.slice(0, 10) + " · " + r.ticker + " · " + r.tf + " · " + r.direction + " desde " + fmtPrice(r.entry) });
     select.appendChild(option);
   });
 }
@@ -811,12 +811,12 @@ function renderPosition(data) {
     el("span", { class: "alert-value" + (tone ? " " + tone : "") }, [document.createTextNode(value)].concat(small ? [el("small", { text: small })] : []))
   ]);
   const moveTone = data.move_percent > 0 ? "pos" : data.move_percent < 0 ? "neg" : "";
-  card.appendChild(row("Precio actual", fmt(data.last) + cur, "", "vela cerrada " + data.as_of_close.replace("T", " ").slice(0, 16)));
+  card.appendChild(row("Precio actual", fmtPrice(data.last) + cur, "", "vela cerrada " + data.as_of_close.replace("T", " ").slice(0, 16)));
   card.appendChild(row("Movimiento", (data.move_percent > 0 ? "+" : "") + fmt(data.move_percent) + " %", moveTone,
     data.r_multiple === null ? "" : (data.r_multiple > 0 ? "+" : "") + fmt(data.r_multiple) + " R (veces lo que arriesgabas)"));
-  card.appendChild(row("Tu SL", data.stop === null ? "sin SL" : fmt(data.stop) + cur, data.stop === null ? "neg" : ""));
+  card.appendChild(row("Tu SL", data.stop === null ? "sin SL" : fmtPrice(data.stop) + cur, data.stop === null ? "neg" : ""));
   if (data.suggested_stop !== null && (data.stop_changed || data.stop === null)) {
-    card.appendChild(row("SL sugerido", fmt(data.suggested_stop) + cur, "wait", "cámbialo tú en tu exchange"));
+    card.appendChild(row("SL sugerido", fmtPrice(data.suggested_stop) + cur, "wait", "cámbialo tú en tu exchange"));
   }
   if (data.pnl !== null) card.appendChild(row("Ganancia/pérdida ahora", fmt(data.pnl) + cur, data.pnl >= 0 ? "pos" : "neg"));
   if (data.result_at_stop !== null && data.action !== "CERRADA") card.appendChild(row("Si salta tu SL", fmt(data.result_at_stop) + cur, data.result_at_stop >= 0 ? "pos" : "neg"));

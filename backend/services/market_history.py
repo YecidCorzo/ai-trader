@@ -175,8 +175,8 @@ def episode_stats(series, peak_index, max_weeks=MAX_WEEKS):
         return _pct(series[index][1], bottom) if index < len(series) else None
 
     return {
-        "peak_date": peak_day.isoformat(), "peak": round(peak, 2),
-        "bottom_date": bottom_day.isoformat(), "bottom": round(bottom, 2),
+        "peak_date": peak_day.isoformat(), "peak": _rp(peak),
+        "bottom_date": bottom_day.isoformat(), "bottom": _rp(bottom),
         "max_drawdown_pct": _pct(bottom, peak),
         "weeks_to_bottom": bottom_offset,
         "weeks_to_recover": recover,
@@ -204,8 +204,8 @@ def current_fall(series, weeks=CURRENT_PEAK_WEEKS):
     last_day, last = series[-1]
     return {
         "peak_index": peak_index,
-        "peak_date": peak_day.isoformat(), "peak": round(peak, 2),
-        "last_date": last_day.isoformat(), "last": round(last, 2),
+        "peak_date": peak_day.isoformat(), "peak": _rp(peak),
+        "last_date": last_day.isoformat(), "last": _rp(last),
         "drawdown_pct": _pct(last, peak),
         "weeks_since_peak": len(series) - 1 - peak_index,
         "path": drawdown_path(series, peak_index, len(series)),
@@ -260,8 +260,8 @@ def cycle_phase(closes, *, year_days=252):
                      f"un {to_sma50:+.1f}% desde aquí), entra en recuperación.")
     return {
         "phase": phase, "text": text, "next_step": next_step,
-        "last": round(last, 2), "sma50": round(sma[50], 2), "sma100": round(sma[100], 2),
-        "sma200": round(sma[200], 2), "year_low": round(year_low, 2),
+        "last": _rp(last), "sma50": _rp(sma[50]), "sma100": _rp(sma[100]),
+        "sma200": _rp(sma[200]), "year_low": _rp(year_low),
         "days_since_year_low": days_since_low, "pct_from_year_low": from_low,
         "pct_to_sma50": to_sma50,
     }
@@ -286,11 +286,11 @@ def swing_points(candles, window=SWING_WINDOW):
         c = candles[i]
         if c.high > max(x.high for x in left) and c.high >= max(x.high for x in right):
             label = None if last_high is None else ("HH" if c.high > last_high else "LH")
-            points.append({"date": c.day.isoformat(), "kind": "high", "price": round(c.high, 2), "label": label})
+            points.append({"date": c.day.isoformat(), "kind": "high", "price": _rp(c.high), "label": label})
             last_high = c.high
         if c.low < min(x.low for x in left) and c.low <= min(x.low for x in right):
             label = None if last_low is None else ("HL" if c.low > last_low else "LL")
-            points.append({"date": c.day.isoformat(), "kind": "low", "price": round(c.low, 2), "label": label})
+            points.append({"date": c.day.isoformat(), "kind": "low", "price": _rp(c.low), "label": label})
             last_low = c.low
     return points
 
@@ -332,7 +332,7 @@ def support_resistance_zones(candles, points, *, max_zones=ZONE_MAX):
             low, high = middle - tolerance / 4, middle + tolerance / 4
         kind = "resistencia" if low > last else "soporte" if high < last else "actual"
         zones.append({
-            "low": round(low, 2 if low >= 1 else 6), "high": round(high, 2 if high >= 1 else 6),
+            "low": _rp(low), "high": _rp(high),
             "touches": len(cluster), "kind": kind,
             "last_touch": max(p["date"] for p in cluster),
             "distance_pct": round(((low if kind == "resistencia" else high) / last - 1) * 100, 1),
@@ -419,8 +419,8 @@ def consolidation(candles, points, *, window=CONSOLIDATION_WINDOW):
             f"si cierra por debajo de {fmt(bottom)}, posible ruptura bajista con objetivo {fmt(max(bottom - width, 0))}.")
     return {
         "active": True, "kind": kind, "pattern": pattern, "candles": window, "start": start,
-        "range_high": round(top, 2 if top >= 1 else 6), "range_low": round(bottom, 2 if bottom >= 1 else 6),
-        "target_up": round(top + width, 2), "target_down": round(max(bottom - width, 0), 2),
+        "range_high": _rp(top), "range_low": _rp(bottom),
+        "target_up": _rp(top + width), "target_down": _rp(max(bottom - width, 0)),
         "range_atr": round(size, 1), "text": text,
     }
 
@@ -432,8 +432,8 @@ def market_structure(candles, *, lookback=126, window=SWING_WINDOW):
     highs = [p for p in points if p["kind"] == "high" and p["label"]]
     lows = [p for p in points if p["kind"] == "low" and p["label"]]
     result = {
-        "candles": [{"date": c.day.isoformat(), "open": round(c.open, 2), "high": round(c.high, 2),
-                     "low": round(c.low, 2), "close": round(c.close, 2)} for c in recent],
+        "candles": [{"date": c.day.isoformat(), "open": _rp(c.open), "high": _rp(c.high),
+                     "low": _rp(c.low), "close": _rp(c.close)} for c in recent],
         "points": points, "verdict": None, "text": "Aún no hay suficientes máximos y mínimos para leer la estructura.",
         "upper": None, "lower": None, "key_text": None, "last_low_label": lows[-1]["label"] if lows else None,
         **support_resistance_zones(recent, points),
@@ -464,6 +464,11 @@ def market_structure(candles, *, lookback=126, window=SWING_WINDOW):
 
 
 # ---------- orchestration ----------
+
+def _rp(price):
+    """Round a price, keeping 6 decimals below 1 (SEK/EUR, cheap coins) and 4 below 20 (EUR/SEK)."""
+    return round(price, 2 if price >= 20 else 4 if price >= 1 else 6)
+
 
 def resolve_symbol(symbol: str):
     """(yahoo_symbol, label, is_crypto) for a stock ticker or BTCUSDT / ETHUSDT."""
@@ -539,7 +544,7 @@ def compare_history(symbol: str, *, http_get=None, now: datetime | None = None, 
         "symbol": yahoo, "label": label, "name": meta.get("name") or label,
         "currency": meta.get("currency"), "is_crypto": is_crypto,
         "current": current, "episodes": episodes, "phase": phase, "structure": structure,
-        "price_history": [{"date": day.isoformat(), "close": round(close, 2 if close >= 1 else 6)}
+        "price_history": [{"date": day.isoformat(), "close": _rp(close)}
                           for day, close in series[-PRICE_HISTORY_WEEKS:]],
         "news": fetch_news(label, http_get=http_get),
         "notes": notes, "mode": "paper", "live_trading_authorized": False,

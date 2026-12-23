@@ -42,9 +42,20 @@ def _pct1(fraction):
     return f"{fraction * 100:.1f}".replace(".", ",")
 
 
-def _es(value):
-    """Number with two decimals and a decimal comma, as the page shows it in Spanish."""
-    return f"{value:,.2f}".replace(",", " ").replace(".", ",").replace(" ", ".")
+def _es(value, digits=2):
+    """Number with a decimal comma, as the page shows it in Spanish (two decimals by default)."""
+    return f"{value:,.{digits}f}".replace(",", " ").replace(".", ",").replace(" ", ".")
+
+
+def _price_digits(value, digits=None):
+    """Decimals for a price: 2 from 1 upwards and 6 below 1, unless the market sets its own."""
+    if digits is not None:
+        return digits
+    return 2 if abs(value) >= 1 else 6
+
+
+def _rp(value, digits=None):
+    return None if value is None else round(value, _price_digits(value, digits))
 
 
 class StockPlanError(ValueError):
@@ -77,7 +88,7 @@ def _units(value, fractional):
     return math.floor(value * 1e6) / 1e6 if fractional else math.floor(value)
 
 
-def _sized_plan(entry, stop, *, direction, capital, risk, fee_rate, fractional, unit_names):
+def _sized_plan(entry, stop, *, direction, capital, risk, fee_rate, fractional, unit_names, price_digits=None):
     """Size one trade so the loss at the stop (fees included) is at most capital * risk."""
     one, many = unit_names
     sign = 1 if direction == "LONG" else -1
@@ -92,18 +103,19 @@ def _sized_plan(entry, stop, *, direction, capital, risk, fee_rate, fractional, 
     verb = "Compra" if direction == "LONG" else "Abre un SHORT de"
     out_bad = "baja" if direction == "LONG" else "sube"
     out_good = "sube" if direction == "LONG" else "baja"
+    pd = _price_digits(entry, price_digits)
     if units > 0:
         explanation = (
-            f"{verb} {shown} {one if units == 1 else many} cerca de {_es(entry)}. Si {out_bad} a {_es(stop)} cierra "
+            f"{verb} {shown} {one if units == 1 else many} cerca de {_es(entry, pd)}. Si {out_bad} a {_es(stop, pd)} cierra "
             f"(pierdes como máximo {_es(units * loss_per_unit)}, el {_pct1(risk)}% de tu capital). "
-            f"Si {out_good} a {_es(target)} cierra con ganancia (2 veces lo que arriesgas).")
+            f"Si {out_good} a {_es(target, pd)} cierra con ganancia (2 veces lo que arriesgas).")
     else:
         explanation = (f"Con {_es(capital)} no alcanza para 1 {one} sin perder más del {_pct1(risk)}% de tu capital "
-                       f"si salta el stop ({_es(stop)})."
+                       f"si salta el stop ({_es(stop, pd)})."
                        + (f" Necesitarías unos {_es(min_capital)} en la cuenta demo." if min_capital else ""))
     return {
         "direction": direction,
-        "entry": _r(entry), "stop": _r(stop), "target": _r(target),
+        "entry": _rp(entry, price_digits), "stop": _rp(stop, price_digits), "target": _rp(target, price_digits),
         "shares": units, "cost": _r(units * entry),
         "max_loss": _r(units * loss_per_unit),
         "potential_gain": _r(units * abs(target - entry) - fees),
@@ -119,7 +131,7 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
                      fee_rate: float = DEFAULT_FEE_RATE, bar_label: str = "días",
                      periods_per_year: int = TRADING_DAYS, allow_short: bool = False,
                      fractional: bool = False, unit_names=("acción", "acciones"),
-                     force_direction: str | None = None,
+                     force_direction: str | None = None, price_digits: int | None = None,
                      validation_text: str = ("Regla en prueba: copiada de la estrategia de tendencia de cripto y nunca "
                                              "probada con acciones. No le des la misma confianza.")) -> dict:
     """Decision, reasons and a sized plan from completed candles of any timeframe.
@@ -181,7 +193,8 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
             raise StockPlanError("La volatilidad es demasiado alta para un SHORT con objetivo por encima de cero")
         decision = force_direction
         headline = f"Estrategia de tendencia validada: {force_direction}."
-    sizing = dict(capital=capital, risk=risk, fee_rate=fee_rate, fractional=fractional, unit_names=unit_names)
+    sizing = dict(capital=capital, risk=risk, fee_rate=fee_rate, fractional=fractional, unit_names=unit_names,
+                  price_digits=price_digits)
     entry = last
     long_stop = entry - STOP_ATR * atr
     if long_stop <= 0 and decision in ("COMPRAR", "LONG"):
@@ -202,8 +215,8 @@ def build_stock_plan(candles: list, *, capital: float, risk: float = DEFAULT_RIS
         "headline": headline,
         "reasons": reasons,
         "indicators": {
-            "last_close": _r(last), **{k: _r(v) for k, v in averages.items()},
-            "votes": up_votes, "rsi14": _r(rsi, 1), "atr14": _r(atr),
+            "last_close": _rp(last, price_digits), **{k: _rp(v, price_digits) for k, v in averages.items()},
+            "votes": up_votes, "rsi14": _r(rsi, 1), "atr14": _rp(atr, _price_digits(last, price_digits)),
             "annual_vol_percent": _r(vol * 100, 1),
         },
         "plan": plan,
