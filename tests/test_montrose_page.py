@@ -34,14 +34,14 @@ class MontrosePageTests(unittest.TestCase):
 
     def test_page_links_back_and_loads_its_logic(self):
         self.assertIn('href="/dashboard/"', self.page)
-        self.assertIn('src="/dashboard/approval_journal.js"', self.page)
+        self.assertRegex(self.page, r'src="/dashboard/approval_journal.js(\?v=\w+)?"')
         self.assertIn("/api/stocks/plan", self.page)
         self.assertIn("/api/trend-signals", self.page)
         self.assertIn("Yo compraría igual", self.page)
         self.assertIn("renderStructure", self.page)
-        self.assertIn('src="/dashboard/faro_common.js"', self.page)
-        self.assertIn('href="/dashboard/faro.css"', self.page)
-        self.assertIn('src="/dashboard/trade_alert.js"', self.page)
+        self.assertRegex(self.page, r'src="/dashboard/faro_common.js(\?v=\w+)?"')
+        self.assertRegex(self.page, r'href="/dashboard/faro\.css(\?v=\w+)?"')
+        self.assertRegex(self.page, r'src="/dashboard/trade_alert.js(\?v=\w+)?"')
         self.assertIn("/api/plan?symbol=", self.page)
         self.assertIn('value="SOLUSDT"', self.page)
         for tf in ("5m", "15m", "1h", "4h", "1d", "1w"):
@@ -73,7 +73,7 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIn("1. Reglas que usa la IA", self.news)
         self.assertIn("3. Diagrama de flujo del proyecto", self.news)
         for src in ("approval_journal.js", "trade_alert.js", "faro_common.js", "noticias.js"):
-            self.assertIn(f'src="/dashboard/{src}"', self.news)
+            self.assertRegex(self.news, rf'src="/dashboard/{re.escape(src)}(\?v=\w+)?"')
         # The ticket links to Noticias for its market; the old documentation address redirects there.
         self.assertIn('"/dashboard/noticias.html?symbol="', self.page)
         docs = (FRONTEND / "docs.html").read_text(encoding="utf-8")

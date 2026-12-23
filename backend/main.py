@@ -417,9 +417,19 @@ def get_market_comparison():
     }
 
 
+class _RevalidatedStaticFiles(StaticFiles):
+    """Dashboard files are revalidated on every load (cheap with ETag), so after an update the
+    browser never mixes a new page with an old cached script."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 app.mount(
     "/dashboard",
-    StaticFiles(
+    _RevalidatedStaticFiles(
         directory=str(Path(__file__).resolve().parent.parent / "frontend"),
         html=True,
     ),
