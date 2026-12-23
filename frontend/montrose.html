@@ -22,7 +22,7 @@
     <section class="card" aria-labelledby="how-heading">
       <h2 id="how-heading">Cómo funciona</h2>
       <div class="steps">
-        <div class="step"><b>1. Elige qué quieres comprar</b>Una acción de EE. UU. o de Europa, o BTC / ETH.</div>
+        <div class="step"><b>1. Elige qué quieres comprar</b>Una acción de EE. UU. o de Europa, BTC / ETH, o euros y coronas suecas.</div>
         <div class="step"><b>2. La IA prepara la ficha</b>Te dice si es buen momento, dónde entrar, dónde salir si va mal, dónde ganar y cuánto comprar.</div>
         <div class="step"><b>3. Tú apruebas o rechazas</b>Si apruebas, la copias en tu cuenta demo. Con el tiempo verás quién acierta más: tú o la IA.</div>
       </div>
@@ -34,6 +34,7 @@
       <div class="tabs" role="tablist" aria-label="Tipo de mercado">
         <button type="button" class="tab" role="tab" id="tab-stock" aria-selected="true" aria-controls="panel-stock">Acciones</button>
         <button type="button" class="tab" role="tab" id="tab-crypto" aria-selected="false" aria-controls="panel-crypto">Cripto</button>
+        <button type="button" class="tab" role="tab" id="tab-fx" aria-selected="false" aria-controls="panel-fx">Divisas</button>
       </div>
       <div class="tf-box">
         <span class="muted small">Temporalidad (tamaño de cada vela):</span>
@@ -86,6 +87,22 @@
           <button type="button" id="crypto-run">Analizar</button>
         </div>
         <p class="muted small">BTC y ETH en 1D usan tu estrategia de tendencia diaria (la validada, la misma del panel principal). Con otras temporalidades, o con SOL, se usa la misma idea de tendencia sobre esas velas, marcada como «en prueba».</p>
+      </div>
+
+      <div id="panel-fx" role="tabpanel" aria-labelledby="tab-fx" hidden>
+        <div class="fields">
+          <label>Cambio
+            <select id="fx-symbol">
+              <option value="EURSEK=X" data-pay="SEK">EUR → SEK · comprar euros pagando con coronas</option>
+              <option value="SEKEUR=X" data-pay="EUR">SEK → EUR · comprar coronas pagando con euros</option>
+            </select>
+          </label>
+          <label><span id="fx-capital-label">Dinero en tu cuenta demo (SEK)</span>
+            <input id="fx-capital" type="number" min="10" step="10" value="10000">
+          </label>
+          <button type="button" id="fx-run">Analizar</button>
+        </div>
+        <p class="muted small">Euro y corona sueca con precios públicos de Yahoo Finance. COMPRAR en EUR → SEK significa que la IA ve subir el euro frente a la corona; en SEK → EUR, que ve subir la corona. Solo se compra (LONG). Regla en prueba: nunca se validó con divisas.</p>
       </div>
 
       <p id="ticket-status" class="muted" role="status" aria-live="polite"></p>
@@ -190,13 +207,14 @@ selectTf("1d");
 
 // ---------- tabs ----------
 function selectTab(name) {
-  ["stock", "crypto"].forEach((key) => {
+  ["stock", "crypto", "fx"].forEach((key) => {
     document.getElementById("tab-" + key).setAttribute("aria-selected", String(key === name));
     document.getElementById("panel-" + key).hidden = key !== name;
   });
 }
 document.getElementById("tab-stock").addEventListener("click", () => selectTab("stock"));
 document.getElementById("tab-crypto").addEventListener("click", () => selectTab("crypto"));
+document.getElementById("tab-fx").addEventListener("click", () => selectTab("fx"));
 
 // ---------- tickets ----------
 function plainCell(label, value) {
@@ -211,8 +229,9 @@ function renderTicket(ticket) {
     : ticket.aiDecision === "SHORT" ? "no" : ticket.aiDecision === "ESPERAR" ? "wait" : "no";
   const badges = el("div", {}, []);
   if (ticket.validation === "en_prueba") badges.appendChild(el("span", { class: "badge", text: "Regla en prueba" }));
-  if (ticket.marketOpen === true) badges.appendChild(el("span", { class: "badge open", text: "Bolsa abierta" }));
-  if (ticket.marketOpen === false) badges.appendChild(el("span", { class: "badge closed", text: "Bolsa cerrada: la entrada es para la próxima apertura" }));
+  const place = ticket.market === "fx" ? "Mercado de divisas" : "Bolsa";
+  if (ticket.marketOpen === true) badges.appendChild(el("span", { class: "badge open", text: place + " abierto" + (ticket.market === "fx" ? "" : "a") }));
+  if (ticket.marketOpen === false) badges.appendChild(el("span", { class: "badge closed", text: place + " cerrad" + (ticket.market === "fx" ? "o" : "a") + ": la entrada es para la próxima apertura" }));
 
   const card = el("div", { class: "ticket" }, [
     el("div", { class: "ticket-head" }, [
@@ -282,7 +301,7 @@ function renderTicket(ticket) {
   } else {
     card.appendChild(el("p", { class: "muted", text: "La IA no propone ninguna operación hoy, así que no hay nada que aprobar." }));
   }
-  const capitalInput = document.getElementById(ticket.market === "crypto" ? "crypto-capital" : "stock-capital");
+  const capitalInput = document.getElementById(ticket.market === "crypto" ? "crypto-capital" : ticket.market === "fx" ? "fx-capital" : "stock-capital");
   const capital = Number(capitalInput && capitalInput.value) > 0 ? Number(capitalInput.value) : 1000;
   card.appendChild(el("a", { class: "go-news", href: "/dashboard/noticias.html?symbol=" + encodeURIComponent(ticket.ticker) +
     "&capital=" + encodeURIComponent(capital), text: "📰 Crisis, ciclo, plan de 3 entradas y noticias de " + ticket.ticker }));
@@ -320,6 +339,7 @@ function decide(action, reason, message) {
 
 function unitsLabel(data, units) {
   if (data.market === "crypto") return fmt(units, 6) + (units === 1 ? " moneda" : " monedas");
+  if (data.market === "fx") return fmt(units, 0) + " " + (data.ticker === "SEKEUR=X" ? "coronas" : "euros");
   return units + (units === 1 ? " acción" : " acciones");
 }
 
@@ -423,6 +443,38 @@ async function runCrypto() {
 
 document.getElementById("stock-form").addEventListener("submit", runStock);
 document.getElementById("crypto-run").addEventListener("click", runCrypto);
+
+function fxPayCurrency() {
+  const select = document.getElementById("fx-symbol");
+  return select.options[select.selectedIndex].dataset.pay;
+}
+document.getElementById("fx-symbol").addEventListener("change", () => {
+  document.getElementById("fx-capital-label").textContent = "Dinero en tu cuenta demo (" + fxPayCurrency() + ")";
+});
+
+async function runFx() {
+  const symbol = document.getElementById("fx-symbol").value;
+  const capital = Number(document.getElementById("fx-capital").value);
+  const status = document.getElementById("ticket-status");
+  const button = document.getElementById("fx-run");
+  if (!(capital > 0)) { status.className = "error"; status.textContent = "Escribe cuánto dinero tienes en tu demo"; return; }
+  button.disabled = true;
+  status.className = "muted";
+  status.textContent = "La IA está analizando " + (symbol === "SEKEUR=X" ? "SEK → EUR" : "EUR → SEK") + "…";
+  try {
+    const data = await getJson("/api/plan?symbol=" + encodeURIComponent(symbol) + "&tf=" + currentTf + "&capital=" + encodeURIComponent(capital));
+    status.textContent = "";
+    renderTicket(stockTicket(data));
+  } catch (error) {
+    status.className = "error";
+    status.textContent = error.message;
+    document.getElementById("ticket").replaceChildren();
+    currentTicket = null;
+  } finally {
+    button.disabled = false;
+  }
+}
+document.getElementById("fx-run").addEventListener("click", runFx);
 document.querySelectorAll("button.chip").forEach((chip) => chip.addEventListener("click", () => {
   document.getElementById("stock-ticker").value = chip.dataset.ticker;
   runStock();
@@ -812,6 +864,14 @@ fillJournalChoices();
   const tf = params.get("tf");
   if (tf && TF_STYLE[tf]) selectTf(tf);
   if (!symbol) return;
+  const fxOption = document.querySelector('#fx-symbol option[value="' + symbol.replace(/[^A-Z0-9=]/g, "") + '"]');
+  if (fxOption) {
+    selectTab("fx");
+    document.getElementById("fx-symbol").value = symbol;
+    document.getElementById("fx-symbol").dispatchEvent(new Event("change"));
+    runFx();
+    return;
+  }
   const option = document.querySelector('#crypto-symbol option[value="' + symbol.replace(/[^A-Z0-9.\-]/g, "") + '"]');
   if (option) {
     selectTab("crypto");

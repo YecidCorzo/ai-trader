@@ -1,4 +1,4 @@
-"""Public, read-only daily stock prices for the US and Europe (PAPER only).
+"""Public, read-only daily prices for US and European stocks and the EUR/SEK pair (PAPER only).
 
 Reads Yahoo Finance's public chart endpoint (no key, no account, market data
 only). If Yahoo fails for a US ticker, the public Stooq daily CSV is tried.
@@ -41,6 +41,15 @@ EUROPE_SUFFIXES = {
     "VI": "Bolsa de Viena",
 }
 ALLOWED_CURRENCIES = {"USD", "EUR", "SEK", "DKK", "NOK", "GBP", "GBp", "CHF"}
+# Currency pairs (Yahoo "=X" tickers). LONG means buying the first currency and paying with the second.
+FX_PAIRS = {
+    "EURSEK=X": {"base": "EUR", "quote": "SEK", "name": "Euro → Corona sueca (EUR/SEK)",
+                 "units": ("euro", "euros")},
+    "SEKEUR=X": {"base": "SEK", "quote": "EUR", "name": "Corona sueca → Euro (SEK/EUR)",
+                 "units": ("corona", "coronas")},
+}
+FX_EXCHANGE = "Divisas (Yahoo Finance)"
+_FX_INPUT = re.compile(r"^([A-Z]{3})\s*(?:/|-|TO|A|→)?\s*([A-Z]{3})(=X)?$")
 _TICKER = re.compile(r"^[A-Z0-9][A-Z0-9\-&]{0,11}(\.[A-Z]{1,2})?$")
 _NAME = re.compile(r"^[\w][\w .,&'\-]{1,39}$", re.UNICODE)
 
@@ -62,8 +71,20 @@ class StockCandle:
     close: float
 
 
+def fx_pair(raw):
+    """Yahoo ticker of a supported currency pair ("EUR/SEK", "eur to sek", "EURSEK=X"), or None."""
+    match = _FX_INPUT.match((raw or "").strip().upper()) if isinstance(raw, str) else None
+    if not match:
+        return None
+    ticker = match.group(1) + match.group(2) + "=X"
+    return ticker if ticker in FX_PAIRS else None
+
+
 def normalize_ticker(raw) -> tuple:
     """Return (ticker, region, exchange) or raise StockDataError(400)."""
+    fx = fx_pair(raw)
+    if fx:
+        return fx, "FX", FX_EXCHANGE
     ticker = (raw or "").strip().upper() if isinstance(raw, str) else ""
     if not _TICKER.match(ticker):
         raise StockDataError("Ticker no válido. Ejemplos: AAPL, NVDA, VOLV-B.ST, SAP.DE", 400)
@@ -161,6 +182,10 @@ def fetch_daily_stock_candles(ticker: str, *, http_get=None, now: datetime | Non
             raise StockDataError(f"Datos de acciones no disponibles: {type(error).__name__}") from None
         data = _fetch_stooq(ticker, http_get)
     data.update({"ticker": ticker, "region": region, "exchange": exchange})
+    if region == "FX":
+        data["name"] = FX_PAIRS[ticker]["name"]
+        if data["currency"] != FX_PAIRS[ticker]["quote"]:
+            raise StockDataError("Yahoo devolvió una moneda inesperada para ese par de divisas")
     return data
 
 
@@ -219,7 +244,7 @@ def fetch_by_ticker_or_name(query: str, *, http_get=None, now: datetime | None =
         import requests
         http_get = requests.get
     raw = (query or "").strip().upper() if isinstance(query, str) else ""
-    if _TICKER.match(raw):
+    if fx_pair(raw) or _TICKER.match(raw):
         try:
             data = fetch_daily_stock_candles(raw, http_get=http_get, now=now)
             data["searched_for"] = None
