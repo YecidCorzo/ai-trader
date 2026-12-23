@@ -165,3 +165,9 @@ label.inline { display: inline-flex; flex-direction: row; align-items: center; g
 .lt-news a, .card p a { color: #9cc0ff; }
 td.pos { color: #65e6a5; } td.neg { color: #fca5a5; }
 @media (max-width: 720px) { .steps, .plan { grid-template-columns: 1fr 1fr; } }
+
+/* Mi plan */
+.mp-hero { border-color: #3156a5; }
+.mp-hero .decision { font-size: 30px; }
+.value.pos { color: #22c55e; } .value.neg { color: #ef4444; }
+.card a { color: #9cc0ff; }

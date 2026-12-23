@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI TRADER · Mi plan</title>
+  <link rel="stylesheet" href="/dashboard/faro.css?v=20261224b">
+</head>
+<body>
+  <nav class="side-nav" aria-label="Secciones">
+    <a href="/dashboard/mi-plan.html" aria-current="page" aria-label="Mi plan: qué hacer este mes, mi lista, trading de hoy y mi cartera"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9h12v-9"/><path d="M10 19v-5h4v5"/></svg><span class="tip">Mi plan: qué hacer este mes, mi lista, trading de hoy y mi cartera</span></a>
+    <a href="/dashboard/" aria-label="Cripto: panel principal (BTC y ETH)"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M9.5 7.5v9M9.5 7.5h3.5a2.1 2.1 0 0 1 0 4.2H9.5M9.5 11.7h4a2.4 2.4 0 0 1 0 4.8h-4M11 6v1.5M11 16.5V18"/></svg><span class="tip">Cripto: panel principal (BTC y ETH)</span></a>
+    <a href="/dashboard/montrose.html" aria-label="Acciones: Trading Faro, tú apruebas"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3v18h18"/><path d="M7 14v3M7 9v2"/><rect x="5.8" y="11" width="2.4" height="3" rx=".4"/><path d="M12 9v2M12 15.5v2"/><rect x="10.8" y="11" width="2.4" height="4.5" rx=".4"/><path d="M17 4.5v2M17 11v2"/><rect x="15.8" y="6.5" width="2.4" height="4.5" rx=".4"/></svg><span class="tip">Acciones: Trading Faro, tú apruebas</span></a>
+    <a href="/dashboard/noticias.html" aria-label="Noticias: crisis, ciclos, plan de 3 entradas y documentación"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2"/><path d="M7 8.5h7M7 12h7M7 15.5h4"/></svg><span class="tip">Noticias: crisis, ciclos, plan de 3 entradas y documentación</span></a>
+    <a href="/dashboard/largo-plazo.html" aria-label="Largo plazo: inversiones de años con research completo"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21v-9"/><path d="M12 13c-4.2 0-6.5-2.6-6.5-6.5 3.9 0 6.5 2.3 6.5 6.5z"/><path d="M12 11c0-3.9 2.6-6.5 6.5-6.5 0 3.9-2.3 6.5-6.5 6.5z"/><path d="M8 21h8"/></svg><span class="tip">Largo plazo: inversiones de años con research completo</span></a>
+  </nav>
+  <div class="with-nav">
+  <header>
+    <h1>Mi plan <span class="muted small">· una respuesta al día</span></h1>
+    <span class="demo">● PAPER · NO SE ENVÍAN ÓRDENES</span>
+  </header>
+  <main>
+    <p id="mp-status" class="muted" role="status" aria-live="polite">Cargando tu plan…</p>
+
+    <section class="card mp-hero" aria-labelledby="mp-month-h">
+      <h2 id="mp-month-h">Este mes</h2>
+      <div id="mp-month"></div>
+    </section>
+
+    <section class="card" aria-labelledby="mp-list-h">
+      <h2 id="mp-list-h">Mi lista</h2>
+      <p class="muted small">Cada mercado con su <strong>fondo probable de hoy</strong>, calculado con sus propios datos actuales (dónde pararon las caídas antes en este mismo mercado y cuánto se mueve ahora), no copiando crisis antiguas.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Mercado</th><th>Ahora</th><th>Precio</th><th>Fondo probable</th><th>¿Llega en 3 meses?</th><th>Señales de fondo</th><th></th></tr></thead>
+        <tbody id="mp-list"></tbody>
+      </table></div>
+      <form class="fields" id="mp-settings">
+        <label>Añadir a mi lista (ticker o nombre)
+          <input id="mp-add" autocomplete="off" placeholder="AAPL, Microsoft, SOL" maxlength="40">
+        </label>
+        <label>Dinero cada mes
+          <input id="mp-monthly" type="number" min="1" step="1" value="100">
+        </label>
+        <button type="submit">Guardar</button>
+      </form>
+      <p id="mp-settings-status" class="muted small" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" aria-labelledby="mp-trade-h">
+      <h2 id="mp-trade-h">Trading de hoy (corto plazo)</h2>
+      <div id="mp-trade" class="score"></div>
+      <p class="muted small">De tu estrategia de tendencia diaria validada. LONG: gana si sube. SHORT: gana si baja. Con poco dinero las comisiones pesan mucho, y un SHORT real necesita productos con apalancamiento (más riesgo). Detalles y tamaño en <a href="/dashboard/montrose.html?symbol=BTCUSDT&amp;tf=1d">Trading Faro</a>.</p>
+    </section>
+
+    <section class="card" aria-labelledby="mp-port-h">
+      <h2 id="mp-port-h">Mi cartera</h2>
+      <p id="mp-port-head" class="explain"></p>
+      <div id="mp-findings"></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Mercado</th><th>Compras</th><th>Invertido</th><th>Precio medio</th><th>Precio hoy</th><th>Valor</th><th>Resultado</th><th>Peso</th></tr></thead>
+        <tbody id="mp-positions"></tbody>
+      </table></div>
+      <h3>Anotar una compra</h3>
+      <p class="muted small">Cuando compres de verdad en tu bróker, anótalo aquí. La IA vigila tu cartera y te escribe a Discord si algo cae por debajo de su fondo estimado o se pone barato (como máximo un aviso por mercado y día).</p>
+      <form class="fields" id="mp-buy">
+        <label>Mercado <input id="mp-buy-symbol" autocomplete="off" maxlength="40" required></label>
+        <label>Fecha <input id="mp-buy-date" type="date" required></label>
+        <label>Dinero <input id="mp-buy-amount" type="number" min="0" step="any" required></label>
+        <label>Precio por unidad <input id="mp-buy-price" type="number" min="0" step="any" required></label>
+        <button type="submit">Anotar</button>
+      </form>
+      <p id="mp-buy-status" class="muted small" role="status" aria-live="polite"></p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Fecha</th><th>Mercado</th><th>Dinero</th><th>Precio</th><th>Unidades</th><th></th></tr></thead>
+        <tbody id="mp-purchases"></tbody>
+      </table></div>
+    </section>
+
+    <section class="card" aria-labelledby="mp-more-h">
+      <h2 id="mp-more-h">¿Quieres ver los detalles?</h2>
+      <p class="explain">Las demás páginas siguen ahí: <a href="/dashboard/montrose.html">Trading Faro</a> (fichas y alertas de Discord), <a href="/dashboard/largo-plazo.html">Largo plazo</a> (research completo, ideas para hoy, comprar el fondo), <a href="/dashboard/noticias.html">Noticias</a> y el <a href="/dashboard/">panel de cripto</a>.</p>
+      <div id="mp-notes"></div>
+    </section>
+  </main>
+  </div>
+  <script src="/dashboard/faro_common.js?v=20261224b"></script>
+  <script src="/dashboard/mi_plan.js?v=20261224b"></script>
+</body>
+</html>

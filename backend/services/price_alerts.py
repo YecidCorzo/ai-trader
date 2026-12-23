@@ -228,6 +228,7 @@ class AlertWorker:
         self._stop = threading.Event()
         self._thread = None
         self.last_check = None
+        self.extra_checks = []     # other periodic checks (e.g. the portfolio watcher), each guarded
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -245,5 +246,10 @@ class AlertWorker:
                 check_alerts(self.store, self.get_price)
             except Exception as error:   # the loop must never die
                 logger.warning("Revisión de alertas fallida: %s", type(error).__name__)
+            for extra in list(self.extra_checks):
+                try:
+                    extra()
+                except Exception as error:
+                    logger.warning("Revisión adicional fallida: %s", type(error).__name__)
             self.last_check = time.time()
             self._stop.wait(self.interval)

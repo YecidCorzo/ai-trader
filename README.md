@@ -43,6 +43,10 @@ No abras el HTML directamente con `file://`: el dashboard utiliza rutas relativa
 
 En macOS, la guía del frontend también documenta la creación del entorno virtual y el arranque desde `backend`: [frontend/README.md](frontend/README.md).
 
+## Mi plan (empieza aquí)
+
+`/dashboard/mi-plan.html`: una sola pantalla con una respuesta. **Este mes**: a qué mercado de tu lista va tu dinero mensual (orden límite en el borde de su fondo probable o compra directa), **Mi lista** con el fondo probable de hoy de cada mercado (soportes de este mismo mercado + rango de su volatilidad actual a 3 meses, probabilidad de tocarlo y 4 señales de fondo), **Trading de hoy** (LONG/SHORT de la estrategia validada de BTC y ETH) y **Mi cartera**: anotas tus compras reales y la IA las analiza (peso, resultado, fondo roto, oportunidades) y te avisa por Discord. Datos en `data/` (ignorado por git). Solo PAPER.
+
 ## Inversiones a largo plazo
 
 Página `/dashboard/largo-plazo.html`: research de años para una acción (EE. UU. o Europa) o cripto. Junta la tendencia de fondo (medias de 52 a 200 semanas), la fase del ciclo, su propia historia, **la crisis pasada que más se parece** (comparación semana a semana de la caída), los **números oficiales de la empresa** (SEC EDGAR, solo EE. UU.) y las noticias. Con reglas fijas «en prueba» da un veredicto (ACUMULAR POCO A POCO / VIGILAR / ESPERAR), el nivel que cambiaría la opinión y un plan de compra mensual con escenarios.

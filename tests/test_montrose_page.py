@@ -22,7 +22,8 @@ class MontrosePageTests(unittest.TestCase):
         self.assertIn("Trading Faro", nav.group(0))
         # Line icons: a coin for crypto, a stock chart for shares and a newspaper for the
         # Noticias page (crises, cycles, plan of 3 entries, headlines and documentation).
-        self.assertEqual(nav.group(0).count('class="nav-icon"'), 4)
+        self.assertEqual(nav.group(0).count('class="nav-icon"'), 5)
+        self.assertIn('href="/dashboard/mi-plan.html"', nav.group(0))
         self.assertIn('href="/dashboard/largo-plazo.html"', nav.group(0))
         self.assertIn("Cripto", nav.group(0))
         self.assertIn("Acciones", nav.group(0))
@@ -30,10 +31,12 @@ class MontrosePageTests(unittest.TestCase):
     def test_both_pages_share_the_same_icons(self):
         icons = [re.findall(r'<svg class="nav-icon".*?</svg>', html, re.DOTALL)
                  for html in (self.dashboard, self.page, self.news,
-                              (FRONTEND / "largo-plazo.html").read_text(encoding="utf-8"))]
+                              (FRONTEND / "largo-plazo.html").read_text(encoding="utf-8"),
+                              (FRONTEND / "mi-plan.html").read_text(encoding="utf-8"))]
         self.assertEqual(icons[0], icons[1])
         self.assertEqual(icons[0], icons[2])
         self.assertEqual(icons[0], icons[3])
+        self.assertEqual(icons[0], icons[4])
 
     def test_page_links_back_and_loads_its_logic(self):
         self.assertIn('href="/dashboard/"', self.page)
