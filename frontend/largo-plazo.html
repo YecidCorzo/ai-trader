@@ -29,6 +29,17 @@
       <p class="muted small">Todas las cifras salen de datos reales: precios de Yahoo Finance y, para empresas de EE. UU., los informes oficiales de la SEC. Si falta un dato, verás «sin dato». Reglas «en prueba»: no es una recomendación de inversión.</p>
     </section>
 
+    <section class="card" aria-labelledby="lt-ideas-h">
+      <h2 id="lt-ideas-h">💡 Ideas para hoy</h2>
+      <p class="explain">La IA hace el research de <strong>27 mercados conocidos</strong> (Apple, Microsoft, Nvidia, Coinbase, bancos, consumo, energía, algunas europeas, Bitcoin y Ethereum) y te los ordena de mejor a peor. Arriba salen los que hoy pasan sus reglas para empezar a comprar poco a poco.</p>
+      <div class="decide">
+        <button type="button" id="lt-ideas-run">Buscar ideas para hoy</button>
+        <button type="button" id="lt-ideas-refresh" class="secondary">Volver a calcular</button>
+      </div>
+      <p id="lt-ideas-status" class="muted" role="status" aria-live="polite"></p>
+      <div id="lt-ideas"></div>
+    </section>
+
     <section class="card" aria-labelledby="lt-new">
       <h2 id="lt-new">Nuevo research</h2>
       <form class="fields" id="lt-form">

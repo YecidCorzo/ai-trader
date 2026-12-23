@@ -149,6 +149,14 @@ class ResearchTests(unittest.TestCase):
         early, strong = result["entry"]["early_trigger"], result["entry"]["trigger"]
         self.assertLess(early["price"], strong["price"])          # the first sign comes before the confirmation
         self.assertGreater(early["price"], result["entry"]["last"])
+        bottom = result["entry"]["bottom"]
+        prices = [e["price"] for e in bottom["entries"]]
+        self.assertEqual(prices, sorted(prices, reverse=True))      # today, then two deeper levels
+        self.assertLess(bottom["stop"]["price"], prices[-1])
+        self.assertAlmostEqual(sum(e["amount"] for e in bottom["entries"]), 1200, delta=0.05)
+        self.assertLess(bottom["average_if_all"], prices[0])
+        self.assertLess(bottom["outcomes"][0]["result"], 0)           # at the stop you lose
+        self.assertGreater(bottom["outcomes"][1]["result"], 0)        # back to today's price you gain
         self.assertFalse(result["live_trading_authorized"])
 
     def test_european_stock_says_there_is_no_company_data(self):
@@ -201,6 +209,34 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(len(journal["records"]), 1)
             self.assertEqual(client.delete("/api/longterm/journal/" + body["journal_id"]).status_code, 200)
             self.assertEqual(client.get("/api/longterm/research", params={"symbol": "x", "months": 99}).status_code, 422)
+
+
+class IdeasTests(unittest.TestCase):
+    def test_ideas_rank_by_score_skip_failures_and_cache(self):
+        def fake_run(symbol, capital, months):
+            if symbol == "KO":
+                raise lt.StockDataError("No hay datos", 404)
+            score = 80 if symbol == "MSFT" else 30
+            tone, verdict = ("buy", "ACUMULAR POCO A POCO") if score > 60 else ("no", "ESPERAR")
+            return {"symbol": symbol, "label": symbol, "name": symbol, "currency": "USD",
+                    "entry": {"last": 10.0, "text": "x", "early_trigger": None, "trigger": None},
+                    "verdict": {"score": score, "verdict": verdict, "tone": tone, "components_used": 6},
+                    "current": {"drawdown_pct": -20.0}, "components": [{"id": "tendencia", "score": 1}]}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(longterm_routes, "journal", lt.ResearchJournal(Path(tmp))), \
+                mock.patch.object(longterm_routes, "_run", side_effect=fake_run) as run:
+            longterm_routes._ideas_cache.clear()
+            client = TestClient(app)
+            body = client.get("/api/longterm/ideas", params={"capital": 500}).json()
+            self.assertEqual(body["items"][0]["symbol"], "MSFT")
+            self.assertEqual([f["symbol"] for f in body["failed"]], ["KO"])
+            self.assertIn("MSFT", body["headline"])
+            self.assertEqual(len(body["items"]), len(longterm_routes.IDEAS) - 1)
+            calls = run.call_count
+            client.get("/api/longterm/ideas", params={"capital": 500})
+            self.assertEqual(run.call_count, calls)           # cached
+            self.assertEqual(len(longterm_routes.journal.list()), len(longterm_routes.IDEAS) - 1)
+        self.assertEqual(longterm_routes._resolve("BTC-USD"), "BTCUSDT")
 
 
 if __name__ == "__main__":

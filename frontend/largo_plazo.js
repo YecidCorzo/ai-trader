@@ -68,6 +68,43 @@ function plainCell(label, value) {
   return el("div", {}, [el("div", { class: "muted small", text: label }), el("div", { class: "value", text: value })]);
 }
 
+function bottomCard(data) {
+  const b = data.entry.bottom;
+  if (!b) return null;
+  const cur = data.currency || "";
+  const rows = el("tbody");
+  b.entries.forEach((e) => rows.appendChild(el("tr", {}, [
+    el("td", { text: e.n + ".ª compra" }),
+    el("td", { text: fmtPrice(e.price) + " " + cur }),
+    el("td", { text: pct(e.drawdown_pct, 0) }),
+    el("td", { text: fmt(e.amount, 2) + " " + cur }),
+    el("td", { class: "small", text: e.source })
+  ])));
+  rows.appendChild(el("tr", {}, [
+    el("td", { class: "neg", text: "Stop" }), el("td", { class: "neg", text: fmtPrice(b.stop.price) + " " + cur }),
+    el("td", { text: pct(b.stop.drawdown_pct, 0) }), el("td", { text: "vender todo" }), el("td", { class: "small", text: b.stop.source })
+  ]));
+  const outcomes = el("tbody");
+  b.outcomes.forEach((o) => outcomes.appendChild(el("tr", {}, [
+    el("td", { text: o.label + " (" + fmtPrice(o.price) + " " + cur + ")" }),
+    el("td", { class: tone(o.result), text: (o.result > 0 ? "+" : "") + fmt(o.result, 2) + " " + cur + " (" + pct(o.result_pct) + ")" })
+  ])));
+  return card("🎯 Intentar comprar el fondo", [
+    el("p", { class: "explain", text: b.text }),
+    el("div", { class: "table-wrap" }, [el("table", {}, [
+      el("thead", {}, [el("tr", {}, ["", "Precio", "Caída desde máximo", "Dinero", "Por qué ahí"].map((t) => el("th", { text: t })))]),
+      rows
+    ])]),
+    el("p", { class: "explain", text: "Si entran las 3 compras, tu precio medio sería " + fmtPrice(b.average_if_all) + " " + cur +
+      ". Si solo entra la 1.ª y salta el stop, perderías " + fmt(Math.abs(b.only_first.loss_at_stop), 2) + " " + cur + "." }),
+    el("div", { class: "table-wrap" }, [el("table", {}, [
+      el("thead", {}, [el("tr", {}, ["Con las 3 compras hechas, si el precio…", "Resultado"].map((t) => el("th", { text: t })))]),
+      outcomes
+    ])]),
+    el("p", { class: "muted small", text: "Consejo: crea alertas de Discord en la 2.ª y 3.ª compra y en el stop (Trading Faro → Mis alertas en Discord), así no tienes que vigilarlo. Las crisis pasadas orientan, pero esta caída puede ser más profunda que todas ellas." })
+  ]);
+}
+
 function componentsCard(data) {
   const rows = data.components.map((c) => el("div", { class: "lt-comp" }, [
     el("div", { class: "lt-comp-head" }, [
@@ -213,7 +250,7 @@ function newsCard(data) {
 function render(data) {
   const box = document.getElementById("lt-result");
   box.replaceChildren();
-  [verdictCard(data), componentsCard(data), crisisCard(data), companyCard(data), planCard(data), newsCard(data),
+  [verdictCard(data), bottomCard(data), componentsCard(data), crisisCard(data), companyCard(data), planCard(data), newsCard(data),
     card("Importante", data.notes.map((n) => el("p", { class: "muted small", text: n })))]
     .filter(Boolean).forEach((node) => box.appendChild(node));
 }
@@ -283,6 +320,60 @@ async function loadJournal() {
     status.textContent = "No se pudo cargar el historial: " + error.message;
   }
 }
+
+async function runIdeas(refresh) {
+  const status = document.getElementById("lt-ideas-status");
+  const box = document.getElementById("lt-ideas");
+  const buttons = [document.getElementById("lt-ideas-run"), document.getElementById("lt-ideas-refresh")];
+  const capital = Number(document.getElementById("lt-capital").value) || 1000;
+  const months = document.getElementById("lt-months").value;
+  buttons.forEach((b) => { b.disabled = true; });
+  status.className = "muted";
+  status.textContent = "La IA está analizando 27 mercados (10 años de precios, crisis, empresas y noticias). La primera vez puede tardar 1 o 2 minutos…";
+  try {
+    const data = await getJson("/api/longterm/ideas?capital=" + encodeURIComponent(capital) + "&months=" +
+      encodeURIComponent(months) + (refresh ? "&refresh=true" : ""));
+    status.className = "muted small";
+    status.textContent = "Calculado el " + data.generated_at.replace("T", " ").slice(0, 16) + " UTC" +
+      (data.failed.length ? " · sin datos: " + data.failed.map((f) => f.symbol).join(", ") : "");
+    const body = el("tbody");
+    data.items.forEach((it, i) => {
+      const cur = it.currency ? " " + it.currency : "";
+      const open = el("button", { type: "button", class: "secondary", text: "Ver research" });
+      open.addEventListener("click", () => {
+        document.getElementById("lt-symbol").value = it.symbol;
+        runResearch();
+        document.getElementById("lt-new").scrollIntoView({ behavior: "smooth" });
+      });
+      body.appendChild(el("tr", {}, [
+        el("td", { text: String(i + 1) }),
+        el("td", { text: (it.name || it.label) + " · " + it.label }),
+        el("td", { class: it.tone === "buy" ? "pos" : it.tone === "no" ? "neg" : "", text: it.verdict }),
+        el("td", { text: it.score + "/100" }),
+        el("td", { text: fmtPrice(it.price) + cur }),
+        el("td", { text: pct(it.drawdown_pct, 0) }),
+        el("td", { text: it.early_trigger ? fmtPrice(it.early_trigger.price) + cur : "ya la superó" }),
+        el("td", {}, [open])
+      ]));
+    });
+    box.replaceChildren(
+      el("p", { class: "explain" }, [el("strong", { text: data.headline })]),
+      el("div", { class: "table-wrap" }, [el("table", {}, [
+        el("thead", {}, [el("tr", {}, ["#", "Mercado", "Veredicto", "Puntos", "Precio", "Caída desde máximo", "Primera señal de giro", ""].map((t) => el("th", { text: t })))]),
+        body
+      ])]),
+      ...data.notes.map((n) => el("p", { class: "muted small", text: n }))
+    );
+    loadJournal();
+  } catch (error) {
+    status.className = "error";
+    status.textContent = error.message;
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+}
+document.getElementById("lt-ideas-run").addEventListener("click", () => runIdeas(false));
+document.getElementById("lt-ideas-refresh").addEventListener("click", () => runIdeas(true));
 
 document.getElementById("lt-form").addEventListener("submit", runResearch);
 document.querySelectorAll("button.chip").forEach((chip) => chip.addEventListener("click", () => {

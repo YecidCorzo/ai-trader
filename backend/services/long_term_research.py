@@ -22,7 +22,9 @@ try:
     )
     from backend.services.company_fundamentals import FundamentalsError, company_figures, score_company
     from backend.services.stock_market_service import FX_PAIRS, StockDataError
+    from backend.services.entry_ladder import WEIGHTS as LADDER_WEIGHTS, LadderError, build_ladder
 except ImportError:
+    from services.entry_ladder import WEIGHTS as LADDER_WEIGHTS, LadderError, build_ladder
     from services.market_history import OWN_HISTORY_DAYS, compare_history, fetch_weekly_closes, resolve_symbol
     from services.company_fundamentals import FundamentalsError, company_figures, score_company
     from services.stock_market_service import FX_PAIRS, StockDataError
@@ -256,6 +258,46 @@ def entry_plan(verdict: dict, trend: dict, crisis: dict, current: dict, capital:
             "plan": dca_plan(last, capital, months) if last else None}
 
 
+def bottom_plan(history: dict, capital: float, trigger: dict | None, early: dict | None) -> dict | None:
+    """Try to buy near the bottom: the whole amount split in 3 entries (today and two deeper levels taken from
+    past crises and supports) plus a stop decided from the start. Amounts in money, so it works with any budget."""
+    try:
+        ladder = build_ladder(history, capital=capital)
+    except LadderError:
+        return None
+    entries = []
+    units = cost = 0.0
+    for entry, weight in zip(ladder["entries"], LADDER_WEIGHTS):
+        amount = round(capital * weight, 2)
+        units += amount / entry["price"]
+        cost += amount
+        entries.append({"n": entry["n"], "price": entry["price"], "drawdown_pct": entry["drawdown_pct"],
+                        "amount": amount, "source": entry["source"]})
+    average = cost / units
+    stop = ladder["stop"]["price"]
+    first = entries[0]["price"]
+
+    def result(price):
+        return {"price": price, "value": round(units * price, 2), "result": round(units * price - cost, 2),
+                "result_pct": _pct(units * price, cost)}
+
+    outcomes = [{"label": "Cae hasta el stop y vendes todo", **result(stop)},
+                {"label": "Vuelve al precio de hoy", **result(first)}]
+    if early:
+        outcomes.append({"label": "Llega a la primera señal de giro", **result(early["price"])})
+    if trigger:
+        outcomes.append({"label": "Llega a la confirmación fuerte", **result(trigger["price"])})
+    one_only = entries[0]["amount"]
+    return {
+        "entries": entries, "stop": ladder["stop"], "average_if_all": round(average, 6), "capital": capital,
+        "outcomes": outcomes,
+        "only_first": {"amount": one_only, "loss_at_stop": round(one_only / first * stop - one_only, 2)},
+        "text": ("Nadie sabe dónde está el fondo. Este plan lo intenta en 3 compras: una parte hoy y dos más abajo, "
+                 "en niveles donde tocaron fondo crisis pasadas o donde el precio rebotó antes. Si baja hasta el "
+                 "stop, se vende todo y se acepta la pérdida. Si sube sin bajar más, solo habrás comprado la primera parte."),
+    }
+
+
 # ---------- research ----------
 
 def _is_us_stock(yahoo: str, is_crypto: bool) -> bool:
@@ -301,6 +343,7 @@ def research(symbol: str, *, capital: float = 1000.0, months: int = 12, http_get
     points = {k: components[k]["score"] for k in WEIGHTS}
     verdict = verdict_for(points)
     entry = entry_plan(verdict, trend, crisis, current, capital, months, history.get("phase"))
+    entry["bottom"] = bottom_plan(history, capital, entry.get("trigger"), entry.get("early_trigger"))
     notes = ["Solo PAPER: no se envía ninguna orden. Análisis por reglas «en prueba»: no es una recomendación.",
              "Todas las cifras salen de datos reales (Yahoo Finance y, en empresas de EE. UU., la SEC). "
              "Si falta un dato, se indica «sin dato».",
