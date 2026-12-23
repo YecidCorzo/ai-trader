@@ -12,6 +12,18 @@ function toneOf(value) {
   return value > 0 ? "pos" : value < 0 ? "neg" : "";
 }
 
+function renderFed(data) {
+  const fed = data.fed || {};
+  document.getElementById("mp-fed-label").textContent = fed.label || "🏦 Viento de la Fed: sin dato";
+  document.getElementById("mp-fed-text").textContent = fed.text || "";
+  const press = document.getElementById("mp-fed-press");
+  press.replaceChildren(...(fed.press || []).map((p) => el("li", {}, [
+    el("a", { href: p.link, target: "_blank", rel: "noopener", text: p.title }),
+    el("span", { class: "muted small", text: p.date ? " · " + p.date : "" })
+  ])));
+  document.getElementById("mp-fed-note").textContent = (fed.note || "") + (fed.sources ? " Fuentes: " + fed.sources.join("; ") + "." : "");
+}
+
 function renderMonth(data) {
   const box = document.getElementById("mp-month");
   box.replaceChildren();
@@ -153,6 +165,7 @@ async function load() {
     plan = await getJson("/api/myplan");
     status.className = "muted small";
     status.textContent = "Actualizado el " + plan.generated_at.replace("T", " ").slice(0, 16) + " UTC";
+    renderFed(plan);
     renderMonth(plan);
     renderList(plan);
     renderTrading(plan);

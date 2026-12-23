@@ -115,6 +115,7 @@ class RouteTests(unittest.TestCase):
                 "estimate": fake_estimate(98.0 if s == "COIN" else 45000.0, 90.0 if s == "COIN" else 40000.0, 2),
                 "error": None}),
             mock.patch.dict("os.environ", {"DISCORD_WEBHOOK_URL": ""}),
+            mock.patch.object(myplan_routes, "fed_wind", return_value={"wind": "neutral", "label": "🏦", "text": "x", "press": []}),
         ]
         for p in self.patches:
             p.start()

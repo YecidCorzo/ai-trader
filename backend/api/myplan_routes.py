@@ -10,12 +10,14 @@ from pydantic import BaseModel, Field
 
 try:
     from backend.services import my_plan as mp
+    from backend.services.fed_wind import fed_wind
     from backend.services.price_alerts import send_discord, AlertError
     from backend.services.stock_market_service import StockDataError, normalize_ticker, search_ticker, _TICKER, fx_pair
     from backend.services.timeframe_plan import get_timeframe
     from backend.api import stock_routes, alert_routes
 except ImportError:
     from services import my_plan as mp
+    from services.fed_wind import fed_wind
     from services.price_alerts import send_discord, AlertError
     from services.stock_market_service import StockDataError, normalize_ticker, search_ticker, _TICKER, fx_pair
     from services.timeframe_plan import get_timeframe
@@ -90,11 +92,12 @@ def get_plan():
     symbols = list(dict.fromkeys(settings["list"] + [p["symbol"] for p in purchases]))
     markets = {s: market(s) for s in symbols}
     items = [markets[s] for s in settings["list"]]
-    pick = mp.pick_for_month(items, settings["monthly"])
+    fed = fed_wind()
+    pick = mp.pick_for_month(items, settings["monthly"], fed.get("wind"))
     review = mp.portfolio_review(purchases, {s: (m["estimate"] or {}).get("last") for s, m in markets.items()},
                                  {s: m["estimate"] for s, m in markets.items() if m["estimate"]})
     return {
-        "settings": settings, "pick": pick, "items": items, "trading": trading_signals(), "portfolio": review,
+        "settings": settings, "fed": fed, "pick": pick, "items": items, "trading": trading_signals(), "portfolio": review,
         "purchases": sorted(purchases, key=lambda p: p["date"], reverse=True),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "notes": ["Solo PAPER: la página nunca envía órdenes. Las compras las haces tú en tu bróker y aquí las anotas.",

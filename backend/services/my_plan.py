@@ -127,7 +127,7 @@ def bottom_estimate(candles: list, *, crypto: bool = False) -> dict:
     }
 
 
-def pick_for_month(items: list, monthly: float) -> dict | None:
+def pick_for_month(items: list, monthly: float, wind: str | None = None) -> dict | None:
     """Where this month's money goes: the market closest to (or inside) its bottom, with most bottom signs."""
     ok = [i for i in items if i.get("estimate")]
     if not ok:
@@ -144,13 +144,19 @@ def pick_for_month(items: list, monthly: float) -> dict | None:
     candidates = [i for i in ok if i["estimate"]["status"] != "cara"] or ok   # never the expensive one if avoidable
     best = max(candidates, key=bargain)
     e = best["estimate"]
-    if e["inside"] or e["signs_ok"] >= 3:
+    # With the Fed blowing in favour, two bottom signs are enough to buy now; against it, only inside the zone.
+    needed = 2 if wind == "a favor" else 99 if wind == "en contra" else 3
+    if e["inside"] or e["signs_ok"] >= needed:
         how = f"Compra ahora, cerca de {_price(e['last'])}."
         order = {"type": "mercado", "price": e["last"]}
     else:
         how = (f"Pon una orden límite en {_price(e['zone']['high'])} (el borde de arriba de su zona de fondo). "
                f"Si a final de mes no se ha ejecutado, compra al precio que tenga: así siempre inviertes tus {_es(monthly)}.")
         order = {"type": "límite", "price": e["zone"]["high"]}
+    if wind == "en contra" and not e["inside"]:
+        how += " Con la Fed en contra, mejor no tener prisa."
+    elif wind == "a favor" and order["type"] == "mercado" and not e["inside"]:
+        how += " La Fed sopla a favor: no hace falta esperar al borde de la zona."
     where = "ya está dentro de su fondo probable" if e["inside"] else f"está a un {distance(best):.0f}% de su fondo probable"
     others = sorted((i for i in ok if i is not best), key=bargain, reverse=True)
     why = (f"De tu lista, es la mejor ocasión ahora: {where} y cumple {e['signs_ok']} de 4 señales de fondo. "

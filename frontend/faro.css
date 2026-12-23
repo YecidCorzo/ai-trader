@@ -171,3 +171,4 @@ td.pos { color: #65e6a5; } td.neg { color: #fca5a5; }
 .mp-hero .decision { font-size: 30px; }
 .value.pos { color: #22c55e; } .value.neg { color: #ef4444; }
 .card a { color: #9cc0ff; }
+.mp-fed summary { cursor: pointer; font-size: 18px; font-weight: 700; }
