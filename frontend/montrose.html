@@ -269,7 +269,7 @@ function renderTicket(ticket) {
   const badges = el("div", {}, []);
   if (ticket.validation === "en_prueba") badges.appendChild(el("span", { class: "badge", text: "Regla en prueba" }));
   const place = ticket.market === "fx" ? "Mercado de divisas" : "Bolsa";
-  if (ticket.marketOpen === true) badges.appendChild(el("span", { class: "badge open", text: place + " abierto" + (ticket.market === "fx" ? "" : "a") }));
+  if (ticket.marketOpen === true) badges.appendChild(el("span", { class: "badge open", text: place + " abiert" + (ticket.market === "fx" ? "o" : "a") }));
   if (ticket.marketOpen === false) badges.appendChild(el("span", { class: "badge closed", text: place + " cerrad" + (ticket.market === "fx" ? "o" : "a") + ": la entrada es para la próxima apertura" }));
 
   const card = el("div", { class: "ticket" }, [
