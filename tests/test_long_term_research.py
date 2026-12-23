@@ -146,6 +146,9 @@ class ResearchTests(unittest.TestCase):
         self.assertTrue(result["crisis_ranking"])
         self.assertEqual(result["company"]["company"], "Coinbase Global, Inc.")
         self.assertEqual(result["entry"]["plan"]["monthly"], 100.0)
+        early, strong = result["entry"]["early_trigger"], result["entry"]["trigger"]
+        self.assertLess(early["price"], strong["price"])          # the first sign comes before the confirmation
+        self.assertGreater(early["price"], result["entry"]["last"])
         self.assertFalse(result["live_trading_authorized"])
 
     def test_european_stock_says_there_is_no_company_data(self):

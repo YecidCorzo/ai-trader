@@ -54,10 +54,11 @@ function verdictCard(data) {
   const facts = el("div", { class: "plan" }, [
     plainCell("Precio de cierre semanal", fmtPrice(data.entry.last) + " " + cur),
     plainCell("Caída desde su máximo de 3 años", pct(data.current.drawdown_pct, 0)),
-    plainCell("Nivel que cambiaría la opinión", data.entry.trigger ? fmtPrice(data.entry.trigger.price) + " " + cur : "sin dato"),
-    plainCell("Suelo si se repite la crisis más parecida", data.entry.crisis_zone ? fmtPrice(data.entry.crisis_zone.price) + " " + cur : "–")
+    plainCell("Primera señal de giro (temprana)", data.entry.early_trigger ? fmtPrice(data.entry.early_trigger.price) + " " + cur : "ya la superó"),
+    plainCell("Confirmación fuerte (tardía)", data.entry.trigger ? fmtPrice(data.entry.trigger.price) + " " + cur : "sin dato")
   ]);
   children.push(facts);
+  if (data.entry.early_trigger) children.push(el("p", { class: "muted small", text: data.entry.early_trigger.text }));
   if (data.entry.trigger) children.push(el("p", { class: "muted small", text: data.entry.trigger.text }));
   if (data.entry.crisis_zone) children.push(el("p", { class: "muted small", text: data.entry.crisis_zone.text }));
   return card("Veredicto de la IA", children);

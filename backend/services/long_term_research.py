@@ -220,14 +220,24 @@ def dca_plan(price: float, capital: float, months: int) -> dict:
                      "cada compra sale más barata; si sube, compras menos de lo que habrías comprado hoy.")}
 
 
-def entry_plan(verdict: dict, trend: dict, crisis: dict, current: dict, capital: float, months: int) -> dict:
+def entry_plan(verdict: dict, trend: dict, crisis: dict, current: dict, capital: float, months: int,
+               phase: dict | None = None) -> dict:
     last = trend.get("last") or current.get("last")
     sma52 = trend.get("sma52")
+    # After a deep fall the one-year average can be far above the price, so a nearer first sign is given too.
+    early = None
+    if phase and phase.get("sma50") and last and last < phase["sma50"]:
+        early = {"price": phase["sma50"], "distance_pct": _pct(phase["sma50"], last),
+                 "text": (f"Primera señal de giro: un cierre diario por encima de {_price(phase['sma50'])} "
+                          f"(su media de 50 días, un {_pct(phase['sma50'], last):+.0f}% desde hoy). "
+                          "Es una señal temprana: falla más a menudo que la confirmación.")}
     trigger = None
     if sma52:
         trigger = {"price": round(sma52, 6),
-                   "text": (f"Una semana que cierre por encima de {_price(sma52)} (su media de un año) mejoraría "
-                            "la tendencia." if last < sma52 else
+                   "distance_pct": _pct(sma52, last) if last else None,
+                   "text": (f"Confirmación fuerte: una semana que cierre por encima de {_price(sma52)} (su media de "
+                            f"un año, un {_pct(sma52, last):+.0f}% desde hoy). Más segura, pero llega tarde: te "
+                            "pierdes la subida hasta ahí." if last < sma52 else
                             f"Mientras cierre por encima de {_price(sma52)} (su media de un año), la tendencia aguanta.")}
     zone = None
     best = (crisis.get("ranking") or [None])[0]
@@ -242,7 +252,7 @@ def entry_plan(verdict: dict, trend: dict, crisis: dict, current: dict, capital:
                 "solo cuando mejore la tendencia.")
     else:
         text = "Todavía no: esperar a que la tendencia mejore antes de empezar a comprar."
-    return {"last": last, "text": text, "trigger": trigger, "crisis_zone": zone,
+    return {"last": last, "text": text, "early_trigger": early, "trigger": trigger, "crisis_zone": zone,
             "plan": dca_plan(last, capital, months) if last else None}
 
 
@@ -290,7 +300,7 @@ def research(symbol: str, *, capital: float = 1000.0, months: int = 12, http_get
 
     points = {k: components[k]["score"] for k in WEIGHTS}
     verdict = verdict_for(points)
-    entry = entry_plan(verdict, trend, crisis, current, capital, months)
+    entry = entry_plan(verdict, trend, crisis, current, capital, months, history.get("phase"))
     notes = ["Solo PAPER: no se envía ninguna orden. Análisis por reglas «en prueba»: no es una recomendación.",
              "Todas las cifras salen de datos reales (Yahoo Finance y, en empresas de EE. UU., la SEC). "
              "Si falta un dato, se indica «sin dato».",
