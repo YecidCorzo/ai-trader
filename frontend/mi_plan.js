@@ -222,13 +222,34 @@ async function saveSettings(change) {
   }
 }
 
+const LOAD_LIMIT_SECONDS = 45;   // the server answers in about 20 s even when a source hangs
+let loadId = 0;
+
 async function load() {
   const status = document.getElementById("mp-status");
+  const mine = ++loadId;
+  const started = Date.now();
+  let timeout = null;
   setBrain("thinking", "IA PENSANDO", "Analizando tu lista…", "Precios, RSI, zonas de fondo, divergencias y la Fed.");
+  const clock = setInterval(() => {
+    const seconds = Math.round((Date.now() - started) / 1000);
+    if (mine === loadId && seconds >= 5) {
+      status.textContent = "Cargando tu plan… " + seconds + " s. La primera vez descarga años de precios.";
+    }
+  }, 1000);
   try {
-    plan = await getJson("/api/myplan");
+    const limit = new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new Error("el servidor no ha respondido en " + LOAD_LIMIT_SECONDS
+        + " segundos. Comprueba que Docker sigue abierto y recarga la página.")), LOAD_LIMIT_SECONDS * 1000);
+    });
+    const answer = await Promise.race([getJson("/api/myplan"), limit]);
+    if (mine !== loadId) return;
+    plan = answer;
+    clearInterval(clock);
     status.className = "muted small";
-    status.textContent = "Actualizado el " + plan.generated_at.replace("T", " ").slice(0, 16) + " UTC";
+    status.textContent = "Actualizado el " + plan.generated_at.replace("T", " ").slice(0, 16) + " UTC"
+      + (plan.late && plan.late.length ? ". ⏳ Aún no ha respondido: " + plan.late.join(", ")
+        + ". El plan está incompleto: recarga la página en un minuto." : "");
     renderBrain(plan);
     renderFed(plan);
     renderMonth(plan);
@@ -238,9 +259,13 @@ async function load() {
     renderPortfolio(plan);
     document.getElementById("mp-notes").replaceChildren(...plan.notes.map((n) => el("p", { class: "muted small", text: n })));
   } catch (error) {
+    if (mine !== loadId) return;
     status.className = "error";
     status.textContent = "No se pudo cargar tu plan: " + error.message;
     setBrain("error", "SIN CONEXIÓN", "No he podido terminar el análisis.", "Inténtalo de nuevo en unos minutos.");
+  } finally {
+    clearInterval(clock);
+    clearTimeout(timeout);
   }
 }
 

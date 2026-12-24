@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -41,6 +43,11 @@ CRYPTO_HISTORY_CANDLES = 3000   # about 8 years of daily candles
 STOCK_HISTORY_RANGE = "10y"
 _trading_cache: dict = {}
 _record_cache: dict = {}
+PLAN_DEADLINE_SECONDS = 20      # the page answers by then with whatever has arrived
+JOB_LIFE_SECONDS = 600          # a source still silent after this is asked again
+_jobs: dict = {}                # slow sources that keep loading in the background for the next visit
+_jobs_lock = threading.Lock()
+logger = logging.getLogger(__name__)
 _entries_watch = {"at": float("-inf")}   # never checked yet
 _watch = {"at": 0.0}
 
@@ -140,20 +147,77 @@ def trading_signals() -> list:
     return out
 
 
+class _Job:
+    """One source loading in its own daemon thread, so a hung server never blocks the page or the shutdown."""
+
+    def __init__(self, name, work):
+        self.name, self.started, self.done = name, time.monotonic(), threading.Event()
+        self.value = self.error = None
+
+        def run():
+            try:
+                self.value = work()
+            except Exception as error:      # reported by gather(), never lost
+                self.error = error
+            self.seconds = time.monotonic() - self.started
+            self.done.set()
+        threading.Thread(target=run, name=f"myplan-{name}", daemon=True).start()
+
+
+def gather(work: dict, deadline: float | None = None) -> tuple:
+    """Run every source at the same time. Returns ({name: value}, {name: seconds}, [late names]).
+    A late source keeps loading and its answer is used on the next visit instead of asking again."""
+    limit = time.monotonic() + (PLAN_DEADLINE_SECONDS if deadline is None else deadline)
+    jobs = {}
+    with _jobs_lock:
+        for name, function in work.items():
+            job = _jobs.pop(name, None)
+            if job is None or time.monotonic() - job.started > JOB_LIFE_SECONDS:
+                job = _Job(name, function)
+            jobs[name] = job
+    values, seconds, late = {}, {}, []
+    for name, job in jobs.items():
+        if not job.done.wait(max(0.0, limit - time.monotonic())):
+            late.append(name)
+            with _jobs_lock:
+                _jobs[name] = job
+            logger.warning("Mi plan: %s no ha respondido en %.0f s", name, time.monotonic() - job.started)
+            continue
+        seconds[name] = round(job.seconds, 1)
+        if job.error is not None:
+            raise job.error
+        values[name] = job.value
+    return values, seconds, late
+
+
+def _late_market(symbol: str) -> dict:
+    return {"symbol": symbol, "label": symbol.replace("USDT", "") if symbol in mp.CRYPTO else symbol, "name": None,
+            "currency": None, "estimate": None,
+            "error": "tarda demasiado; sigue cargando. Recarga la página en un minuto."}
+
+
 @router.get("/api/myplan")
 def get_plan():
     settings = store.settings()
     purchases = store.purchases()
     symbols = list(dict.fromkeys(settings["list"] + [p["symbol"] for p in purchases]))
-    markets = {s: market(s) for s in symbols}
+    work = {s: (lambda s=s: market(s)) for s in symbols}
+    work["la Fed"], work["BTC y ETH de hoy"] = fed_wind, trading_signals
+    values, seconds, late = gather(work)
+    markets = {s: values.get(s) or _late_market(s) for s in symbols}
     items = [markets[s] for s in settings["list"]]
-    fed = fed_wind()
+    fed = values.get("la Fed") or {"wind": None, "label": "🏦 Viento de la Fed: tarda en responder", "press": [],
+                                   "text": "La Fed no ha respondido a tiempo. Recarga la página en un minuto."}
+    trading = values.get("BTC y ETH de hoy") or [
+        {"symbol": s, "label": s.replace("USDT", ""), "direction": None, "error": "Tarda demasiado. Recarga en un minuto."}
+        for s in ("BTCUSDT", "ETHUSDT")]
     add_entries(items, fed.get("wind"))
     pick = mp.pick_for_month(items, settings["monthly"], fed.get("wind"))
     review = mp.portfolio_review(purchases, {s: (m["estimate"] or {}).get("last") for s, m in markets.items()},
                                  {s: m["estimate"] for s, m in markets.items() if m["estimate"]})
     return {
-        "settings": settings, "fed": fed, "pick": pick, "items": items, "trading": trading_signals(), "portfolio": review,
+        "settings": settings, "fed": fed, "pick": pick, "items": items, "trading": trading, "portfolio": review,
+        "late": [markets[n]["label"] if n in markets else n for n in late], "seconds": seconds,
         "purchases": sorted(purchases, key=lambda p: p["date"], reverse=True),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "notes": ["Solo PAPER: la página nunca envía órdenes. Las compras las haces tú en tu bróker y aquí las anotas.",

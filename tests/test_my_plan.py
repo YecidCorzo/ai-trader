@@ -1,6 +1,8 @@
 """"Mi plan": today's bottom estimate, the monthly pick, the portfolio review and its routes (no network)."""
 import math
 import tempfile
+import threading
+import time
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
@@ -142,6 +144,41 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(review["positions"][0]["symbol"], "COIN")
         self.assertEqual(review["positions"][0]["result"], -2.0)
         self.assertEqual(self.client.delete("/api/myplan/portfolio/" + added.json()["id"]).status_code, 200)
+
+    def test_a_hung_source_never_blocks_the_page(self):
+        release, calls = threading.Event(), []
+
+        def hung_fed():
+            calls.append(1)
+            release.wait(10)
+            return {"wind": "a favor", "label": "Fed", "text": "", "press": []}
+        with mock.patch.object(myplan_routes, "fed_wind", side_effect=hung_fed), \
+                mock.patch.object(myplan_routes, "PLAN_DEADLINE_SECONDS", 0.5), \
+                mock.patch.dict(myplan_routes._jobs, {}, clear=True):
+            started = time.monotonic()
+            body = self.client.get("/api/myplan").json()
+            self.assertLess(time.monotonic() - started, 3)
+            self.assertEqual(body["late"], ["la Fed"])
+            self.assertIsNone(body["fed"]["wind"])
+            self.assertIsNotNone(body["pick"])                     # the rest of the plan is there
+            release.set()
+            body = self.client.get("/api/myplan").json()           # the late answer is used, not asked again
+            self.assertEqual((body["late"], body["fed"]["wind"], len(calls)), ([], "a favor", 1))
+
+    def test_sources_load_at_the_same_time_and_a_late_market_is_named(self):
+        def slow(symbol):
+            time.sleep(5 if symbol == "COIN" else 0.4)
+            return {"symbol": symbol, "label": symbol, "name": symbol, "currency": "USD",
+                    "estimate": fake_estimate(98.0, 90.0, 2), "error": None}
+        with mock.patch.object(myplan_routes, "market", side_effect=slow), \
+                mock.patch.object(myplan_routes, "PLAN_DEADLINE_SECONDS", 1.0), \
+                mock.patch.dict(myplan_routes._jobs, {}, clear=True):
+            started = time.monotonic()
+            body = self.client.get("/api/myplan").json()
+            self.assertLess(time.monotonic() - started, 3)
+        self.assertEqual(body["late"], ["COIN"])
+        self.assertIn("sigue cargando", body["items"][0]["error"])
+        self.assertNotEqual(body["pick"]["symbol"], "COIN")
 
     def test_watcher_writes_to_discord_once_per_day(self):
         myplan_routes.store.add_purchase(symbol="COIN", day="2026-12-01", amount=100, price=100)
