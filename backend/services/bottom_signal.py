@@ -95,10 +95,14 @@ def follow(candles: list, divergence: dict) -> dict:
     entry = gap["high"]
     stop = floor - 0.25 * _atr(candles, ready)
     target = max(c.high for c in candles[first:second + 1])
-    reward = (target - entry) / (entry - stop)
+    risk = entry - stop          # planned risk: results are always measured against it
+    reward = (target - entry) / risk
     base.update(gap=gap, ready=ready, entry=entry, stop=stop, target=target, reward=reward)
     if reward < MIN_REWARD:
         return {**base, "state": "sin_ventaja", "end": ready}
+
+    if max(c.high for c in candles[second + 1:ready + 1]) >= target:
+        return {**base, "state": "se_fue", "end": ready}
 
     fill = None
     for m in range(ready + 1, min(last, ready + ORDER_LIFE) + 1):
@@ -115,7 +119,7 @@ def follow(candles: list, divergence: dict) -> dict:
         return {**base, "state": "caducada" if last > ready + ORDER_LIFE else "orden",
                 "end": min(last, ready + ORDER_LIFE)}
     base["fill"] = fill
-    base["reward"] = (target - base["entry"]) / (base["entry"] - stop)
+    base["reward"] = (target - base["entry"]) / risk
 
     for m in range(fill, min(last, fill + MAX_HOLD) + 1):
         c = candles[m]
@@ -129,7 +133,7 @@ def follow(candles: list, divergence: dict) -> dict:
         if price is not None:
             cost = ROUND_TRIP_COST * base["entry"]
             return {**base, "state": "cerrada", "end": m, "exit": price,
-                    "result_r": (price - base["entry"] - cost) / (base["entry"] - stop)}
+                    "result_r": (price - base["entry"] - cost) / risk}
     return {**base, "state": "abierta", "end": last}
 
 

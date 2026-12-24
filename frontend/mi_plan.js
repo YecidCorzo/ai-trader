@@ -29,10 +29,11 @@ function renderBrain(data) {
   const names = (verdict) => entries.filter((i) => i.entry.verdict === verdict).map((i) => i.label).join(", ");
   const enter = names("entrar"), order = names("orden"), watch = names("vigilar");
   const line = enter ? "Entrada de suelo en " + enter + "." : order ? "Prepara la orden de " + order + "."
-    : watch ? "Sin entrada todavía. Vigilo de cerca " + watch + "." : "Sin señal de suelo. Toca esperar.";
+    : watch ? "Sin entrada todavía. Vigilo de cerca " + watch + "." : "Sin señal de suelo en tu lista.";
   const checks = entries.reduce((sum, item) => sum + item.entry.total, 0);
   setBrain(enter ? "entry" : "done", "ANÁLISIS LISTO", line, "He comprobado " + checks + " señales en " + entries.length
-    + (entries.length === 1 ? " mercado" : " mercados") + " de tu lista.");
+    + (entries.length === 1 ? " mercado" : " mercados") + " de tu lista."
+    + (!enter && data.pick ? " La compra de este mes va aparte: " + data.pick.label + "." : ""));
 }
 
 function renderFed(data) {

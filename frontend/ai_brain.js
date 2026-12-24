@@ -159,7 +159,7 @@
   if ("IntersectionObserver" in window) {
     new IntersectionObserver((entries) => { visible = entries[0].isIntersecting; start(); }).observe(canvas);
   }
-  canvas.addEventListener("pointerdown", () => { for (let i = 0; i < 14; i++) fire(Math.floor(rnd() * nodes.length), 4); start(); });
+  canvas.addEventListener("pointerdown", () => { if (still.matches) return; for (let i = 0; i < 14; i++) fire(Math.floor(rnd() * nodes.length), 4); start(); });
 
   window.AIBrain = { set(next) { state = COLORS[next] ? next : "done"; box.dataset.state = state; start(); } };
   start();

@@ -78,6 +78,22 @@ class SignalTests(unittest.TestCase):
         lost = [bs.follow(candles, d) for d in bs.find_divergences(candles)]
         self.assertTrue(any(t["state"] == "cerrada" and t["result_r"] < -1 for t in lost))
 
+    def test_gap_next_to_the_stop_cannot_inflate_the_result(self):
+        candles = series(RISE)
+        waiting = bs.follow(candles, bs.find_divergences(candles)[-1])
+        entry, stop = waiting["entry"], waiting["stop"]
+        day = candles[-1].day + timedelta(days=1)
+        candles.append(StockCandle(day, stop + 0.01, stop + 0.5, stop - 1, stop))
+        trade = bs.follow(candles, bs.find_divergences(candles)[-1])
+        self.assertEqual(trade["state"], "cerrada")
+        self.assertAlmostEqual(trade["result_r"], (-0.01 - 0.002 * (stop + 0.01)) / (entry - stop))
+
+    def test_no_order_after_the_target_was_reached(self):
+        candles = series(RISE)
+        last = candles[-1]
+        candles[-1] = StockCandle(last.day, last.open, 200.0, last.low, last.close)
+        self.assertEqual(bs.follow(candles, bs.find_divergences(candles)[-1])["state"], "se_fue")
+
     def test_no_look_ahead(self):
         """A live signal seen on any past day must be the same trade the replay finds later."""
         candles = random_walk(4, 1500)
@@ -144,6 +160,25 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(mp.pick_for_month([cheaper, item], 100)["symbol"], "A")     # same answer as the entries section
         item["entry"] = bs.decide(estimate(), {**SIGNAL, "state": "orden"}, RECORDS["favor"])
         self.assertEqual(mp.pick_for_month([item], 100)["order"], {"type": "límite", "price": 83.0})
+
+    def test_month_never_contradicts_the_entry_card(self):
+        def pick(state, record="favor", wind="neutral", **changes):
+            e = estimate(**changes)
+            entry = bs.decide(e, {**SIGNAL, "state": state}, RECORDS[record], wind)
+            return mp.pick_for_month([{"symbol": "A", "label": "A", "estimate": e, "entry": entry}], 100, wind)
+        self.assertEqual(pick("tarde", last=90.0, signs_ok=3)["order"]["type"], "límite")
+        self.assertEqual(pick("orden", last=79.5, inside=True)["order"], {"type": "límite", "price": 83.0})
+        self.assertIn("no una entrada de suelo", pick("entrada", "contra", inside=True)["how"])
+        against = pick("entrada", wind="en contra")["how"]
+        self.assertIn("respeta el stop", against)
+        self.assertNotIn("no tener prisa", against)
+
+    def test_backup_history_is_not_cached(self):
+        short = {"candles": series(BACK), "source": "Stooq"}
+        with mock.patch.dict(myplan_routes._record_cache, {}, clear=True), \
+                mock.patch.object(myplan_routes, "fetch_daily_stock_candles", return_value=short):
+            myplan_routes.signal_record("COIN", False, series(BACK))
+            self.assertEqual(myplan_routes._record_cache, {})
 
     def test_discord_once_per_setup(self):
         with tempfile.TemporaryDirectory() as tmp, \

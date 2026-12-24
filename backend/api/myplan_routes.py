@@ -41,7 +41,7 @@ CRYPTO_HISTORY_CANDLES = 3000   # about 8 years of daily candles
 STOCK_HISTORY_RANGE = "10y"
 _trading_cache: dict = {}
 _record_cache: dict = {}
-_entries_watch = {"at": 0.0}
+_entries_watch = {"at": float("-inf")}   # never checked yet
 _watch = {"at": 0.0}
 
 
@@ -65,7 +65,10 @@ def resolve(raw: str) -> str:
 def _long_history(symbol: str, is_crypto: bool) -> list:
     """Many years of completed daily candles, only to check how the bottom signal did in the past."""
     if not is_crypto:
-        return fetch_daily_stock_candles(symbol, history_range=STOCK_HISTORY_RANGE)["candles"]
+        data = fetch_daily_stock_candles(symbol, history_range=STOCK_HISTORY_RANGE)
+        if data.get("source") == "Stooq":       # the backup source only has about 2 years: do not cache that
+            raise StockDataError("Sin histórico largo ahora mismo.")
+        return data["candles"]
     try:
         from backend.services.market_services import MarketService
     except ImportError:

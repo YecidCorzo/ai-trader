@@ -156,18 +156,24 @@ def pick_for_month(items: list, monthly: float, wind: str | None = None) -> dict
     if entry.get("verdict") == "entrar":
         how = f"Compra ahora, cerca de {_price(e['last'])}: hay señal de suelo confirmada."
         order = {"type": "mercado", "price": e["last"]}
-    elif entry.get("verdict") == "orden" and not e["inside"]:
+    elif entry.get("verdict") == "orden":
         how = (f"Pon una orden límite en {_price(signal['entry'])}: es la entrada de la señal de suelo. "
                f"Si a final de mes no se ha ejecutado, compra al precio que tenga: así siempre inviertes tus {_es(monthly)}.")
         order = {"type": "límite", "price": signal["entry"]}
-    elif e["inside"] or e["signs_ok"] >= needed:
+    # A bottom entry that already went by must not be chased, even if the rebound turned on more signs.
+    elif e["inside"] or (e["signs_ok"] >= needed and signal.get("state") != "tarde"):
         how = f"Compra ahora, cerca de {_price(e['last'])}."
+        if entry:
+            how += " Es tu compra mensual a largo plazo, no una entrada de suelo: puede bajar más."
         order = {"type": "mercado", "price": e["last"]}
     else:
         how = (f"Pon una orden límite en {_price(e['zone']['high'])} (el borde de arriba de su zona de fondo). "
                f"Si a final de mes no se ha ejecutado, compra al precio que tenga: así siempre inviertes tus {_es(monthly)}.")
         order = {"type": "límite", "price": e["zone"]["high"]}
-    if wind == "en contra" and not e["inside"]:
+    if entry.get("verdict") == "entrar":
+        if wind == "en contra":
+            how += " La Fed sopla en contra: respeta el stop."
+    elif wind == "en contra" and not e["inside"]:
         how += " Con la Fed en contra, mejor no tener prisa."
     elif wind == "a favor" and order["type"] == "mercado" and not e["inside"]:
         how += " La Fed sopla a favor: no hace falta esperar al borde de la zona."
