@@ -139,27 +139,48 @@ def pick_for_month(items: list, monthly: float, wind: str | None = None) -> dict
 
     def bargain(item):
         # Closeness to its own probable bottom matters most; each bottom sign is worth about 4 points of distance.
-        return item["estimate"]["signs_ok"] * 4 - distance(item) + (10 if item["estimate"]["status"] == "barata" else 0)
+        # An approved bottom entry (or its waiting order) is one more reference, worth about two bottom signs (or one).
+        entry_bonus = {"entrar": 8, "orden": 4}.get((item.get("entry") or {}).get("verdict"), 0)
+        return (item["estimate"]["signs_ok"] * 4 - distance(item) + entry_bonus
+                + (10 if item["estimate"]["status"] == "barata" else 0))
 
     candidates = [i for i in ok if i["estimate"]["status"] != "cara"] or ok   # never the expensive one if avoidable
-    best = max(candidates, key=bargain)
+    # One screen, one answer: an approved entry today goes before a market that is still waiting.
+    entries = [i for i in candidates if (i.get("entry") or {}).get("verdict") == "entrar"]
+    best = max(entries or candidates, key=bargain)
     e = best["estimate"]
     # With the Fed blowing in favour, two bottom signs are enough to buy now; against it, only inside the zone.
     needed = 2 if wind == "a favor" else 99 if wind == "en contra" else 3
-    if e["inside"] or e["signs_ok"] >= needed:
+    entry = best.get("entry") or {}
+    signal = entry.get("signal") or {}
+    if entry.get("verdict") == "entrar":
+        how = f"Compra ahora, cerca de {_price(e['last'])}: hay señal de suelo confirmada."
+        order = {"type": "mercado", "price": e["last"]}
+    elif entry.get("verdict") == "orden":
+        how = (f"Pon una orden límite en {_price(signal['entry'])}: es la entrada de la señal de suelo. "
+               f"Si a final de mes no se ha ejecutado, compra al precio que tenga: así siempre inviertes tus {_es(monthly)}.")
+        order = {"type": "límite", "price": signal["entry"]}
+    # A bottom entry that already went by must not be chased, even if the rebound turned on more signs.
+    elif e["inside"] or (e["signs_ok"] >= needed and signal.get("state") != "tarde"):
         how = f"Compra ahora, cerca de {_price(e['last'])}."
+        if entry:
+            how += " Es tu compra mensual a largo plazo, no una entrada de suelo: puede bajar más."
         order = {"type": "mercado", "price": e["last"]}
     else:
         how = (f"Pon una orden límite en {_price(e['zone']['high'])} (el borde de arriba de su zona de fondo). "
                f"Si a final de mes no se ha ejecutado, compra al precio que tenga: así siempre inviertes tus {_es(monthly)}.")
         order = {"type": "límite", "price": e["zone"]["high"]}
-    if wind == "en contra" and not e["inside"]:
+    if entry.get("verdict") == "entrar":
+        if wind == "en contra":
+            how += " La Fed sopla en contra: respeta el stop."
+    elif wind == "en contra" and not e["inside"]:
         how += " Con la Fed en contra, mejor no tener prisa."
     elif wind == "a favor" and order["type"] == "mercado" and not e["inside"]:
         how += " La Fed sopla a favor: no hace falta esperar al borde de la zona."
     where = "ya está dentro de su fondo probable" if e["inside"] else f"está a un {distance(best):.0f}% de su fondo probable"
     others = sorted((i for i in ok if i is not best), key=bargain, reverse=True)
-    why = (f"De tu lista, es la mejor ocasión ahora: {where} y cumple {e['signs_ok']} de 4 señales de fondo. "
+    lead = "Es la entrada de suelo aprobada hoy" if entries else "De tu lista, es la mejor ocasión ahora"
+    why = (f"{lead}: {where} y cumple {e['signs_ok']} de 4 señales de fondo. "
            + ("Las demás: " + "; ".join(
                f"{o['label']} {o['estimate']['status_label'].split(' ', 1)[1].lower()}, a un {distance(o):.0f}% de su fondo"
                for o in others) + "." if others else ""))

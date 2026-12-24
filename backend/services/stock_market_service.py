@@ -161,7 +161,8 @@ def _deduplicate(candles: list) -> list:
     return [by_day[day] for day in sorted(by_day)]
 
 
-def fetch_daily_stock_candles(ticker: str, *, http_get=None, now: datetime | None = None) -> dict:
+def fetch_daily_stock_candles(ticker: str, *, http_get=None, now: datetime | None = None,
+                              history_range: str = HISTORY_RANGE) -> dict:
     """Completed daily candles plus metadata. Raises StockDataError (fail closed)."""
     ticker, region, exchange = normalize_ticker(ticker)
     if http_get is None:
@@ -170,7 +171,7 @@ def fetch_daily_stock_candles(ticker: str, *, http_get=None, now: datetime | Non
     now = now or datetime.now(timezone.utc)
     try:
         response = http_get(YAHOO_URL.format(ticker=ticker),
-                            params={"range": HISTORY_RANGE, "interval": "1d"},
+                            params={"range": history_range, "interval": "1d"},
                             headers={"User-Agent": "Mozilla/5.0 (AI Trader PAPER)"},
                             timeout=REQUEST_TIMEOUT)
         if response.status_code == 404:

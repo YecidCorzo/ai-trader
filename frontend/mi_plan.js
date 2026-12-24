@@ -12,6 +12,33 @@ function toneOf(value) {
   return value > 0 ? "pos" : value < 0 ? "neg" : "";
 }
 
+// The brain at the top: only says what the AI has really done with this answer.
+function setBrain(state, title, line, detail) {
+  if (window.AIBrain) window.AIBrain.set(state);
+  document.getElementById("mp-brain-state").textContent = title;
+  document.getElementById("mp-brain-line").textContent = line;
+  document.getElementById("mp-brain-detail").textContent = detail;
+}
+
+function renderBrain(data) {
+  const entries = data.items.filter((item) => item.entry);
+  if (!entries.length) {
+    setBrain("error", "SIN DATOS", "No he podido analizar tu lista.", "Inténtalo de nuevo en unos minutos.");
+    return;
+  }
+  const names = (verdict) => entries.filter((i) => i.entry.verdict === verdict).map((i) => i.label).join(", ");
+  const enter = names("entrar"), order = names("orden"), watch = names("vigilar");
+  const line = enter ? "Entrada de suelo en " + enter + "." : order ? "Prepara la orden de " + order + "."
+    : watch ? "Sin entrada todavía. Vigilo de cerca " + watch + "." : "Sin señal de suelo en tu lista.";
+  // When the month's pick IS the waiting order, calling it separate could make the person buy twice.
+  const picked = data.pick && entries.find((i) => i.symbol === data.pick.symbol);
+  const apart = data.pick && !(picked && ["entrar", "orden"].includes(picked.entry.verdict));
+  const checks = entries.reduce((sum, item) => sum + item.entry.total, 0);
+  setBrain(enter ? "entry" : "done", "ANÁLISIS LISTO", line, "He comprobado " + checks + " señales en " + entries.length
+    + (entries.length === 1 ? " mercado" : " mercados") + " de tu lista."
+    + (apart ? " La compra de este mes va aparte: " + data.pick.label + "." : ""));
+}
+
 function renderFed(data) {
   const fed = data.fed || {};
   document.getElementById("mp-fed-label").textContent = fed.label || "🏦 Viento de la Fed: sin dato";
@@ -59,6 +86,42 @@ function renderMonth(data) {
 
 function plainCell(label, value) {
   return el("div", {}, [el("div", { class: "muted small", text: label }), el("div", { class: "value", text: value })]);
+}
+
+function renderEntries(data) {
+  const box = document.getElementById("mp-entries");
+  const order = { entrar: 0, orden: 1, vigilar: 2, esperar: 3 };
+  const items = data.items.filter((item) => item.entry).sort((a, b) => order[a.entry.verdict] - order[b.entry.verdict]);
+  box.replaceChildren();
+  if (!items.length) {
+    box.appendChild(el("p", { class: "explain", text: "Sin datos ahora mismo para buscar entradas." }));
+    return;
+  }
+  items.forEach((item) => {
+    const entry = item.entry;
+    const signal = entry.signal;
+    const cur = item.currency ? " " + item.currency : "";
+    const card = el("article", { class: "mp-entry " + entry.verdict }, [
+      el("div", { class: "mp-entry-head" }, [el("h3", { text: item.label }), el("strong", { text: entry.label })]),
+      el("p", { class: "explain", text: entry.text })
+    ]);
+    if (entry.verdict === "entrar" || entry.verdict === "orden") {
+      card.appendChild(el("div", { class: "plan" }, [
+        plainCell("Entrada", fmtPrice(signal.entry) + cur),
+        plainCell("Stop", fmtPrice(signal.stop) + " (−" + fmt(signal.risk_pct, 1) + " %)"),
+        plainCell("Objetivo", fmtPrice(signal.target) + cur),
+        plainCell("Por cada 1 que arriesgas", "ganarías " + fmt(signal.reward, 1))
+      ]));
+    }
+    card.appendChild(el("p", { class: "muted small", text: (entry.unproven ? "🧪 En prueba. " : "") + entry.record.text }));
+    card.appendChild(el("details", {}, [
+      el("summary", { text: "Lo que ha mirado la IA: " + entry.ok + " de " + entry.total + " a favor" }),
+      el("ul", { class: "mp-checks" }, entry.checks.map((c) => el("li", {
+        text: (c.ok === null ? "– " : c.ok ? "✓ " : "✗ ") + c.name + (c.ok === null ? " (sin dato suficiente)" : "")
+      })))
+    ]));
+    box.appendChild(card);
+  });
 }
 
 function renderList(data) {
@@ -161,12 +224,15 @@ async function saveSettings(change) {
 
 async function load() {
   const status = document.getElementById("mp-status");
+  setBrain("thinking", "IA PENSANDO", "Analizando tu lista…", "Precios, RSI, zonas de fondo, divergencias y la Fed.");
   try {
     plan = await getJson("/api/myplan");
     status.className = "muted small";
     status.textContent = "Actualizado el " + plan.generated_at.replace("T", " ").slice(0, 16) + " UTC";
+    renderBrain(plan);
     renderFed(plan);
     renderMonth(plan);
+    renderEntries(plan);
     renderList(plan);
     renderTrading(plan);
     renderPortfolio(plan);
@@ -174,6 +240,7 @@ async function load() {
   } catch (error) {
     status.className = "error";
     status.textContent = "No se pudo cargar tu plan: " + error.message;
+    setBrain("error", "SIN CONEXIÓN", "No he podido terminar el análisis.", "Inténtalo de nuevo en unos minutos.");
   }
 }
 
