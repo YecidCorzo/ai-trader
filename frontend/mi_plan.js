@@ -61,6 +61,42 @@ function plainCell(label, value) {
   return el("div", {}, [el("div", { class: "muted small", text: label }), el("div", { class: "value", text: value })]);
 }
 
+function renderEntries(data) {
+  const box = document.getElementById("mp-entries");
+  const order = { entrar: 0, orden: 1, vigilar: 2, esperar: 3 };
+  const items = data.items.filter((item) => item.entry).sort((a, b) => order[a.entry.verdict] - order[b.entry.verdict]);
+  box.replaceChildren();
+  if (!items.length) {
+    box.appendChild(el("p", { class: "explain", text: "Sin datos ahora mismo para buscar entradas." }));
+    return;
+  }
+  items.forEach((item) => {
+    const entry = item.entry;
+    const signal = entry.signal;
+    const cur = item.currency ? " " + item.currency : "";
+    const card = el("article", { class: "mp-entry " + entry.verdict }, [
+      el("div", { class: "mp-entry-head" }, [el("h3", { text: item.label }), el("strong", { text: entry.label })]),
+      el("p", { class: "explain", text: entry.text })
+    ]);
+    if (entry.verdict === "entrar" || entry.verdict === "orden") {
+      card.appendChild(el("div", { class: "plan" }, [
+        plainCell("Entrada", fmtPrice(signal.entry) + cur),
+        plainCell("Stop", fmtPrice(signal.stop) + " (−" + fmt(signal.risk_pct, 1) + " %)"),
+        plainCell("Objetivo", fmtPrice(signal.target) + cur),
+        plainCell("Por cada 1 que arriesgas", "ganarías " + fmt(signal.reward, 1))
+      ]));
+    }
+    card.appendChild(el("p", { class: "muted small", text: (entry.unproven ? "🧪 En prueba. " : "") + entry.record.text }));
+    card.appendChild(el("details", {}, [
+      el("summary", { text: "Lo que ha mirado la IA: " + entry.ok + " de " + entry.total + " a favor" }),
+      el("ul", { class: "mp-checks" }, entry.checks.map((c) => el("li", {
+        text: (c.ok === null ? "– " : c.ok ? "✓ " : "✗ ") + c.name + (c.ok === null ? " (sin dato suficiente)" : "")
+      })))
+    ]));
+    box.appendChild(card);
+  });
+}
+
 function renderList(data) {
   const body = document.getElementById("mp-list");
   body.replaceChildren();
@@ -167,6 +203,7 @@ async function load() {
     status.textContent = "Actualizado el " + plan.generated_at.replace("T", " ").slice(0, 16) + " UTC";
     renderFed(plan);
     renderMonth(plan);
+    renderEntries(plan);
     renderList(plan);
     renderTrading(plan);
     renderPortfolio(plan);

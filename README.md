@@ -45,7 +45,7 @@ En macOS, la guía del frontend también documenta la creación del entorno virt
 
 ## Mi plan (empieza aquí)
 
-`/dashboard/mi-plan.html`: una sola pantalla con una respuesta. **Este mes**: a qué mercado de tu lista va tu dinero mensual (orden límite en el borde de su fondo probable o compra directa), **Mi lista** con el fondo probable de hoy de cada mercado (soportes de este mismo mercado + rango de su volatilidad actual a 3 meses, probabilidad de tocarlo y 4 señales de fondo), **Trading de hoy** (LONG/SHORT de la estrategia validada de BTC y ETH) y **Mi cartera**: anotas tus compras reales y la IA las analiza (peso, resultado, fondo roto, oportunidades) y te avisa por Discord. Datos en `data/` (ignorado por git). Solo PAPER.
+`/dashboard/mi-plan.html`: una sola pantalla con una respuesta. **Este mes**: a qué mercado de tu lista va tu dinero mensual (orden límite en el borde de su fondo probable o compra directa), **¿Tocó suelo? Entradas** (divergencia RSI + confirmación + vuelta al hueco en velas diarias, con stop, objetivo, resultado histórico de la señal en ese mercado y aviso a Discord; en prueba), **Mi lista** con el fondo probable de hoy de cada mercado (soportes de este mismo mercado + rango de su volatilidad actual a 3 meses, probabilidad de tocarlo y 4 señales de fondo), **Trading de hoy** (LONG/SHORT de la estrategia validada de BTC y ETH) y **Mi cartera**: anotas tus compras reales y la IA las analiza (peso, resultado, fondo roto, oportunidades) y te avisa por Discord. Datos en `data/` (ignorado por git). Solo PAPER.
 
 ## Inversiones a largo plazo
 

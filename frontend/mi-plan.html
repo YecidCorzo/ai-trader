@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AI TRADER · Mi plan</title>
-  <link rel="stylesheet" href="/dashboard/faro.css?v=20261224b">
+  <link rel="stylesheet" href="/dashboard/faro.css?v=20261224c">
 </head>
 <body>
   <nav class="side-nav" aria-label="Secciones">
@@ -32,6 +32,24 @@
     <section class="card mp-hero" aria-labelledby="mp-month-h">
       <h2 id="mp-month-h">Este mes</h2>
       <div id="mp-month"></div>
+    </section>
+
+    <section class="card" aria-labelledby="mp-entry-h">
+      <h2 id="mp-entry-h">¿Tocó suelo? Entradas</h2>
+      <p class="muted small">La IA junta todos los valores de cada mercado de tu lista y te dice si toca entrar. Usa velas diarias, así que basta con mirarlo una vez al día. Si tienes Discord conectado, te avisa cuando aparezca una entrada.</p>
+      <div id="mp-entries" class="mp-entries"></div>
+      <details class="explain">
+        <summary>¿Cómo decide? Explicado fácil</summary>
+        <ol>
+          <li><strong>RSI:</strong> mide la fuerza del precio de 0 a 100. Por debajo de 30 ha caído mucho y muy rápido.</li>
+          <li><strong>Divergencia:</strong> el precio baja a un mínimo nuevo, pero el RSI ya no. La caída pierde fuerza, aunque puede seguir.</li>
+          <li><strong>Confirmación:</strong> una subida fuerte deja un hueco entre velas («fair value gap»). Indica que han entrado compradores.</li>
+          <li><strong>Entrada:</strong> se espera a que el precio vuelva a ese hueco, para no perseguirlo.</li>
+          <li><strong>Stop:</strong> por debajo del mínimo. Si llega ahí, la idea era mala: se vende y se acepta la pérdida.</li>
+          <li><strong>Objetivo:</strong> el último máximo antes del suelo. Si se gana menos de lo que se arriesga, no hay entrada.</li>
+        </ol>
+        <p>Es una señal poco frecuente: pueden pasar muchos meses sin ninguna entrada. La IA la comprueba con años de precios reales y, si perdió dinero, no aprueba la entrada. Si un mercado tiene menos de 5 casos, los junta con los del resto de tu lista.</p>
+      </details>
     </section>
 
     <section class="card" aria-labelledby="mp-list-h">
@@ -90,7 +108,7 @@
     </section>
   </main>
   </div>
-  <script src="/dashboard/faro_common.js?v=20261224b"></script>
-  <script src="/dashboard/mi_plan.js?v=20261224b"></script>
+  <script src="/dashboard/faro_common.js?v=20261224c"></script>
+  <script src="/dashboard/mi_plan.js?v=20261224c"></script>
 </body>
 </html>
