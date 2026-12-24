@@ -151,6 +151,11 @@ class DecisionTests(unittest.TestCase):
         self.assertTrue(bs.decide(estimate(), SIGNAL, RECORDS["pocos"])["unproven"])
         self.assertEqual(bs.decide(estimate(), {"state": "nada"}, RECORDS["pocos"])["verdict"], "esperar")
 
+    def test_order_text_matches_the_price(self):
+        order = {**SIGNAL, "state": "orden"}
+        self.assertIn("falta que el precio vuelva", bs.decide(estimate(last=90.0), order, RECORDS["favor"])["text"])
+        self.assertIn("ya volvió", bs.decide(estimate(last=82.0), order, RECORDS["favor"])["text"])
+
     def test_month_uses_the_entry(self):
         item = {"symbol": "A", "label": "A", "estimate": estimate()}
         self.assertEqual(mp.pick_for_month([item], 100)["order"], {"type": "límite", "price": 80.0})

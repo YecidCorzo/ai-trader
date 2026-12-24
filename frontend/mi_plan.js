@@ -30,10 +30,13 @@ function renderBrain(data) {
   const enter = names("entrar"), order = names("orden"), watch = names("vigilar");
   const line = enter ? "Entrada de suelo en " + enter + "." : order ? "Prepara la orden de " + order + "."
     : watch ? "Sin entrada todavía. Vigilo de cerca " + watch + "." : "Sin señal de suelo en tu lista.";
+  // When the month's pick IS the waiting order, calling it separate could make the person buy twice.
+  const picked = data.pick && entries.find((i) => i.symbol === data.pick.symbol);
+  const apart = data.pick && !(picked && ["entrar", "orden"].includes(picked.entry.verdict));
   const checks = entries.reduce((sum, item) => sum + item.entry.total, 0);
   setBrain(enter ? "entry" : "done", "ANÁLISIS LISTO", line, "He comprobado " + checks + " señales en " + entries.length
     + (entries.length === 1 ? " mercado" : " mercados") + " de tu lista."
-    + (!enter && data.pick ? " La compra de este mes va aparte: " + data.pick.label + "." : ""));
+    + (apart ? " La compra de este mes va aparte: " + data.pick.label + "." : ""));
 }
 
 function renderFed(data) {

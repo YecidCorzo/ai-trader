@@ -239,7 +239,9 @@ def decide(estimate: dict, signal: dict, record: dict, wind: str | None = None) 
                 f"{_price(signal['stop'])} y objetivo en {_price(signal['target'])}.")
     elif state == "orden" and not blocks:
         verdict = "orden"
-        text = (f"Hay divergencia y confirmación; falta que el precio vuelva. Orden límite en {_price(signal['entry'])}, "
+        waiting = ("el precio ya volvió, así que la orden se ejecutaría enseguida"
+                   if estimate["last"] <= signal["entry"] else "falta que el precio vuelva")
+        text = (f"Hay divergencia y confirmación; {waiting}. Orden límite en {_price(signal['entry'])}, "
                 f"stop en {_price(signal['stop'])} y objetivo en {_price(signal['target'])}.")
     elif state in ("entrada", "orden"):
         verdict, text = "vigilar", "Hay patrón de entrada, pero la IA no lo aprueba: " + "; ".join(blocks) + "."
