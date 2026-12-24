@@ -180,3 +180,23 @@ td.pos { color: #65e6a5; } td.neg { color: #fca5a5; }
 .mp-entry .plan { grid-template-columns: 1fr 1fr; }
 .mp-entry summary { cursor: pointer; }
 .mp-checks { list-style: none; padding: 0; margin: 8px 0 0; line-height: 1.7; font-size: 14px; }
+
+/* AI brain at the top of Mi plan */
+.mp-brain { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; gap: 12px; margin-bottom: 14px; }
+.mp-brain canvas { width: 100%; height: 300px; display: block; cursor: pointer; }
+.mp-brain-text p { margin: 0 0 8px; }
+.mp-brain-kicker { display: flex; align-items: center; gap: 8px; color: #93c5fd; font-size: 13px; font-weight: 800; }
+.mp-brain-kicker i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.mp-brain[data-state="thinking"] .mp-brain-kicker i { animation: mp-think 1s ease-in-out infinite; }
+.mp-brain[data-state="done"] .mp-brain-kicker { color: #5eead4; }
+.mp-brain[data-state="entry"] .mp-brain-kicker { color: #4ade80; }
+.mp-brain[data-state="error"] .mp-brain-kicker { color: #fca5a5; }
+.mp-brain-line { font-size: 26px; font-weight: 700; line-height: 1.25; text-wrap: balance; }
+@keyframes mp-think { 50% { opacity: .25; } }
+@media (max-width: 720px) {
+  .mp-brain { grid-template-columns: 1fr; gap: 0; text-align: center; }
+  .mp-brain canvas { height: 220px; }
+  .mp-brain-kicker { justify-content: center; }
+  .mp-brain-line { font-size: 21px; }
+}
+@media (prefers-reduced-motion: reduce) { .mp-brain-kicker i { animation: none !important; } }

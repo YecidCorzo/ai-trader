@@ -12,6 +12,29 @@ function toneOf(value) {
   return value > 0 ? "pos" : value < 0 ? "neg" : "";
 }
 
+// The brain at the top: only says what the AI has really done with this answer.
+function setBrain(state, title, line, detail) {
+  if (window.AIBrain) window.AIBrain.set(state);
+  document.getElementById("mp-brain-state").textContent = title;
+  document.getElementById("mp-brain-line").textContent = line;
+  document.getElementById("mp-brain-detail").textContent = detail;
+}
+
+function renderBrain(data) {
+  const entries = data.items.filter((item) => item.entry);
+  if (!entries.length) {
+    setBrain("error", "SIN DATOS", "No he podido analizar tu lista.", "Inténtalo de nuevo en unos minutos.");
+    return;
+  }
+  const names = (verdict) => entries.filter((i) => i.entry.verdict === verdict).map((i) => i.label).join(", ");
+  const enter = names("entrar"), order = names("orden"), watch = names("vigilar");
+  const line = enter ? "Entrada de suelo en " + enter + "." : order ? "Prepara la orden de " + order + "."
+    : watch ? "Sin entrada todavía. Vigilo de cerca " + watch + "." : "Sin señal de suelo. Toca esperar.";
+  const checks = entries.reduce((sum, item) => sum + item.entry.total, 0);
+  setBrain(enter ? "entry" : "done", "ANÁLISIS LISTO", line, "He comprobado " + checks + " señales en " + entries.length
+    + (entries.length === 1 ? " mercado" : " mercados") + " de tu lista.");
+}
+
 function renderFed(data) {
   const fed = data.fed || {};
   document.getElementById("mp-fed-label").textContent = fed.label || "🏦 Viento de la Fed: sin dato";
@@ -197,10 +220,12 @@ async function saveSettings(change) {
 
 async function load() {
   const status = document.getElementById("mp-status");
+  setBrain("thinking", "IA PENSANDO", "Analizando tu lista…", "Precios, RSI, zonas de fondo, divergencias y la Fed.");
   try {
     plan = await getJson("/api/myplan");
     status.className = "muted small";
     status.textContent = "Actualizado el " + plan.generated_at.replace("T", " ").slice(0, 16) + " UTC";
+    renderBrain(plan);
     renderFed(plan);
     renderMonth(plan);
     renderEntries(plan);
@@ -211,6 +236,7 @@ async function load() {
   } catch (error) {
     status.className = "error";
     status.textContent = "No se pudo cargar tu plan: " + error.message;
+    setBrain("error", "SIN CONEXIÓN", "No he podido terminar el análisis.", "Inténtalo de nuevo en unos minutos.");
   }
 }
 

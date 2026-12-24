@@ -145,7 +145,9 @@ def pick_for_month(items: list, monthly: float, wind: str | None = None) -> dict
                 + (10 if item["estimate"]["status"] == "barata" else 0))
 
     candidates = [i for i in ok if i["estimate"]["status"] != "cara"] or ok   # never the expensive one if avoidable
-    best = max(candidates, key=bargain)
+    # One screen, one answer: an approved entry today goes before a market that is still waiting.
+    entries = [i for i in candidates if (i.get("entry") or {}).get("verdict") == "entrar"]
+    best = max(entries or candidates, key=bargain)
     e = best["estimate"]
     # With the Fed blowing in favour, two bottom signs are enough to buy now; against it, only inside the zone.
     needed = 2 if wind == "a favor" else 99 if wind == "en contra" else 3
@@ -171,7 +173,8 @@ def pick_for_month(items: list, monthly: float, wind: str | None = None) -> dict
         how += " La Fed sopla a favor: no hace falta esperar al borde de la zona."
     where = "ya está dentro de su fondo probable" if e["inside"] else f"está a un {distance(best):.0f}% de su fondo probable"
     others = sorted((i for i in ok if i is not best), key=bargain, reverse=True)
-    why = (f"De tu lista, es la mejor ocasión ahora: {where} y cumple {e['signs_ok']} de 4 señales de fondo. "
+    lead = "Es la entrada de suelo aprobada hoy" if entries else "De tu lista, es la mejor ocasión ahora"
+    why = (f"{lead}: {where} y cumple {e['signs_ok']} de 4 señales de fondo. "
            + ("Las demás: " + "; ".join(
                f"{o['label']} {o['estimate']['status_label'].split(' ', 1)[1].lower()}, a un {distance(o):.0f}% de su fondo"
                for o in others) + "." if others else ""))

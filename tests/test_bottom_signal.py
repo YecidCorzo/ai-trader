@@ -140,6 +140,8 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(mp.pick_for_month([item], 100)["order"], {"type": "límite", "price": 80.0})
         item["entry"] = bs.decide(estimate(), SIGNAL, RECORDS["favor"])
         self.assertEqual(mp.pick_for_month([item], 100)["order"]["type"], "mercado")
+        cheaper = {"symbol": "B", "label": "B", "estimate": estimate(inside=True, signs_ok=4, status="barata")}
+        self.assertEqual(mp.pick_for_month([cheaper, item], 100)["symbol"], "A")     # same answer as the entries section
         item["entry"] = bs.decide(estimate(), {**SIGNAL, "state": "orden"}, RECORDS["favor"])
         self.assertEqual(mp.pick_for_month([item], 100)["order"], {"type": "límite", "price": 83.0})
 
