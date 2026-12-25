@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI TRADER · Lab Cuantitativo</title>
+  <link rel="stylesheet" href="/dashboard/faro.css">
+  <style>
+    .regime-alcista { color: #22c55e; } .regime-lateral { color: #f0c674; }
+    .regime-bajista { color: #ef4444; } .regime-incierto { color: #96a4bc; }
+    .today { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+    .regime-name { font-size: 30px; font-weight: 800; margin: 4px 0; }
+    .action { display: inline-block; margin-top: 6px; padding: 6px 12px; border-radius: 8px; font-weight: 700;
+              border: 1px solid #33476b; background: #0d1526; }
+    .bars { display: grid; gap: 10px; }
+    .bar-row { display: grid; grid-template-columns: 140px 1fr 56px; gap: 10px; align-items: center; font-size: 14px; }
+    .bar { height: 12px; background: #0d1526; border: 1px solid #263047; border-radius: 6px; overflow: hidden; }
+    .bar > span { display: block; height: 100%; }
+    .fill-alcista { background: #22c55e; } .fill-lateral { background: #f0c674; } .fill-bajista { background: #ef4444; }
+    .n-right { text-align: right; font-variant-numeric: tabular-nums; }
+    .chart-wrap { width: 100%; overflow-x: auto; }
+    .chart-wrap svg { width: 100%; min-width: 640px; height: auto; display: block; }
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: #96a4bc; margin-top: 8px; }
+    .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid #263047; text-align: left; }
+    th { color: #96a4bc; font-weight: 600; }
+    .verdict { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: #0d1526; border: 1px solid #33476b; line-height: 1.55; }
+    .warn { color: #f0c674; border: 1px solid #a16207; padding: 7px 12px; border-radius: 8px; font-size: 12px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+    @media (max-width: 760px) { .today { grid-template-columns: 1fr; } .bar-row { grid-template-columns: 110px 1fr 50px; } }
+  </style>
+</head>
+<body>
+  <nav class="side-nav" aria-label="Secciones">
+    <a href="/dashboard/" aria-label="Cripto: panel principal (BTC y ETH)"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M9.5 7.5v9M9.5 7.5h3.5a2.1 2.1 0 0 1 0 4.2H9.5M9.5 11.7h4a2.4 2.4 0 0 1 0 4.8h-4M11 6v1.5M11 16.5V18"/></svg><span class="tip">Cripto: panel principal (BTC y ETH)</span></a>
+    <a href="/dashboard/montrose.html" aria-label="Acciones: Trading Faro, tú apruebas"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3v18h18"/><path d="M7 14v3M7 9v2"/><rect x="5.8" y="11" width="2.4" height="3" rx=".4"/><path d="M12 9v2M12 15.5v2"/><rect x="10.8" y="11" width="2.4" height="4.5" rx=".4"/><path d="M17 4.5v2M17 11v2"/><rect x="15.8" y="6.5" width="2.4" height="4.5" rx=".4"/></svg><span class="tip">Acciones: Trading Faro, tú apruebas</span></a>
+    <a href="/dashboard/noticias.html" aria-label="Noticias: crisis, ciclos, plan de 3 entradas y documentación"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2"/><path d="M7 8.5h7M7 12h7M7 15.5h4"/></svg><span class="tip">Noticias: crisis, ciclos, plan de 3 entradas y documentación</span></a>
+    <a href="/dashboard/cuantico.html" aria-current="page" aria-label="Lab Cuantitativo: fases del mercado (experimental)"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="5.5" r="2.5"/><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M8 17.5h8M6.8 15.3l4-7.5M17.2 15.3l-4-7.5"/></svg><span class="tip">Lab Cuantitativo: fases del mercado (experimental)</span></a>
+  </nav>
+  <div class="with-nav">
+  <header>
+    <h1>Lab Cuantitativo <span class="muted small">· fase 1: detector de régimen</span></h1>
+    <span class="badges"><span class="demo">● PAPER · NO SE ENVÍAN ÓRDENES</span><span class="warn">EXPERIMENTAL</span></span>
+  </header>
+  <main>
+    <section class="card" aria-labelledby="lab-heading">
+      <h2 id="lab-heading">¿En qué fase está el mercado?</h2>
+      <p class="explain">Un modelo matemático (un <strong>modelo oculto de Markov</strong>) mira las velas diarias y calcula la probabilidad de que el mercado esté en <strong>tendencia alcista</strong>, <strong>lateral</strong> o en <strong>tendencia bajista</strong>. Es la primera pieza del AI Trader cuantitativo: decide <em>cuándo</em> tiene sentido operar. Esta página es independiente y no cambia nada del resto de AI Trader.</p>
+      <div class="tabs" role="tablist" aria-label="Mercado">
+        <button type="button" class="tab" role="tab" data-symbol="BTCUSDT" aria-selected="true">BTC</button>
+        <button type="button" class="tab" role="tab" data-symbol="ETHUSDT" aria-selected="false">ETH</button>
+        <button type="button" class="tab" role="tab" data-symbol="SOLUSDT" aria-selected="false">SOL</button>
+      </div>
+      <p id="lab-status" class="muted" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" id="today-card" hidden aria-labelledby="today-heading">
+      <h2 id="today-heading">Fase de hoy</h2>
+      <div class="today">
+        <div>
+          <div class="muted small" id="today-meta"></div>
+          <div class="regime-name" id="today-name"></div>
+          <div class="action" id="today-action"></div>
+          <p class="explain" id="today-reason"></p>
+        </div>
+        <div class="bars" id="today-bars" aria-label="Probabilidad de cada fase"></div>
+      </div>
+      <details>
+        <summary>¿Qué es un régimen y por qué importa?</summary>
+        <ul>
+          <li>El mercado no se comporta siempre igual: hay épocas de subida, de bajada y de ir de lado. A cada época se la llama <strong>régimen</strong> o fase.</li>
+          <li>Una estrategia que gana en una fase suele perder en otra. Saber la fase ayuda a decidir si conviene operar.</li>
+          <li>El modelo no ve la fase directamente: la deduce de dos pistas, cuánto ha subido o bajado el precio en 20 días y cuánto se ha movido cada día (la volatilidad).</li>
+          <li>Si ninguna fase llega al 60 % de probabilidad, el modelo dice <strong>incierto</strong> y no se opera.</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="card" id="history-card" hidden aria-labelledby="history-heading">
+      <h2 id="history-heading">Historia de las fases</h2>
+      <p class="muted small">Precio diario (escala logarítmica). El color de fondo es la fase de cada día según el modelo entrenado con <strong>toda la historia</strong>: sirve para entender las fases, no para medir aciertos. La prueba honesta, sin datos del futuro, es la del año no visto (más abajo).</p>
+      <div class="chart-wrap" id="history-chart"></div>
+      <div class="legend">
+        <span><i style="background:#22c55e66"></i>Tendencia alcista</span>
+        <span><i style="background:#f0c67466"></i>Lateral</span>
+        <span><i style="background:#ef444466"></i>Tendencia bajista</span>
+        <span><i style="background:#96a4bc44"></i>Incierto</span>
+      </div>
+      <h3>Las fases en crisis pasadas</h3>
+      <div class="table-wrap"><table id="crisis-table"><thead><tr><th>Crisis</th><th>Fecha</th><th>Fase según el modelo (toda la historia)</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <section class="card" id="holdout-card" hidden aria-labelledby="holdout-heading">
+      <h2 id="holdout-heading">Prueba con un año que el modelo no vio</h2>
+      <p class="explain" id="holdout-intro"></p>
+      <div class="table-wrap"><table id="holdout-table"><thead><tr><th>Estrategia</th><th class="n-right">Resultado</th><th class="n-right">Peor caída</th><th class="n-right">Sharpe</th><th class="n-right">Cambios</th></tr></thead><tbody></tbody></table></div>
+      <div class="verdict" id="holdout-verdict"></div>
+      <details>
+        <summary>¿Cómo leer esta prueba?</summary>
+        <ul>
+          <li><strong>Año no visto:</strong> el modelo se entrena solo con los datos de antes. El último año se guarda como examen final.</li>
+          <li><strong>Filtro de régimen:</strong> LONG en fase alcista, SHORT en fase bajista y fuera del mercado en lateral o incierto. Cada cambio paga 0,1 % de comisión por lado.</li>
+          <li><strong>Inverso (control de calidad):</strong> hace justo lo contrario. Si el inverso gana igual o más, el filtro no tiene ninguna ventaja real.</li>
+          <li><strong>Peor caída:</strong> la mayor bajada desde un máximo. <strong>Sharpe:</strong> ganancia frente al riesgo; por encima de 1 es bueno.</li>
+          <li>Un solo año no basta para fiarse. Las siguientes fases añaden más pruebas (walk-forward y Sharpe deflactado).</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="card" id="stats-card" hidden aria-labelledby="stats-heading">
+      <h2 id="stats-heading">Cómo se comporta cada fase</h2>
+      <div class="table-wrap"><table id="stats-table"><thead><tr><th>Fase</th><th class="n-right">Días</th><th class="n-right">Duración media</th><th class="n-right">Volatilidad anual</th><th class="n-right">Sigue igual mañana</th></tr></thead><tbody></tbody></table></div>
+      <p class="muted small">Descriptivo, con toda la historia. «Sigue igual mañana» es la probabilidad de que la fase continúe al día siguiente: cuanto más alta, más estable es la fase.</p>
+    </section>
+
+    <section class="card" aria-labelledby="how-heading">
+      <h2 id="how-heading">Cómo funciona y límites</h2>
+      <ol>
+        <li>Se descargan las velas diarias de Binance (BTC desde 2017, SOL desde 2020).</li>
+        <li>Cada día se calculan dos pistas: la subida o bajada de los últimos 20 días y la volatilidad de esos días.</li>
+        <li>Un modelo oculto de Markov de 3 estados aprende cómo son esas pistas en cada fase y con qué frecuencia se pasa de una fase a otra.</li>
+        <li>Cada día se calcula la probabilidad de cada fase con los datos hasta ese día. Los parámetros del gráfico y de la tabla de crisis se aprendieron con toda la historia; en la prueba del año no visto, el modelo solo conoce el pasado.</li>
+      </ol>
+      <ul>
+        <li><strong>Fase 1 de 5:</strong> esta pieza todavía no abre operaciones. Es el primer filtro de la propuesta.</li>
+        <li><strong>Llega con retraso:</strong> la fase cambia después de que el precio ya se haya movido unos días.</li>
+        <li><strong>Solo PAPER:</strong> nada se envía a ningún bróker. No es una recomendación de inversión.</li>
+      </ul>
+    </section>
+  </main>
+  </div>
+  <script src="/dashboard/cuantico.js"></script>
+</body>
+</html>
